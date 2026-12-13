@@ -1,0 +1,8 @@
+/build*/
+/.tools/
+/.venv*/
+/runs/
+__pycache__/
+.pytest_cache/
+/target/
+/kernels/target/

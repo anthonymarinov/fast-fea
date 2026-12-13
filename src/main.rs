@@ -1,0 +1,151 @@
+mod cpu;
+#[cfg(feature = "cuda")]
+mod gpu;
+mod solver;
+use anyhow::{ensure, Result};
+use clap::{Parser, ValueEnum};
+use mechanics::{Case, Grid};
+use solver::{solve, Controls};
+use std::{
+    fs::File,
+    io::{BufWriter, Write},
+    path::PathBuf,
+    time::Instant,
+};
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Problem {
+    Twist,
+    Compression,
+    Patch,
+    Manufactured,
+}
+#[derive(Clone, Copy, ValueEnum)]
+enum Mode {
+    Cpu,
+    Cuda,
+}
+#[derive(Parser)]
+#[command(version, about = "Finite-strain 3D tetrahedral equilibrium solver")]
+struct Args {
+    #[arg(long, value_enum, default_value = "cpu")]
+    backend: Mode,
+    #[arg(long, value_enum, default_value = "twist")]
+    case: Problem,
+    /// Subdivisions along each side of the unit cube.
+    #[arg(long, default_value_t = 12)]
+    n: u32,
+    /// Twist angle in radians, shortening fraction, or shear amplitude.
+    #[arg(long, allow_negative_numbers = true)]
+    load: Option<f64>,
+    #[arg(long, default_value_t = 2)]
+    steps: usize,
+    #[arg(long)]
+    threads: Option<usize>,
+    #[arg(long, default_value_t = 1.)]
+    mu: f64,
+    #[arg(long, default_value_t = 4.)]
+    bulk: f64,
+    #[arg(long, default_value_t = 1e-8)]
+    tol: f64,
+    #[arg(long, default_value_t = 1e-3)]
+    cg_tol: f64,
+    #[arg(long, default_value_t = 2000)]
+    max_cg: usize,
+    #[arg(long, default_value_t = 25)]
+    max_newton: usize,
+    /// Write nodal displacements in x-fastest mesh order as whitespace-separated triples.
+    #[arg(long)]
+    field: Option<PathBuf>,
+}
+fn main() -> Result<()> {
+    let a = Args::parse();
+    ensure!(a.n >= 2, "n must be at least 2");
+    ensure!(
+        a.n.checked_pow(3)
+            .and_then(|cells| cells.checked_mul(6))
+            .is_some(),
+        "element count exceeds the 32-bit kernel indexing range"
+    );
+    ensure!(
+        a.steps > 0 && a.max_cg > 0 && a.max_newton > 0,
+        "iteration limits and increments must be positive"
+    );
+    ensure!(
+        [a.mu, a.bulk, a.tol, a.cg_tol]
+            .iter()
+            .all(|v| v.is_finite() && *v > 0.)
+            && a.cg_tol < 1.,
+        "moduli and tolerances must be finite and positive, cg-tol < 1"
+    );
+    let (case, default_load) = match a.case {
+        Problem::Twist => (Case::Twist, 0.55),
+        Problem::Compression => (Case::Compression, 0.16),
+        Problem::Patch => (Case::Patch, 0.25),
+        Problem::Manufactured => (Case::Manufactured, 0.2),
+    };
+    let load = a.load.unwrap_or(default_load);
+    ensure!(load.is_finite(), "load must be finite");
+    let g = Grid {
+        n: a.n,
+        case,
+        mu: a.mu,
+        bulk: a.bulk,
+        load,
+        sin: load.sin(),
+        cos_minus_one: load.cos() - 1.,
+    };
+    let controls = Controls {
+        steps: a.steps,
+        max_cg: a.max_cg,
+        max_newton: a.max_newton,
+        tol: a.tol,
+        cg_tol: a.cg_tol,
+    };
+    let start = Instant::now();
+    let (report, u) = match a.backend {
+        Mode::Cpu => {
+            let threads = a
+                .threads
+                .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
+            ensure!(threads > 0, "threads must be positive");
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build_global()?;
+            let mut b = cpu::Cpu::new(g);
+            solve(
+                &mut b,
+                g,
+                &controls,
+                "cpu",
+                threads,
+                start.elapsed().as_secs_f64(),
+            )?
+        }
+        Mode::Cuda => {
+            #[cfg(feature = "cuda")]
+            {
+                let mut b = gpu::Gpu::new(g)?;
+                solve(
+                    &mut b,
+                    g,
+                    &controls,
+                    "cuda",
+                    0,
+                    start.elapsed().as_secs_f64(),
+                )?
+            }
+            #[cfg(not(feature = "cuda"))]
+            anyhow::bail!("CUDA backend requires cargo build --release --features cuda")
+        }
+    };
+    if let Some(path) = a.field {
+        let mut out = BufWriter::new(File::create(path)?);
+        for v in u {
+            writeln!(out, "{:.16e} {:.16e} {:.16e}", v.0[0], v.0[1], v.0[2])?;
+        }
+        out.flush()?;
+    }
+    println!("{}", serde_json::to_string(&report)?);
+    Ok(())
+}

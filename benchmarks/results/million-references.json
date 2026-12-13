@@ -1,0 +1,209 @@
+{
+  "host": {
+    "cpu": "AMD Ryzen 7 3700X 8-Core Processor",
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "os": "Linux-7.3.8-arch1-1-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5060 Ti, 620.85.02, 16311 MiB",
+    "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "device_rust": "rustc 1.102.0-nightly (cb1dc3302 2026-12-11)",
+    "binary_sha256": "edb02a6902a0b366c141794a5d2d4716042f044cfc05c255042ad5399a6015ba",
+    "ccx": "This is Version 2.23",
+    "numpy": "2.5.5",
+    "python": "3.12.12"
+  },
+  "threads": 8,
+  "repeats": 1,
+  "solvers": [
+    "cpu",
+    "calculix-cg",
+    "ngsolve-cg"
+  ],
+  "increments": 2,
+  "tol": 1e-11,
+  "mu": 1.0,
+  "bulk": 4.0,
+  "timing": "fresh process wall, with field output; no build, deck generation, or postprocessing",
+  "case_order": [
+    "twist"
+  ],
+  "cases": {
+    "twist": {
+      "n": 56,
+      "elements": 1053696,
+      "dofs": 555579,
+      "load": 0.55,
+      "samples": [
+        {
+          "solver": "cpu",
+          "repeat": 1,
+          "wall_s": 28.063781408010982,
+          "output": {
+            "case": "twist",
+            "backend": "cpu",
+            "threads": 8,
+            "n": 56,
+            "elements": 1053696,
+            "dofs": 555579,
+            "load": 0.55,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "tol": 1e-11,
+            "cg_tol": 0.001,
+            "energy": 0.022166251026498246,
+            "reaction": [
+              -0.010887719691335012,
+              1.122996247000321e-05,
+              2.005774606198049e-05
+            ],
+            "left_reaction": [
+              0.01088771969130341,
+              -1.1229962409324296e-05,
+              -2.0057746081021712e-05
+            ],
+            "torque_x": 0.08084383851787592,
+            "steps": [
+              {
+                "newton": 5,
+                "cg": 1682,
+                "backtracks": 0,
+                "residual": 2.068821651075038e-14,
+                "min_j": 0.8193945118484574
+              },
+              {
+                "newton": 5,
+                "cg": 1721,
+                "backtracks": 0,
+                "residual": 7.94904363003896e-15,
+                "min_j": 0.8777441859590297
+              }
+            ],
+            "solve_s": 27.937873983,
+            "setup_s": 0.036268692
+          },
+          "independently_integrated": {
+            "energy": 0.02216625102649826,
+            "min_j": 0.8777441859590296,
+            "reaction": [
+              -0.010887719691334789,
+              1.1229962470212978e-05,
+              2.0057746061902545e-05
+            ],
+            "torque_x": 0.0808438385178756,
+            "free_residual": 9.986796747610336e-15
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "field_max_abs": 0.0,
+            "energy_rel": 0.0,
+            "reaction_rel": 0.0,
+            "reported_reaction_rel": 2.906687169978549e-14,
+            "boundary_max_abs": 0.0,
+            "free_field_rel_l2": 0.0,
+            "torque_rel": 0.0
+          }
+        },
+        {
+          "solver": "calculix-cg",
+          "repeat": 1,
+          "wall_s": 85.73025318200234,
+          "output": {
+            "reaction": [
+              -0.010888755825710002,
+              1.1222446443034297e-05,
+              2.0290473380001682e-05
+            ],
+            "increments": [
+              [
+                1.0,
+                1.0,
+                1.0,
+                4.0,
+                0.5,
+                0.5,
+                0.5
+              ],
+              [
+                1.0,
+                2.0,
+                1.0,
+                3.0,
+                1.0,
+                1.0,
+                0.5
+              ]
+            ]
+          },
+          "independently_integrated": {
+            "energy": 0.022166251281433586,
+            "min_j": 0.87774416,
+            "reaction": [
+              -0.010888697454656253,
+              1.1208504240217575e-05,
+              2.030567576376663e-05
+            ],
+            "torque_x": 0.08084384601914882,
+            "free_residual": 2.8609195512646037e-06
+          },
+          "error": {
+            "field_rel_l2": 4.124365115537498e-07,
+            "field_max_abs": 1.736644530231975e-06,
+            "energy_rel": 1.1501057441636095e-08,
+            "reaction_rel": 9.266707920769574e-05,
+            "reported_reaction_rel": 9.753866031903202e-05,
+            "boundary_max_abs": 4.983025414517783e-08,
+            "free_field_rel_l2": 4.2205137689477613e-07,
+            "torque_rel": 9.278719753065822e-08
+          }
+        },
+        {
+          "solver": "ngsolve-cg",
+          "repeat": 1,
+          "wall_s": 85.16173746499408,
+          "output": {
+            "energy": 0.02216625102649824,
+            "reaction": [
+              -0.01088771969133493,
+              1.1229962470378165e-05,
+              2.0057746061851994e-05
+            ],
+            "newton": 10,
+            "cg": 3403,
+            "linear": "cg",
+            "solve_s": 83.58547895299853,
+            "version": "6.2.2608"
+          },
+          "independently_integrated": {
+            "energy": 0.022166251026498256,
+            "min_j": 0.8777441859590288,
+            "reaction": [
+              -0.010887719691334922,
+              1.1229962470071588e-05,
+              2.0057746061862535e-05
+            ],
+            "torque_x": 0.0808438385178757,
+            "free_residual": 1.03078311757908e-14
+          },
+          "error": {
+            "field_rel_l2": 6.810439088659319e-16,
+            "field_max_abs": 3.12038131886036e-16,
+            "energy_rel": 1.5651933869223642e-16,
+            "reaction_rel": 1.8238838759942092e-14,
+            "reported_reaction_rel": 2.0553148708623868e-14,
+            "boundary_max_abs": 5.551115123125783e-17,
+            "free_field_rel_l2": 6.982384480316344e-16,
+            "torque_rel": 1.2016316448559194e-15
+          }
+        }
+      ]
+    }
+  }
+}

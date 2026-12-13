@@ -1,0 +1,14 @@
+[package]
+name = "fea-kernels"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+mechanics = { path = "../crates/mechanics" }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = "fat"
