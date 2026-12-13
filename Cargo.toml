@@ -1,0 +1,26 @@
+[workspace]
+members = ["crates/mechanics"]
+default-members = [".", "crates/mechanics"]
+exclude = ["kernels"]
+resolver = "2"
+
+[package]
+name = "fast-fea"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+cuda = ["dep:cudarc"]
+
+[dependencies]
+mechanics = { path = "crates/mechanics" }
+rayon = "1.11"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cudarc = { version = "0.19", optional = true, default-features = false, features = ["std", "driver", "nvrtc", "dynamic-loading", "cuda-12000"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

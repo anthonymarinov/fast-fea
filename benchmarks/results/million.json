@@ -1,0 +1,461 @@
+{
+  "host": {
+    "cpu": "AMD Ryzen 7 3700X 8-Core Processor",
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "os": "Linux-7.3.8-arch1-1-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5060 Ti, 620.85.02, 16311 MiB",
+    "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "device_rust": "rustc 1.102.0-nightly (cb1dc3302 2026-12-11)",
+    "binary_sha256": "edb02a6902a0b366c141794a5d2d4716042f044cfc05c255042ad5399a6015ba",
+    "ccx": null,
+    "numpy": "2.5.5",
+    "python": "3.12.12"
+  },
+  "threads": 8,
+  "repeats": 3,
+  "solvers": [
+    "cpu",
+    "cuda"
+  ],
+  "increments": 2,
+  "tol": 1e-11,
+  "mu": 1.0,
+  "bulk": 4.0,
+  "timing": "fresh process wall, with field output; no build, deck generation, or postprocessing",
+  "case_order": [
+    "twist"
+  ],
+  "cases": {
+    "twist": {
+      "n": 56,
+      "elements": 1053696,
+      "dofs": 555579,
+      "load": 0.55,
+      "samples": [
+        {
+          "solver": "cpu",
+          "repeat": 1,
+          "wall_s": 26.918895965995034,
+          "output": {
+            "case": "twist",
+            "backend": "cpu",
+            "threads": 8,
+            "n": 56,
+            "elements": 1053696,
+            "dofs": 555579,
+            "load": 0.55,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "tol": 1e-11,
+            "cg_tol": 0.001,
+            "energy": 0.022166251026498246,
+            "reaction": [
+              -0.010887719691335064,
+              1.1229962470081305e-05,
+              2.0057746062024152e-05
+            ],
+            "left_reaction": [
+              0.010887719691303296,
+              -1.1229962409270791e-05,
+              -2.0057746081011876e-05
+            ],
+            "torque_x": 0.08084383851787584,
+            "steps": [
+              {
+                "newton": 5,
+                "cg": 1682,
+                "backtracks": 0,
+                "residual": 2.0803603688963367e-14,
+                "min_j": 0.819394511848457
+              },
+              {
+                "newton": 5,
+                "cg": 1721,
+                "backtracks": 0,
+                "residual": 7.895300283968143e-15,
+                "min_j": 0.8777441859590296
+              }
+            ],
+            "solve_s": 26.798278629,
+            "setup_s": 0.036778222
+          },
+          "independently_integrated": {
+            "energy": 0.02216625102649826,
+            "min_j": 0.8777441859590294,
+            "reaction": [
+              -0.010887719691334834,
+              1.1229962470245476e-05,
+              2.0057746062005995e-05
+            ],
+            "torque_x": 0.0808438385178756,
+            "free_residual": 9.947132930679159e-15
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "field_max_abs": 0.0,
+            "energy_rel": 0.0,
+            "reaction_rel": 0.0,
+            "reported_reaction_rel": 2.6061151097277208e-14,
+            "boundary_max_abs": 0.0,
+            "free_field_rel_l2": 0.0,
+            "torque_rel": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 1,
+          "wall_s": 2.034399376003421,
+          "output": {
+            "case": "twist",
+            "backend": "cuda",
+            "threads": 0,
+            "n": 56,
+            "elements": 1053696,
+            "dofs": 555579,
+            "load": 0.55,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "tol": 1e-11,
+            "cg_tol": 0.001,
+            "energy": 0.02216625102649825,
+            "reaction": [
+              -0.01088771969133519,
+              1.1229962472098679e-05,
+              2.005774606090668e-05
+            ],
+            "left_reaction": [
+              0.01088771969130365,
+              -1.1229962407866153e-05,
+              -2.005774608000588e-05
+            ],
+            "torque_x": 0.08084383851787529,
+            "steps": [
+              {
+                "newton": 5,
+                "cg": 1682,
+                "backtracks": 0,
+                "residual": 2.055640214333942e-14,
+                "min_j": 0.8193945118484565
+              },
+              {
+                "newton": 5,
+                "cg": 1720,
+                "backtracks": 0,
+                "residual": 8.062542178507197e-15,
+                "min_j": 0.8777441859590226
+              }
+            ],
+            "solve_s": 1.629970706,
+            "setup_s": 0.233965278
+          },
+          "independently_integrated": {
+            "energy": 0.02216625102649826,
+            "min_j": 0.8777441859590225,
+            "reaction": [
+              -0.010887719691335231,
+              1.1229962472175676e-05,
+              2.005774606089264e-05
+            ],
+            "torque_x": 0.0808438385178751,
+            "free_residual": 1.005719408450074e-14
+          },
+          "error": {
+            "field_rel_l2": 5.6172332307397395e-15,
+            "field_max_abs": 2.404922735616989e-15,
+            "energy_rel": 0.0,
+            "reaction_rel": 2.0788629886626352e-13,
+            "reported_reaction_rel": 2.0058131249937198e-13,
+            "boundary_max_abs": 0.0,
+            "free_field_rel_l2": 5.766919020598073e-15,
+            "torque_rel": 6.179819887830443e-15
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 2,
+          "wall_s": 1.9846394549967954,
+          "output": {
+            "case": "twist",
+            "backend": "cuda",
+            "threads": 0,
+            "n": 56,
+            "elements": 1053696,
+            "dofs": 555579,
+            "load": 0.55,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "tol": 1e-11,
+            "cg_tol": 0.001,
+            "energy": 0.02216625102649825,
+            "reaction": [
+              -0.01088771969133519,
+              1.1229962472098679e-05,
+              2.005774606090668e-05
+            ],
+            "left_reaction": [
+              0.01088771969130365,
+              -1.1229962407866153e-05,
+              -2.005774608000588e-05
+            ],
+            "torque_x": 0.08084383851787529,
+            "steps": [
+              {
+                "newton": 5,
+                "cg": 1682,
+                "backtracks": 0,
+                "residual": 2.055640214333942e-14,
+                "min_j": 0.8193945118484565
+              },
+              {
+                "newton": 5,
+                "cg": 1720,
+                "backtracks": 0,
+                "residual": 8.062542178507197e-15,
+                "min_j": 0.8777441859590226
+              }
+            ],
+            "solve_s": 1.627891969,
+            "setup_s": 0.176731131
+          },
+          "independently_integrated": {
+            "energy": 0.02216625102649826,
+            "min_j": 0.8777441859590225,
+            "reaction": [
+              -0.010887719691335231,
+              1.1229962472175676e-05,
+              2.005774606089264e-05
+            ],
+            "torque_x": 0.0808438385178751,
+            "free_residual": 1.005719408450074e-14
+          },
+          "error": {
+            "field_rel_l2": 5.6172332307397395e-15,
+            "field_max_abs": 2.404922735616989e-15,
+            "energy_rel": 0.0,
+            "reaction_rel": 2.0788629886626352e-13,
+            "reported_reaction_rel": 2.0058131249937198e-13,
+            "boundary_max_abs": 0.0,
+            "free_field_rel_l2": 5.766919020598073e-15,
+            "torque_rel": 6.179819887830443e-15
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 2,
+          "wall_s": 26.59741451800801,
+          "output": {
+            "case": "twist",
+            "backend": "cpu",
+            "threads": 8,
+            "n": 56,
+            "elements": 1053696,
+            "dofs": 555579,
+            "load": 0.55,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "tol": 1e-11,
+            "cg_tol": 0.001,
+            "energy": 0.022166251026498246,
+            "reaction": [
+              -0.010887719691335075,
+              1.1229962470186783e-05,
+              2.0057746062026697e-05
+            ],
+            "left_reaction": [
+              0.010887719691303236,
+              -1.1229962409206938e-05,
+              -2.005774608100458e-05
+            ],
+            "torque_x": 0.08084383851787581,
+            "steps": [
+              {
+                "newton": 5,
+                "cg": 1682,
+                "backtracks": 0,
+                "residual": 2.08010417300106e-14,
+                "min_j": 0.8193945118484567
+              },
+              {
+                "newton": 5,
+                "cg": 1721,
+                "backtracks": 0,
+                "residual": 7.806761922989244e-15,
+                "min_j": 0.8777441859590295
+              }
+            ],
+            "solve_s": 26.459589138,
+            "setup_s": 0.036394281
+          },
+          "independently_integrated": {
+            "energy": 0.022166251026498256,
+            "min_j": 0.8777441859590294,
+            "reaction": [
+              -0.010887719691334756,
+              1.1229962470279936e-05,
+              2.0057746061980564e-05
+            ],
+            "torque_x": 0.08084383851787559,
+            "free_residual": 9.867335357747961e-15
+          },
+          "error": {
+            "field_rel_l2": 1.4035832399507377e-16,
+            "field_max_abs": 1.0145265863338618e-16,
+            "energy_rel": 1.5651933869223642e-16,
+            "reaction_rel": 8.17796770440617e-15,
+            "reported_reaction_rel": 2.2872405983849326e-14,
+            "boundary_max_abs": 0.0,
+            "free_field_rel_l2": 1.4409853660996421e-16,
+            "torque_rel": 1.7166166355084564e-16
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 3,
+          "wall_s": 27.421931788005168,
+          "output": {
+            "case": "twist",
+            "backend": "cpu",
+            "threads": 8,
+            "n": 56,
+            "elements": 1053696,
+            "dofs": 555579,
+            "load": 0.55,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "tol": 1e-11,
+            "cg_tol": 0.001,
+            "energy": 0.022166251026498256,
+            "reaction": [
+              -0.01088771969133517,
+              1.1229962471856592e-05,
+              2.0057746060925906e-05
+            ],
+            "left_reaction": [
+              0.01088771969130367,
+              -1.1229962407988078e-05,
+              -2.0057746080066523e-05
+            ],
+            "torque_x": 0.08084383851787529,
+            "steps": [
+              {
+                "newton": 5,
+                "cg": 1682,
+                "backtracks": 0,
+                "residual": 2.076760155346832e-14,
+                "min_j": 0.8193945118484562
+              },
+              {
+                "newton": 5,
+                "cg": 1720,
+                "backtracks": 0,
+                "residual": 8.070404622814363e-15,
+                "min_j": 0.8777441859590228
+              }
+            ],
+            "solve_s": 27.282606624,
+            "setup_s": 0.036569654
+          },
+          "independently_integrated": {
+            "energy": 0.022166251026498253,
+            "min_j": 0.8777441859590228,
+            "reaction": [
+              -0.010887719691335215,
+              1.1229962472009623e-05,
+              2.005774606093954e-05
+            ],
+            "torque_x": 0.08084383851787516,
+            "free_residual": 1.0087241442749331e-14
+          },
+          "error": {
+            "field_rel_l2": 5.248985320704292e-15,
+            "field_max_abs": 2.244570516443851e-15,
+            "energy_rel": 3.1303867738447284e-16,
+            "reaction_rel": 1.9255333000570193e-13,
+            "reported_reaction_rel": 1.808124836475861e-13,
+            "boundary_max_abs": 0.0,
+            "free_field_rel_l2": 5.388858187186809e-15,
+            "torque_rel": 5.4931732336270605e-15
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 3,
+          "wall_s": 2.0297315460047685,
+          "output": {
+            "case": "twist",
+            "backend": "cuda",
+            "threads": 0,
+            "n": 56,
+            "elements": 1053696,
+            "dofs": 555579,
+            "load": 0.55,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "tol": 1e-11,
+            "cg_tol": 0.001,
+            "energy": 0.02216625102649825,
+            "reaction": [
+              -0.01088771969133519,
+              1.1229962472098679e-05,
+              2.005774606090668e-05
+            ],
+            "left_reaction": [
+              0.01088771969130365,
+              -1.1229962407866153e-05,
+              -2.005774608000588e-05
+            ],
+            "torque_x": 0.08084383851787529,
+            "steps": [
+              {
+                "newton": 5,
+                "cg": 1682,
+                "backtracks": 0,
+                "residual": 2.055640214333942e-14,
+                "min_j": 0.8193945118484565
+              },
+              {
+                "newton": 5,
+                "cg": 1720,
+                "backtracks": 0,
+                "residual": 8.062542178507197e-15,
+                "min_j": 0.8777441859590226
+              }
+            ],
+            "solve_s": 1.626682594,
+            "setup_s": 0.231220534
+          },
+          "independently_integrated": {
+            "energy": 0.02216625102649826,
+            "min_j": 0.8777441859590225,
+            "reaction": [
+              -0.010887719691335231,
+              1.1229962472175676e-05,
+              2.005774606089264e-05
+            ],
+            "torque_x": 0.0808438385178751,
+            "free_residual": 1.005719408450074e-14
+          },
+          "error": {
+            "field_rel_l2": 5.6172332307397395e-15,
+            "field_max_abs": 2.404922735616989e-15,
+            "energy_rel": 0.0,
+            "reaction_rel": 2.0788629886626352e-13,
+            "reported_reaction_rel": 2.0058131249937198e-13,
+            "boundary_max_abs": 0.0,
+            "free_field_rel_l2": 5.766919020598073e-15,
+            "torque_rel": 6.179819887830443e-15
+          }
+        }
+      ]
+    }
+  }
+}
