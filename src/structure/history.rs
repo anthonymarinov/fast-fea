@@ -245,18 +245,16 @@ impl<'a> Integrator<'a> {
     fn gravity_state(&mut self, input: &Input) -> Result<State> {
         // Gravity always uses full Newton, a fixed load ramp and a fixed
         // correction limit. The motion and its integration grid enter later.
-        let eligible = match self.linear_solver {
-            LinearSolver::Condensed => true,
-            #[cfg(feature = "cuda")]
-            LinearSolver::CudaSparse => true,
-            _ => false,
-        };
+        let eligible = self.linear_solver == LinearSolver::Condensed;
+        #[cfg(feature = "cuda")]
+        let eligible = eligible || self.linear_solver == LinearSolver::CudaSparse;
         let Some(cache) = self.model.gravity_cache.as_ref().filter(|_| eligible) else {
             return self.solve_gravity();
         };
         let mut slot = match cache.try_lock() {
             Ok(slot) => slot,
-            Err(_) => {
+            Err(std::sync::TryLockError::Poisoned(_)) => anyhow::bail!("gravity cache poisoned"),
+            Err(std::sync::TryLockError::WouldBlock) => {
                 #[cfg(feature = "cuda")]
                 if self.linear_solver == LinearSolver::CudaSparse {
                     let s = &self.model.system;
