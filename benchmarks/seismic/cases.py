@@ -1,14 +1,24 @@
-"""Generate the public three-story elastic frame. No engineering calibration."""
+"""Generate synthetic SI fixtures for elastic and nonlinear response histories."""
 
 import json
 import math
+import re
 from pathlib import Path
 
 HERE = Path(__file__).parent
 DOFS = ["x", "y", "z", "rx", "ry", "rz"]
 
 
+def history_text(data):
+    """Use one line per vector for editable records and diffable reference outputs."""
+    text = json.dumps(data, indent=2, allow_nan=False)
+    return re.sub(r"\[[^\[\]]+\]", lambda m: json.dumps(json.loads(m[0])), text)
+
+
 def write(name, data):
+    if "cases" in data and data["cases"][0]["kind"] == "history":
+        (HERE / f"{name}.json").write_text(history_text(data) + "\n")
+        return
     # One line per entity keeps diffs readable as members and nodes change.
     rows = []
     for key, value in data.items():

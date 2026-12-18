@@ -2,11 +2,10 @@
 
 import json
 import math
-import re
 from pathlib import Path
 
 import openseespy.opensees as ops
-from cases import DOFS, HERE
+from cases import DOFS, HERE, history_text
 
 TARGET = Path(__file__).resolve().parents[2] / "tests/reference/seismic"
 
@@ -176,9 +175,10 @@ if __name__ == "__main__":
         suite = json.loads((HERE / f"{name}-suite.json").read_text())
         results = {c["id"]: evaluate(model, c) for c in suite["cases"]}
         data = {"opensees": ops.version(), "cases": results}
-        text = json.dumps(data, indent=2, allow_nan=False)
-        if "pulse" in results:
-            # One sample per line for the histories.
-            text = re.sub(r"\[[^\[\]]+\]", lambda m: json.dumps(json.loads(m[0])), text)
+        text = (
+            history_text(data)
+            if "pulse" in results
+            else json.dumps(data, indent=2, allow_nan=False)
+        )
         (TARGET / f"{name}.json").write_text(text + "\n")
     ops.wipe()
