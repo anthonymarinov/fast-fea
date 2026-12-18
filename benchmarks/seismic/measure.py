@@ -8,6 +8,7 @@ import platform
 import statistics
 import subprocess
 import time
+from itertools import pairwise
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -22,16 +23,38 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check(record, reference, samples, dt):
+def check(record, reference, samples, dt, subdivisions=1):
     history = record["history"]
-    require(record["steps"] == samples - 1 and not record["cutbacks"], "unexpected step grid")
+    expected_steps = (samples - 1) * subdivisions
+    require(
+        record["steps"] == len(record["accepted"]) == expected_steps and not record["cutbacks"],
+        "unexpected step grid",
+    )
+    for i, step in enumerate(record["accepted"], 1):
+        require(
+            step["dt_s"] == dt / subdivisions
+            and step["time_s"] == (i / subdivisions) * dt
+            and math.isfinite(step["residual_inf"]),
+            f"incorrect accepted step {i}",
+        )
     require(history["time_s"] == [dt * i for i in range(samples)], "incorrect reporting times")
     require(len(history["energy"]) == samples, "incomplete work ledger")
-    require(all(abs(e["balance_j"]) <= 1e-5 for e in history["energy"]), "work imbalance")
+    fields = {"balance_j", "input_j", "internal_work_j", "damping_j", "kinetic_j"}
+    for entry in history["energy"]:
+        require(fields <= entry.keys(), "missing work component")
+        require(all(math.isfinite(x) for x in entry.values()), "nonfinite work ledger")
+        balance = (
+            entry["input_j"] - entry["internal_work_j"] - entry["damping_j"] - entry["kinetic_j"]
+        )
+        require(abs(entry["balance_j"]) <= 1e-5 and abs(balance) <= 1e-5, "work imbalance")
+    for key in ("joints", "story_shears", "springs"):
+        require(history[key].keys() == reference[key].keys(), f"{key} channel mismatch")
+    require(len(history["drifts"]) == len(reference["drifts"]), "drift channel mismatch")
     errors = {}
 
-    def compare(name, actual, expected, absolute, floor):
+    def compare(name, actual, expected, absolute, floor, width=2):
         require(len(actual) == len(expected) == samples, f"{name} sample count")
+        require(len(actual[0]) == len(expected[0]) == width, f"{name} component count")
         for i, (a, b) in enumerate(
             zip(zip(*actual, strict=True), zip(*expected, strict=True), strict=True)
         ):
@@ -48,17 +71,32 @@ def check(record, reference, samples, dt):
             errors[f"{name}.{i}"] = error
 
     for name, joint in reference["joints"].items():
-        for key, tol in [("u", 1e-10), ("absolute_xy_m_s2", 1e-8)]:
-            compare(f"{name}.{key}", history["joints"][name][key], joint[key], tol, tol * 1e4)
+        for key, tol, width in [("u", 1e-10, 6), ("absolute_xy_m_s2", 1e-8, 2)]:
+            compare(
+                f"{name}.{key}", history["joints"][name][key], joint[key], tol, tol * 1e4, width
+            )
     for i, ref in enumerate(reference["drifts"]):
         compare(f"drift.{i}", history["drifts"][i]["xy"], ref, 1e-10, 1e-6)
     for name, ref in reference["story_shears"].items():
         compare(name, history["story_shears"][name]["xy_n"], ref, 1e-4, 1.0)
     for name, pairs in reference["springs"].items():
         hinge = history["springs"][name]
+        require(all(len(pair) == 2 for pair in pairs), f"{name} hinge component count")
+        work = hinge["dissipated_j"]
+        require(
+            len(work) == samples
+            and work[0] == 0
+            and all(math.isfinite(b) and a <= b for a, b in pairwise(work)),
+            f"{name} invalid dissipation",
+        )
         for j, (key, tol) in enumerate([("rotation_rad", 1e-10), ("moment_nm", 1e-4)]):
             compare(
-                f"{name}.{key}", [[x] for x in hinge[key]], [[r[j]] for r in pairs], tol, tol * 1e4
+                f"{name}.{key}",
+                [[x] for x in hinge[key]],
+                [[r[j]] for r in pairs],
+                tol,
+                tol * 1e4,
+                1,
             )
     worst = max(errors, key=errors.get)
     return {"channel": worst, "normalized_error": errors[worst]}

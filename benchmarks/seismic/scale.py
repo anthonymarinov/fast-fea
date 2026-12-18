@@ -1,6 +1,7 @@
 """Generate a larger frame, check signed histories and time fresh processes."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import subprocess
@@ -8,7 +9,19 @@ import time
 from pathlib import Path
 
 from cases import motion, nonlinear
-from measure import ROOT, check, require
+from measure import HERE, ROOT, check, require
+
+
+def recorded():
+    model = json.loads((HERE / "ridgecrest.json").read_text())
+    suite = json.loads((HERE / "ridgecrest-suite.json").read_text())
+    with gzip.open(ROOT / "tests/reference/seismic/ridgecrest.json.gz") as archive:
+        reference = json.load(archive)
+    require(
+        reference["model"] == model and reference["case"] == suite["cases"][0],
+        "recorded reference input mismatch",
+    )
+    return model, suite, reference
 
 
 def generate(stories, bays, pulses=1):
@@ -33,8 +46,8 @@ def generate(stories, bays, pulses=1):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--stories", type=int, default=3)
-    parser.add_argument("--bays", type=int, default=2)
+    parser.add_argument("--stories", type=int)
+    parser.add_argument("--bays", type=int)
     parser.add_argument(
         "--pulses", type=int, default=1, help="Pulse cycles in one continuous history"
     )
@@ -45,6 +58,12 @@ def main():
     )
     config = parser.add_mutually_exclusive_group()
     config.add_argument("--dense", action="store_true")
+    config.add_argument(
+        "--compare-active",
+        action="store_true",
+        help="Compare CPU condensed and sparse CUDA on each supplied build",
+    )
+    parser.add_argument("--recorded", action="store_true", help="Use the bundled Ridgecrest case")
     config.add_argument(
         "--compare-cuda",
         action="store_true",
@@ -63,11 +82,21 @@ def main():
     parser.add_argument(
         "--baseline-binary",
         type=Path,
-        help="Also run an earlier CUDA condensed binary on the identical frame (up to 4096 equations)",
+        help="Prior build for --compare-active or prior dense anchor for --compare-sparse-cuda",
     )
     args = parser.parse_args()
     require(min(args.repeat, args.pulses) >= 1, "repeat and pulses must be positive")
-    model, suite = generate(args.stories, args.bays, args.pulses)
+    if args.recorded:
+        require(
+            args.stories is None and args.bays is None and args.pulses == 1 and not args.reference,
+            "recorded motion has a fixed frame, excitation and reference",
+        )
+        args.stories, args.bays = 5, 2
+        model, suite, reference = recorded()
+    else:
+        args.stories = 3 if args.stories is None else args.stories
+        args.bays = 2 if args.bays is None else args.bays
+        model, suite = generate(args.stories, args.bays, args.pulses)
     out = args.out
     out.mkdir(parents=True, exist_ok=False)
     model_path = out / "model.json"
@@ -79,7 +108,7 @@ def main():
             reference["model"] == model and reference["case"] == case,
             "reference input mismatch",
         )
-    else:
+    elif not args.recorded:
         from reference import evaluate, ops
 
         reference = {
@@ -109,7 +138,11 @@ def main():
         methods = ["condensed", "cuda_sparse"]
         if n <= 4096:
             methods.append("cuda_condensed")
-    if args.baseline_binary:
+    if args.compare_active:
+        methods = ["condensed", "cuda_sparse"]
+        if args.baseline_binary:
+            methods += ["baseline_condensed", "baseline_cuda_sparse"]
+    elif args.baseline_binary:
         require(
             args.compare_sparse_cuda and n <= 4096,
             "baseline requires --compare-sparse-cuda and <=4096 equations",
@@ -117,7 +150,7 @@ def main():
         methods.append("baseline_cuda_condensed")
     results = {
         "stories": args.stories,
-        "pulses": args.pulses,
+        **({"motion": case["id"]} if args.recorded else {"pulses": args.pulses}),
         "bays": args.bays,
         "opensees": reference["opensees"],
         "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
@@ -192,6 +225,14 @@ def main():
                     )
                 if method in ("cuda_condensed", "cuda_sparse"):
                     require(gpu["reduced_factorizations"] > 0, "no condensed CUDA work")
+                if args.compare_active and method == label:
+                    require(
+                        0 < gpu["reduced_rows_min"] <= gpu["reduced_rows_max"] <= gpu["update_rows"]
+                        and gpu["reduced_rows_min"] * gpu["reduced_factorizations"]
+                        <= gpu["reduced_rows_total"]
+                        <= gpu["reduced_rows_max"] * gpu["reduced_factorizations"],
+                        "inconsistent reduced dimensions",
+                    )
             error = check(result, target, len(data["ground_xy_m_s2"]), data["dt_s"])
             row = {
                 "solver": label,

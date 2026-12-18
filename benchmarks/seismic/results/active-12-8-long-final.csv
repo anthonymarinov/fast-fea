@@ -1,0 +1,22 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+54.5,72853731,19800,3679.5,2112.0,1184,780674,14578.6,frame_rows
+20.5,27418796,487,56301.4,55232.0,43904,78080,10190.1,"void getrf_pivot<getrf_params_<double, (int)64, (int)1, (int)64, (int)64, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+6.3,8360616,1339,6243.9,2144.0,2048,21856,5674.7,frame_project
+5.6,7509003,822,9135.0,8992.0,8768,11648,668.5,"void trsv_ln_exec_up<double, (unsigned int)32, (unsigned int)32, (unsigned int)4, (bool)0>(int, const T1 *, long, T1 *, long, int *)"
+3.2,4216842,822,5130.0,4992.0,4928,7104,522.3,"void trsv_ln_exec<double, (unsigned int)32, (unsigned int)32, (unsigned int)4, (bool)1>(int, const T1 *, long, T1 *, long, int *)"
+2.8,3795172,822,4617.0,4512.0,3552,6528,844.7,"void laswp_kernel2<double, (bool)0, int>(int, T1 *, unsigned long, int, int, const T3 *, int)"
+2.5,3364965,822,4093.6,4096.0,4000,4192,34.5,"std::enable_if<!T7, void>::type internal::gemvx::kernel<int, int, double, double, double, double, (bool)0, (bool)1, (bool)0, (bool)0, (int)6, (bool)0, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<double>, double>>(T13)"
+2.0,2685125,30,89504.2,89168.0,88896,93217,1093.1,"void getrf_pivot<getrf_params_<double, (int)128, (int)1, (int)128, (int)128, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+0.5,710017,487,1457.9,1472.0,1440,1473,15.9,"void ipiv_lower_small<double, (int)64>(int, void *, int, long *, int, int)"
+0.4,529153,822,643.7,640.0,608,673,12.5,frame_expand
+0.3,404224,487,830.0,832.0,800,864,11.3,"void create_pivot_v2<(int)64>(int, int *, long *, int)"
+0.2,330466,822,402.0,416.0,352,448,17.3,"dtrsv_init_up(int *, int)"
+0.2,328480,822,399.6,416.0,352,544,18.7,dtrsv_init(int *)
+0.2,311616,822,379.1,384.0,352,416,13.4,"copy_info_kernel(int, int *)"
+0.2,287712,517,556.5,544.0,544,576,15.6,"void ipiv_64_to_32_ker<(int)128>(long, const long *, int *)"
+0.2,208032,517,402.4,416.0,384,416,15.8,"xxtrf4_set_info_ker(int, int *)"
+0.1,169376,487,347.8,352.0,320,352,10.8,"void ipiv_lower_diag<double, (int)64>(int, void *, int, int *, int)"
+0.0,56768,30,1892.3,1888.0,1856,1952,23.4,"void ipiv_lower_small<double, (int)128>(int, void *, int, long *, int, int)"
+0.0,32064,30,1068.8,1056.0,1056,1088,15.9,"void create_pivot_v2<(int)128>(int, int *, long *, int)"
+0.0,10752,30,358.4,352.0,352,384,13.0,"void ipiv_lower_diag<double, (int)128>(int, void *, int, int *, int)"
+0.0,1440,2,720.0,720.0,640,800,113.1,frame_select

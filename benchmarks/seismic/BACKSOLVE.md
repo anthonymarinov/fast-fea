@@ -1,5 +1,7 @@
 # Sparse GPU solves for nonlinear frame histories
 
+This page records the initial sparse implementation. See [active rows and recorded motion](ACTIVE_ROWS.md) for the next optimization and a matched rerun.
+
 On a 12-story frame with 3,000 equations and 270 steps, sparse CUDA completed the checked analysis in **1.45 s**. The previous CUDA implementation took **2.06 s** and the current CPU condensed solver took **3.09 s**. The two smaller, shorter cases favored CPU. These are synthetic moment frames with localized hinges and paired pulses. They establish numerical agreement and timing on one workstation. Performance on project models remains unknown.
 
 ## Select a solver

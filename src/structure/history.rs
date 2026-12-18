@@ -4,7 +4,7 @@ mod restart;
 use super::{
     checkpoint::Checkpoint,
     condensed::Condensed,
-    linear::{dot, scatter, Factor, System},
+    linear::{dot, scatter, Factor, Forces, System},
     model::{lookup, Model, Nodal, Six},
 };
 use anyhow::{ensure, Context, Result};
@@ -126,6 +126,7 @@ struct Integrator<'a> {
     worker: Worker,
     model: &'a Model,
     damping: Vec<f64>,
+    forces: Forces,
     elastic: Vec<f64>,
     gravity: Vec<f64>,
     influence: [Vec<f64>; 2],
@@ -188,7 +189,7 @@ impl<'a> Integrator<'a> {
         });
         // Rayleigh damping references the initial, unstressed elastic stiffness.
         let [alpha, eta] = input.rayleigh;
-        let damping =
+        let damping: Vec<_> =
             s.k.iter()
                 .zip(&s.m)
                 .map(|(k, m)| alpha * m + eta * k)
@@ -196,6 +197,7 @@ impl<'a> Integrator<'a> {
         Ok(Self {
             worker,
             model,
+            forces: Forces::new(s, &damping),
             damping,
             elastic: Vec::new(),
             gravity,
@@ -392,16 +394,15 @@ impl<'a> Integrator<'a> {
             // After a near miss, cancellation in K q can dominate the
             // residual of a stiff row. Re-evaluate with compensated dots
             // on the next iterate, using the same acceptance test.
-            let mut internal = if compensate {
-                s.accurate_multiply(&s.k, &q)
+            let (mut internal, viscous) = if compensate {
+                (s.accurate_multiply(&s.k, &q), s.multiply(&self.damping, &v))
             } else {
-                s.multiply(&s.k, &q)
+                self.forces.apply(&q, &v)
             };
             let springs = self
                 .model
                 .effects
                 .evaluate(&q, &prev.springs, &mut internal)?;
-            let viscous = s.multiply(&self.damping, &v);
             let inertia = s.inertia(&a);
             let mut rhs = Vec::with_capacity(n);
             let mut residual_inf: f64 = 0.;

@@ -1,0 +1,18 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+59.0,167478553,27280,6139.2,2592.5,1728,5620489,94435.9,frame_rows
+20.7,58724279,209,280977.4,281408.0,264992,307680,12372.2,"void getrf_pivot<getrf_params_<double, (int)256, (int)1, (int)256, (int)256, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+7.3,20727174,547,37892.5,3200.0,1728,108800,45266.1,frame_project
+6.8,19193885,338,56786.6,53536.0,51008,67968,4926.9,"void gemv2N_kernel<int, int, double, double, double, double, (int)128, (int)2, (int)4, (int)4, (int)1, (bool)0, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<double>, double>>(T13)"
+2.1,5989196,338,17719.5,17024.5,16640,21344,1130.4,"void trsv_ln_exec_up<double, (unsigned int)32, (unsigned int)32, (unsigned int)4, (bool)0>(int, const T1 *, long, T1 *, long, int *)"
+1.7,4916548,338,14546.0,13728.0,12384,18112,1854.2,"void laswp_kernel2<double, (bool)0, int>(int, T1 *, unsigned long, int, int, const T3 *, int)"
+1.4,3940746,338,11659.0,11312.5,11040,14208,719.7,"void trsv_ln_exec<double, (unsigned int)32, (unsigned int)32, (unsigned int)4, (bool)1>(int, const T1 *, long, T1 *, long, int *)"
+0.5,1538273,209,7360.2,7584.0,6688,7712,366.3,"void ipiv_lower_small<double, (int)256>(int, void *, int, long *, int, int)"
+0.1,383648,209,1835.6,1824.0,1792,2112,37.4,"void create_pivot_v2<(int)256>(int, int *, long *, int)"
+0.1,208160,338,615.9,608.0,576,768,18.0,frame_expand
+0.1,165856,338,490.7,512.0,384,768,70.5,"dtrsv_init_up(int *, int)"
+0.1,164096,338,485.5,544.0,352,704,89.6,"copy_info_kernel(int, int *)"
+0.0,136096,338,402.7,416.0,352,704,26.6,dtrsv_init(int *)
+0.0,117665,209,563.0,576.0,544,704,18.6,"void ipiv_64_to_32_ker<(int)128>(long, const long *, int *)"
+0.0,86848,209,415.5,416.0,384,544,19.0,"void ipiv_lower_diag<double, (int)256>(int, void *, int, int *, int)"
+0.0,79360,209,379.7,384.0,352,512,16.0,"xxtrf4_set_info_ker(int, int *)"
+0.0,3264,2,1632.0,1632.0,1600,1664,45.3,frame_select

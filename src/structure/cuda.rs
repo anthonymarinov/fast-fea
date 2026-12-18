@@ -43,10 +43,13 @@ pub struct Stats {
     update_rows: usize,
     update_entries: usize,
     reduced_factorizations: u64,
+    reduced_rows_total: u64,
+    reduced_rows_max: usize,
+    reduced_rows_min: usize,
     reduced_solves: u64,
     influence_solves: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    full_retry: Option<String>,
+    pub(super) full_retry: Option<String>,
 }
 
 struct Device {
@@ -147,7 +150,7 @@ impl Device {
         self.status("getrf")
     }
 
-    fn solve(&mut self, lu: &Dense, rhs: &mut CudaSlice<f64>) -> Result<()> {
+    fn solve(&mut self, lu: &Dense, rhs: &mut impl DevicePtrMut<f64>) -> Result<()> {
         let s = self.handle.stream();
         let columns = rhs.len() / lu.n as usize;
         ensure!(
@@ -196,14 +199,8 @@ fn permutation(pivots: &[i32]) -> Result<Vec<usize>> {
 }
 
 impl Dense {
-    fn new(device: &mut Device, n: usize) -> Result<Self> {
-        validate_size(n)?;
+    fn workspace(device: &Device, matrix: &mut CudaSlice<f64>, dim: i32) -> Result<i32> {
         let stream = device.handle.stream();
-        let free = stream.context().mem_get_info()?.0;
-        let bytes = 8 * n * n + 4 * n;
-        budget(bytes, free)?;
-        let mut matrix = stream.alloc_zeros::<f64>(n * n)?;
-        let dim = n as i32;
         let mut lwork = 0;
         {
             let (a, _guard) = matrix.device_ptr_mut(stream);
@@ -222,6 +219,40 @@ impl Dense {
             .context("cuSOLVER workspace query")?;
         }
         ensure!(lwork > 0, "invalid cuSOLVER workspace");
+        Ok(lwork)
+    }
+
+    /// Factor a packed leading square in the original allocation. Query
+    /// the library for each new size rather than assuming workspace
+    /// requirements are monotonic across algorithm boundaries.
+    fn resize(&mut self, device: &mut Device, size: usize) -> Result<()> {
+        ensure!(
+            (1..=self.pivots.len()).contains(&size),
+            "invalid reduced order"
+        );
+        if size != self.n as usize {
+            let needed = Self::workspace(device, &mut self.matrix, size as i32)? as usize;
+            if needed > self.work.len() {
+                let s = device.handle.stream();
+                budget(8 * needed, s.context().mem_get_info()?.0)?;
+                let work = s.alloc_zeros(needed)?;
+                device.stats.allocated_bytes += 8 * (needed - self.work.len());
+                self.work = work;
+            }
+            self.n = size as i32;
+        }
+        Ok(())
+    }
+
+    fn new(device: &mut Device, n: usize) -> Result<Self> {
+        validate_size(n)?;
+        let stream = device.handle.stream();
+        let free = stream.context().mem_get_info()?.0;
+        let bytes = 8 * n * n + 4 * n;
+        budget(bytes, free)?;
+        let mut matrix = stream.alloc_zeros::<f64>(n * n)?;
+        let dim = n as i32;
+        let lwork = Self::workspace(device, &mut matrix, dim)?;
         let total = bytes + 8 * lwork as usize;
         budget(total, free)?;
         device.stats.allocated_bytes += total;
