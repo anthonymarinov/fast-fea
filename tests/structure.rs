@@ -592,3 +592,88 @@ fn invalid_nonlinear_inputs_and_exhausted_newton_are_visible() {
     model["springs"][0]["nodes"][0] = json!("000");
     Run::new(&model, &suite).error(&[], "distinct coincident joints");
 }
+
+#[test]
+fn resume_off_grid_failure_during_hinge_reversal_matches_uninterrupted_run() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let input = &mut suite["cases"][0]["input"];
+    input["ground_xy_m_s2"].as_array_mut().unwrap().truncate(48);
+    input["max_iterations"] = json!(2);
+    input["max_cutbacks"] = json!(3);
+    let failed = Run::new(&model, &suite);
+    failed.error(&["--checkpoint-every", "20"], "1 structural cases failed");
+    let m = failed.read("manifest.json");
+    assert!(
+        m["cases"][0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("last accepted time 0.91 s"),
+        "{m}"
+    );
+    let dir = failed.0.join("out");
+    let saved = fs::read(dir.join("case-0000.checkpoint")).unwrap();
+    assert!(!dir.join("case-0000.json").exists());
+
+    suite["cases"][0]["input"]["max_cutbacks"] = json!(4);
+    let resumed = Run::new(&model, &suite);
+    let output = resumed.run(&["--resume-from", dir.to_str().unwrap()]);
+    assert!(
+        output.status.success(),
+        "{} {:?}",
+        String::from_utf8_lossy(&output.stderr),
+        fs::read_to_string(resumed.0.join("out/manifest.json"))
+    );
+    let after = resumed.read("case-0000.json");
+    let whole = Run::new(&model, &suite).ok();
+    let n = after["restored_steps"].as_u64().unwrap() as usize;
+    check(&after["accepted"][n - 1]["time_s"], 0.91, 1e-14);
+    assert_eq!(after["history"]["time_s"].as_array().unwrap().len(), 48);
+    for key in ["history", "accepted", "cutbacks", "steps"] {
+        assert!(after[key] == whole[key], "{key} changed across restart");
+    }
+    let hinge = &after["history"]["springs"]["h-101-111"];
+    assert!(hinge["dissipated_j"][44].as_f64().unwrap() > 0.);
+    assert!(
+        hinge["moment_nm"][44].as_f64().unwrap() > 0.
+            && hinge["moment_nm"][45].as_f64().unwrap() < 0.
+    );
+    assert_eq!(fs::read(dir.join("case-0000.checkpoint")).unwrap(), saved);
+}
+
+#[test]
+fn restart_by_case_id_rejects_corruption_and_changes_to_physics() {
+    let (model, mut suite) = fixture("d1");
+    let mut alternate = suite["cases"][0].clone();
+    alternate["id"] = json!("smaller");
+    alternate["input"]["scale_xy"] = json!([0.4, 1.]);
+    suite["cases"].as_array_mut().unwrap().push(alternate);
+    let source = Run::new(&model, &suite);
+    assert!(source.run(&["--checkpoint-every", "45"]).status.success());
+    let dir = source.0.join("out");
+    let args = ["--resume-from", dir.to_str().unwrap()];
+    suite["cases"].as_array_mut().unwrap().reverse();
+    let resumed = Run::new(&model, &suite);
+    assert!(resumed.run(&args).status.success());
+    let case = resumed.read("case-0000.json");
+    assert_eq!(case["restored_steps"], 90);
+    assert!(case["history"] == source.read("case-0001.json")["history"]);
+    let mut different = model.clone();
+    different["nodes"][1]["mass"][0] = json!(15000.);
+    Run::new(&different, &suite).error(&args, "model mismatch");
+    let mut changed = suite.clone();
+    changed["cases"][0]["input"]["ground_xy_m_s2"][5][0] = json!(1.);
+    Run::new(&model, &changed).error(&args, "record mismatch");
+    let path = dir.join("case-0001.checkpoint");
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[33] ^= 1;
+    fs::write(&path, bytes).unwrap();
+    let bad = Run::new(&model, &suite);
+    bad.error(&args, "1 structural cases failed");
+    let m = bad.read("manifest.json");
+    assert!(m["cases"][0]["error"]
+        .as_str()
+        .unwrap()
+        .contains("checksum"));
+    assert_eq!(m["cases"][1]["status"], "ok");
+    Run::new(&model, &suite).error(&["--checkpoint-every", "0"], "must be positive");
+}

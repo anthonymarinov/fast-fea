@@ -1,11 +1,14 @@
 //! Uniform two-component excitation in relative coordinates. All integrations
 //! start from equilibrated gravity with zero relative velocity and acceleration.
+mod restart;
 use super::{
+    checkpoint::Checkpoint,
     linear::{dot, scatter, Factor, System},
     model::{lookup, Model, Nodal, Six},
 };
 use anyhow::{ensure, Context, Result};
 use mechanics::structure::SpringTrial;
+use restart::{Progress, Span};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, time::Instant};
@@ -18,7 +21,7 @@ enum Newton {
     Modified,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct Profile {
     gravity_s: f64,
     residual_s: f64,
@@ -36,7 +39,7 @@ enum LinearSolver {
     Dense,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input {
     #[serde(default)]
@@ -52,9 +55,11 @@ pub struct Input {
     #[serde(default = "one")]
     subdivisions: u32,
     #[serde(default = "default_limit")]
-    max_iterations: u32,
+    #[serde(skip_serializing)]
+    pub(super) max_iterations: u32,
     #[serde(default)]
-    max_cutbacks: u32,
+    #[serde(skip_serializing)]
+    pub(super) max_cutbacks: u32,
     #[serde(default)]
     newton: Newton,
     #[serde(default)]
@@ -76,6 +81,7 @@ fn unit_scale() -> [f64; 2] {
     [1.; 2]
 }
 
+#[derive(Serialize, Deserialize)]
 struct State {
     q: Vec<f64>,
     v: Vec<f64>,
@@ -83,6 +89,7 @@ struct State {
     load: Vec<f64>,
     internal: Vec<f64>,
     viscous: Vec<f64>,
+    #[serde(with = "restart::springs")]
     springs: Vec<SpringTrial>,
 }
 
@@ -105,7 +112,7 @@ struct Factors {
     spring_tangents: Vec<f64>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct Step {
     time_s: f64,
     dt_s: f64,
@@ -114,20 +121,10 @@ struct Step {
 }
 
 impl<'a> Integrator<'a> {
-    fn new(model: &'a Model, input: &Input) -> Result<(Self, State)> {
-        let start = Instant::now();
+    fn setup(model: &'a Model, input: &Input) -> Result<Self> {
         let s = &model.system;
         let n = s.graph.ncols();
         let gravity = model.reduce(&model.load(&input.gravity)?);
-        let mut state = State {
-            internal: vec![0.; n],
-            q: vec![0.; n],
-            v: vec![0.; n],
-            a: vec![0.; n],
-            load: vec![0.; n],
-            viscous: vec![0.; n],
-            springs: vec![SpringTrial::default(); model.effects.springs.len()],
-        };
         // Reduce physical inertia loads, preserving torques from eccentric masses.
         let influence = std::array::from_fn(|d| {
             let mut f = vec![0.; n];
@@ -143,7 +140,7 @@ impl<'a> Integrator<'a> {
                 .zip(&s.m)
                 .map(|(k, m)| alpha * m + eta * k)
                 .collect();
-        let mut solver = Self {
+        Ok(Self {
             model,
             damping,
             gravity,
@@ -151,8 +148,25 @@ impl<'a> Integrator<'a> {
             cache: None,
             linear_solver: input.linear_solver,
             factorizations: 0,
-            newton: Newton::Full,
-            profile: None,
+            newton: input.newton,
+            profile: input.profile.then(Profile::default),
+        })
+    }
+
+    fn new(model: &'a Model, input: &Input) -> Result<(Self, State)> {
+        let start = Instant::now();
+        let mut solver = Self::setup(model, input)?;
+        solver.newton = Newton::Full;
+        solver.profile = None;
+        let n = model.system.graph.ncols();
+        let mut state = State {
+            internal: vec![0.; n],
+            q: vec![0.; n],
+            v: vec![0.; n],
+            a: vec![0.; n],
+            load: vec![0.; n],
+            viscous: vec![0.; n],
+            springs: vec![SpringTrial::default(); model.effects.springs.len()],
         };
         let increments = if model.effects.active() { 10 } else { 1 };
         for j in 1..=increments {
@@ -347,7 +361,7 @@ impl<'a> Integrator<'a> {
     }
 }
 
-#[derive(Default, Serialize, Clone)]
+#[derive(Default, Serialize, Deserialize, Clone)]
 struct Energy {
     input_j: f64,
     damping_j: f64,
@@ -372,7 +386,7 @@ impl Energy {
     }
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct Joint {
     #[serde(skip)]
     index: usize,
@@ -380,13 +394,13 @@ struct Joint {
     absolute_xy_m_s2: Vec<[f64; 2]>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct Peak {
     value: f64,
     time_s: f64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Drift {
     nodes: [String; 2],
     #[serde(skip)]
@@ -397,7 +411,7 @@ struct Drift {
     peak: [Peak; 2],
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct SpringHistory {
     rotation_rad: Vec<f64>,
     moment_nm: Vec<f64>,
@@ -405,14 +419,14 @@ struct SpringHistory {
     first_yield_s: Option<f64>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct Shear {
     #[serde(skip)]
     indices: Vec<usize>,
     xy_n: Vec<[f64; 2]>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct Report {
     story_shears: BTreeMap<String, Shear>,
     springs: BTreeMap<String, SpringHistory>,
@@ -553,7 +567,7 @@ impl Report {
 }
 
 impl Input {
-    pub fn run(&self, model: &Model) -> Result<Value> {
+    pub fn run(&self, model: &Model, checkpoint: Option<&Checkpoint>) -> Result<Value> {
         ensure!(
             self.ground_xy_m_s2.len() >= 2 && self.ground_xy_m_s2[0] == [0.; 2],
             "expected at least two paired samples starting at zero"
@@ -578,75 +592,112 @@ impl Input {
                 "dense history solver limited to 512 equations"
             );
         }
-        let mut report = Report::new(model, self)?;
-        let (mut solver, mut state) =
-            Integrator::new(model, self).context("gravity equilibrium")?;
-        let mut energy = Energy::default();
-        let mut accepted = vec![];
-        let mut rejected = vec![];
-        report.sample(model, &state, 0., [0.; 2], true)?;
-        report.energy.push(Energy::default());
+        let layout = Report::new(model, self)?;
+        let saved = checkpoint
+            .map(Checkpoint::load::<Progress>)
+            .transpose()?
+            .flatten();
+        let (mut solver, mut progress, restored_steps) = if let Some(mut saved) = saved {
+            saved.bind(model, self, layout)?;
+            let mut solver = Integrator::setup(model, self)?;
+            solver.factorizations = saved.factorizations;
+            let count = saved.accepted.len();
+            (solver, saved, Some(count))
+        } else {
+            let (solver, state) = Integrator::new(model, self).context("gravity equilibrium")?;
+            (solver, Progress::new(state, layout, model)?, None)
+        };
         let divisions = f64::from(self.subdivisions);
         let h = self.dt_s / divisions;
         ensure!(
             (4. / (h * h)).is_finite() && h * h > 0. && (h * h).is_finite(),
             "invalid time increment"
         );
-        let mut pending = Vec::new();
-        for (i, pair) in self.ground_xy_m_s2.windows(2).enumerate() {
-            for j in 0..self.subdivisions {
-                // Dyadic coordinates within a nominal step. Always attempt the left
-                // child first and land exactly on the original reporting grid.
-                pending.push((0., 1., 0));
-                while let Some((lo, hi, depth)) = pending.pop() {
-                    let fraction = (f64::from(j) + hi) / divisions;
-                    let t = (i as f64 + fraction) * self.dt_s;
-                    let dt = h * (hi - lo);
-                    let ground = std::array::from_fn(|d| {
-                        ((1. - fraction) * pair[0][d] + fraction * pair[1][d]) * self.scale_xy[d]
-                    });
-                    ensure!(
-                        ground.iter().all(|a| a.is_finite()),
-                        "nonfinite scaled acceleration"
-                    );
-                    match solver.advance(&state, ground, dt, self.max_iterations) {
-                        Ok((next, mut step)) => {
-                            let start = solver.profile.as_ref().map(|_| Instant::now());
-                            energy.accept(&model.system, &state, &next)?;
-                            report.sample(
-                                model,
-                                &next,
-                                t,
-                                ground,
-                                hi == 1. && j + 1 == self.subdivisions,
-                            )?;
-                            if let (Some(profile), Some(t)) = (&mut solver.profile, start) {
-                                profile.recover_s += t.elapsed().as_secs_f64();
+        let last = self.ground_xy_m_s2.len() - 1;
+        while progress.report.time_s.len() <= last {
+            let i = progress.report.time_s.len() - 1;
+            let j = progress.subdivision;
+            if progress.pending.is_empty() {
+                progress.pending.push(Span::default());
+            }
+            let span = *progress.pending.last().unwrap();
+            let (lo, hi) = span.bounds();
+            let fraction = (f64::from(j) + hi) / divisions;
+            let t = (i as f64 + fraction) * self.dt_s;
+            let dt = h * (hi - lo);
+            let ground = std::array::from_fn(|d| {
+                ((1. - fraction) * self.ground_xy_m_s2[i][d]
+                    + fraction * self.ground_xy_m_s2[i + 1][d])
+                    * self.scale_xy[d]
+            });
+            ensure!(
+                ground.iter().all(|a| a.is_finite()),
+                "nonfinite scaled acceleration"
+            );
+            let result = solver.advance(&progress.state, ground, dt, self.max_iterations);
+            progress.factorizations = solver.factorizations;
+            match result {
+                Ok((next, mut step)) => {
+                    let start = solver.profile.as_ref().map(|_| Instant::now());
+                    let emit = hi == 1. && j + 1 == self.subdivisions;
+                    progress
+                        .energy
+                        .accept(&model.system, &progress.state, &next)?;
+                    progress.report.sample(model, &next, t, ground, emit)?;
+                    if let (Some(profile), Some(t)) = (&mut solver.profile, start) {
+                        profile.recover_s += t.elapsed().as_secs_f64();
+                    }
+                    progress.state = next;
+                    step.time_s = t;
+                    progress.accepted.push(step);
+                    progress.pending.pop();
+                    if progress.pending.is_empty() {
+                        progress.subdivision = (j + 1) % self.subdivisions;
+                    }
+                    if emit {
+                        progress.report.energy.push(progress.energy.clone());
+                        if let Some(file) = checkpoint {
+                            if i + 1 < last && (i + 1) % file.every == 0 {
+                                file.save(&progress)?;
                             }
-                            state = next;
-                            step.time_s = t;
-                            accepted.push(step);
-                        }
-                        Err(err) => {
-                            let start = (i as f64 + (f64::from(j) + lo) / divisions) * self.dt_s;
-                            if depth == self.max_cutbacks {
-                                return Err(err).with_context(|| format!(
-                                    "last accepted time {start} s, failed dt {dt} s at depth {depth}"));
-                            }
-                            rejected.push(
-                                json!({"start_s":start,"dt_s":dt,"error":format!("{err:#}")}),
-                            );
-                            let mid = 0.5 * (lo + hi);
-                            pending.push((mid, hi, depth + 1));
-                            pending.push((lo, mid, depth + 1));
                         }
                     }
                 }
+                Err(err) => {
+                    let start = (i as f64 + (f64::from(j) + lo) / divisions) * self.dt_s;
+                    if span.depth == self.max_cutbacks {
+                        // Keep the failed interval on the stack. A restart retries
+                        // it from the last committed (possibly off-grid) state.
+                        if let Some(file) = checkpoint {
+                            file.save(&progress)?;
+                        }
+                        return Err(err).with_context(|| {
+                            format!(
+                                "last accepted time {start} s, failed dt {dt} s at depth {}",
+                                span.depth
+                            )
+                        });
+                    }
+                    progress
+                        .rejected
+                        .push(json!({"start_s":start,"dt_s":dt,"error":format!("{err:#}")}));
+                    progress.pending.pop();
+                    // Visit the left child first, retaining its right sibling.
+                    for offset in [1, 0] {
+                        progress.pending.push(Span {
+                            part: 2 * span.part + offset,
+                            depth: span.depth + 1,
+                        });
+                    }
+                }
             }
-            report.energy.push(energy.clone());
+        }
+        if let Some(file) = checkpoint {
+            file.save(&progress)?;
         }
         Ok(
-            json!({"history":report,"steps":accepted.len(),"accepted":accepted,"cutbacks":rejected,
+            json!({"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
+            "cutbacks":progress.rejected,"restored_steps":restored_steps,
             "dynamic_factorizations":solver.factorizations,"newton":self.newton,"linear_solver":self.linear_solver,"profile":solver.profile}),
         )
     }
@@ -673,7 +724,7 @@ mod tests {
         input.ground_xy_m_s2.truncate(25);
         input.max_iterations = 2;
         input.max_cutbacks = 3;
-        let adaptive = input.run(&model).unwrap();
+        let adaptive = input.run(&model, None).unwrap();
         assert_eq!(adaptive["cutbacks"].as_array().unwrap().len(), 3);
         assert_eq!(adaptive["steps"], 27);
         let result = &adaptive["history"];

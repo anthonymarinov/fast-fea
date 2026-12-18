@@ -1,4 +1,5 @@
 //! Structural model and response-history driver. Independent of the cube CLI.
+mod checkpoint;
 mod history;
 mod linear;
 mod modal;
@@ -38,7 +39,7 @@ impl Case {
             Self::Static { id, .. } | Self::Modal { id, .. } | Self::History { id, .. } => id,
         }
     }
-    fn solve(&self, model: &Model) -> Result<Value> {
+    fn solve(&self, model: &Model, checkpoint: Option<&checkpoint::Checkpoint>) -> Result<Value> {
         ensure!(
             !model.effects.active() || matches!(self, Self::History { .. }),
             "P-delta and springs currently require a history case"
@@ -46,7 +47,7 @@ impl Case {
         match self {
             Self::Static { loads, .. } => model.elastic_static(loads),
             Self::Modal { count, .. } => model.modes(*count),
-            Self::History { input, .. } => input.run(model),
+            Self::History { input, .. } => input.run(model, checkpoint),
         }
     }
 }
@@ -66,9 +67,20 @@ fn write(path: &Path, data: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
-pub fn run(model_path: &Path, suite_path: &Path, out: &Path, threads: Option<usize>) -> Result<()> {
+pub fn run(
+    model_path: &Path,
+    suite_path: &Path,
+    out: &Path,
+    threads: Option<usize>,
+    checkpoint_every: Option<usize>,
+    resume_from: Option<&Path>,
+) -> Result<()> {
     let start = Instant::now();
-    let model = read::<Input>(model_path)?.compile()?;
+    let model_bytes =
+        fs::read(model_path).with_context(|| format!("read {}", model_path.display()))?;
+    let model = serde_json::from_slice::<Input>(&model_bytes)
+        .with_context(|| format!("invalid {}", model_path.display()))?
+        .compile()?;
     let suite = read::<Suite>(suite_path)?;
     ensure!(
         suite.version == 1 && !suite.cases.is_empty(),
@@ -82,6 +94,8 @@ pub fn run(model_path: &Path, suite_path: &Path, out: &Path, threads: Option<usi
             "empty or duplicate case ID {id}"
         );
     }
+    let recovery = checkpoint::Recovery::new(&model_bytes, &suite, checkpoint_every, resume_from)?;
+    drop(model_bytes);
     let workers = threads
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
         .min(suite.cases.len());
@@ -94,12 +108,16 @@ pub fn run(model_path: &Path, suite_path: &Path, out: &Path, threads: Option<usi
     }
     fs::create_dir(out)
         .with_context(|| format!("expected a fresh output directory at {}", out.display()))?;
+    if let Some(r) = &recovery {
+        r.publish(out)?;
+    }
     let setup = start.elapsed().as_secs_f64();
     let execute = |(i, case): (usize, &Case)| {
         let file = format!("case-{i:04}.json");
         let t = Instant::now();
+        let checkpoint = recovery.as_ref().and_then(|r| r.case(case.id(), out));
         let result = case
-            .solve(&model)
+            .solve(&model, checkpoint.as_ref())
             .and_then(|data| write(&out.join(&file), &data));
         let elapsed = t.elapsed().as_secs_f64();
         match result {
