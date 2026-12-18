@@ -19,7 +19,7 @@ target/release/fast-fea --analysis structure --backend cpu \
 
 [Model and suite format](benchmarks/seismic/README.md) · [Checked CPU measurements](benchmarks/seismic/MEASUREMENTS.md)
 
-Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resume interrupted histories. The [hybrid CUDA solver](benchmarks/seismic/CUDA.md) reuses a pivoted frame factorization and solves smaller systems for the nonlinear rows. Set `linear_solver` to `"condensed"` for the same update on CPU or GPU. CPU remains the default. Startup and record length affect which backend wins. The synthetic fixtures check numerical agreement with OpenSees. Project validation remains open.
+Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resume interrupted histories. The [hybrid CUDA solver](benchmarks/seismic/CUDA.md) reuses the frame factorization and solves smaller systems for the nonlinear rows. Set `"linear_solver": "sparse"` with `--backend cuda` for [blocked sparse solves on larger frames](benchmarks/seismic/BACKSOLVE.md). Use `"condensed"` on CPU for a matched row-update comparison. CPU remains the default. Startup and record length affect which backend wins. The synthetic fixtures check numerical agreement with OpenSees. Project validation remains open.
 
 [Technical design](docs/seismic/design.md) · [Implementation roadmap](docs/seismic/roadmap.md) · [Industry research and CPU profiles](research/seismic/README.md)
 

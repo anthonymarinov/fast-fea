@@ -1,0 +1,206 @@
+{
+  "stories": 12,
+  "bays": 6,
+  "motions": 11,
+  "pulses": 1,
+  "opensees": "3.8.0",
+  "binary_sha256": "7d17975f54a7a3743e135f64cee96ef666035de38d78379a8c4b8dd2f878bad1",
+  "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+  "cuda_suite_sha256": "b6652391298f13d31e9ccb6ab73578038c6b2aef6465931326eb6251141614b8",
+  "suite_sha256": "beec2d26ab12c215acb4f64a5166d20c2d5974f6a963ba74c04f3f7d58fca751",
+  "reference_sha256": "5419bc1cac418c35f02509105fd1cced54622d0a49c7bcacfbfe0a3c68a29970",
+  "runs": [
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.8939632900292054,
+      "checked_wall_s": 2.0140400800155476,
+      "slowest_case_s": 1.011655892,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 20,
+      "workers": 6,
+      "solver_wall_s": 1.1237855780636892,
+      "checked_wall_s": 1.236994939041324,
+      "slowest_case_s": 0.800044504,
+      "workspace_reuses": 5,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.565061146268211e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 2.087679772055708,
+      "checked_wall_s": 2.2017975919879973,
+      "slowest_case_s": 2.036862918,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 20,
+      "workers": 11,
+      "solver_wall_s": 1.0398592200363055,
+      "checked_wall_s": 1.1537155320402235,
+      "slowest_case_s": 0.870243919,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.565061146268211e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 20,
+      "workers": 6,
+      "solver_wall_s": 1.1059909829637036,
+      "checked_wall_s": 1.220085368026048,
+      "slowest_case_s": 0.708717,
+      "workspace_reuses": 5,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.565061146268211e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 2.11353562399745,
+      "checked_wall_s": 2.227941251010634,
+      "slowest_case_s": 2.062715483,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 20,
+      "workers": 11,
+      "solver_wall_s": 1.0589666069718078,
+      "checked_wall_s": 1.172965080011636,
+      "slowest_case_s": 0.898010645,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.565061146268211e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.8981701710727066,
+      "checked_wall_s": 2.0125062960432842,
+      "slowest_case_s": 1.006269985,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 2.1085615700576454,
+      "checked_wall_s": 2.223273500101641,
+      "slowest_case_s": 2.058006914,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 20,
+      "workers": 11,
+      "solver_wall_s": 1.0617738011060283,
+      "checked_wall_s": 1.1755377070512623,
+      "slowest_case_s": 0.8799112,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.565061146268211e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.8989863370079547,
+      "checked_wall_s": 2.023093267926015,
+      "slowest_case_s": 1.013120093,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 20,
+      "workers": 6,
+      "solver_wall_s": 1.1364566290285438,
+      "checked_wall_s": 1.2501270669745281,
+      "slowest_case_s": 0.780959996,
+      "workspace_reuses": 5,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.565061146268211e-13,
+        "case": "pair-01"
+      }
+    }
+  ]
+}
