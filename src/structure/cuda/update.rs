@@ -3,10 +3,26 @@
 //! For H = A0^-1 E and y = A0^-1 b, solve (I + B H) z = B y, then x = y - H z.
 //! The reduced system always uses partial pivoting, even for elastic anchors.
 use super::{budget, Anchor, Dense, Device, Rows};
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use cudarc::cublas::{sys::cublasOperation_t::CUBLAS_OP_N, Gemv, GemvConfig};
 use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, LaunchConfig, PushKernelArg};
 use std::sync::Arc;
+
+enum Columns {
+    Pending,
+    Sparse(Arc<CudaSlice<f64>>),
+    Dense(CudaSlice<f64>),
+}
+
+impl Columns {
+    fn get(&self) -> Result<&CudaSlice<f64>> {
+        match self {
+            Self::Pending => anyhow::bail!("missing CUDA influence columns"),
+            Self::Sparse(h) => Ok(h),
+            Self::Dense(h) => Ok(h),
+        }
+    }
+}
 
 pub(super) struct Update {
     n: u32,
@@ -22,7 +38,7 @@ pub(super) struct Update {
     ptr: CudaSlice<u32>,
     col: CudaSlice<u32>,
     values: CudaSlice<f64>,
-    influence: CudaSlice<f64>,
+    influence: Columns,
     rhs: CudaSlice<f64>,
     reduced: Dense,
     select: CudaFunction,
@@ -46,13 +62,16 @@ impl Update {
         module: &Arc<CudaModule>,
         rows: &Rows,
         n: usize,
+        sparse: bool,
     ) -> Result<Self> {
         let rank = rows.ids.len();
         let entries = rows.positions.len();
         let reduced = Dense::new(device, rank)?;
         let s = device.handle.stream();
         let graph_bytes = 4 * (rank + rows.ptr.len() + entries);
-        let bytes = graph_bytes + 4 * rank + 8 * (entries + n * rank + 2 * rank);
+        // Sparse H is built lazily only by the first reader of a given anchor.
+        let private_columns = if sparse { 0 } else { n * rank };
+        let bytes = graph_bytes + 4 * rank + 8 * (entries + private_columns + 2 * rank);
         budget(bytes, s.context().mem_get_info()?.0)?;
         device.stats.allocated_bytes += bytes;
         device.stats.host_to_device_bytes += graph_bytes as u64;
@@ -72,7 +91,11 @@ impl Update {
             ptr: s.clone_htod(&rows.ptr)?,
             col: s.clone_htod(&rows.col)?,
             values: s.alloc_zeros(entries)?,
-            influence: s.alloc_zeros(n * rank)?,
+            influence: if sparse {
+                Columns::Pending
+            } else {
+                Columns::Dense(s.alloc_zeros(n * rank)?)
+            },
             rhs: s.alloc_zeros(rank)?,
             reduced,
             select: module.load_function("frame_select")?,
@@ -81,6 +104,13 @@ impl Update {
             active: false,
             initialized: false,
         })
+    }
+
+    pub fn clear_sparse(&mut self) {
+        self.influence = Columns::Pending;
+        self.initialized = false;
+        self.active = false;
+        self.step = None;
     }
 
     pub fn anchor(&mut self, values: &[f64], h: f64) {
@@ -101,19 +131,36 @@ impl Update {
             return Ok(0);
         }
         if !self.initialized {
-            let s = d.handle.stream();
-            s.memset_zeros(&mut self.influence)?;
-            let mut call = s.launch_builder(&self.select);
-            call.arg(&self.n)
-                .arg(&self.rank)
-                .arg(&self.ids)
-                .arg(&mut self.influence);
-            // One distinct unit vector per selected equation.
-            unsafe {
-                call.launch(LaunchConfig::for_num_elems(self.rank))?;
+            let s = d.handle.stream().clone();
+            let select = |columns: &mut CudaSlice<f64>| -> Result<()> {
+                let mut call = s.launch_builder(&self.select);
+                call.arg(&self.n)
+                    .arg(&self.rank)
+                    .arg(&self.ids)
+                    .arg(columns);
+                // One distinct unit vector per selected equation.
+                unsafe {
+                    call.launch(LaunchConfig::for_num_elems(self.rank))?;
+                }
+                Ok(())
+            };
+            match full {
+                Anchor::Sparse(blocks) => {
+                    self.influence =
+                        Columns::Sparse(blocks.influence(d, &self.rows.ids, select)?);
+                }
+                Anchor::Pivoted(lu) => {
+                    let Columns::Dense(columns) = &mut self.influence else {
+                        anyhow::bail!("missing private influence buffer");
+                    };
+                    s.memset_zeros(columns)?;
+                    select(columns)?;
+                    d.solve(&lu.full, columns)?;
+                    ensure!(d.status("getrs")? == 0, "cuSOLVER influence solve failed");
+                    d.stats.influence_solves += 1;
+                }
+                Anchor::Empty => anyhow::bail!("missing CUDA anchor"),
             }
-            full.influence(d, &mut self.influence)?;
-            d.stats.influence_solves += 1;
             self.initialized = true;
         }
         self.reduced.resize(d, size)?;
@@ -131,7 +178,7 @@ impl Update {
             .arg(&self.ptr)
             .arg(&self.col)
             .arg(&self.values)
-            .arg(&self.influence)
+            .arg(self.influence.get()?)
             .arg(&mut self.reduced.matrix);
         // CSR columns index the n rows of H. Write count^2 column-major entries.
         unsafe {
@@ -193,7 +240,7 @@ impl Update {
             beta: 1.,
         };
         unsafe {
-            d.blas.gemv(cfg, &self.influence, weights, y)?;
+            d.blas.gemv(cfg, self.influence.get()?, weights, y)?;
         }
         Ok(())
     }

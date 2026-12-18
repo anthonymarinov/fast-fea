@@ -117,7 +117,7 @@ pub fn run(
     let recovery = checkpoint::Recovery::new(&model_bytes, &suite, checkpoint_every, resume_from)?;
     drop(model_bytes);
     // Default to one stream on the single supported device. Explicit workers
-    // each own separate device buffers, factors and a cuSOLVER handle.
+    // own separate mutable buffers, reduced factors and cuSOLVER handles.
     let workers = threads
         .or_else(|| cuda.then_some(1))
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))

@@ -57,35 +57,42 @@ impl Stage {
 
 struct Cached {
     elastic: Vec<f64>,
-    plan: Arc<Plan>,
+    operator: Arc<Operator>,
 }
 
-/// One gravity plan and one dynamic plan per multi-record model. Never
-/// share device allocations or nonlinear state. Compare every coefficient
-/// because damping and the integration step can differ between records.
+/// Cache only immutable data for one compiled model. Gravity and the first
+/// dynamic matrix have separate slots. Other step sizes and damping values
+/// may use private operators without evicting either shared one.
 #[derive(Default)]
 pub struct Plans([Mutex<Option<Cached>>; 2]);
 
 impl Plans {
-    fn get(&self, system: &System, elastic: &[f64], h: f64) -> Result<(Arc<Plan>, bool)> {
+    fn get(
+        &self,
+        d: &mut Device,
+        system: &System,
+        elastic: &[f64],
+        h: f64,
+    ) -> Result<Arc<Operator>> {
         let mut slot = self.0[usize::from(h != 0.)]
             .lock()
             .map_err(|_| anyhow::anyhow!("sparse plan cache poisoned"))?;
         if let Some(entry) = &*slot {
-            if elastic == entry.elastic {
-                return Ok((entry.plan.clone(), true));
+            if elastic == entry.elastic
+                && d.handle.stream().context() == entry.operator.ptr.stream().context()
+            {
+                d.stats.plan_cache_hits += 1;
+                return Ok(entry.operator.clone());
             }
-            // Cutbacks and alternative damping do not displace the main
-            // plan or block other workers while their plan is constructed.
             drop(slot);
-            return Ok((Arc::new(Plan::new(system, elastic)?), false));
+            return Operator::upload(d, system, elastic, false);
         }
-        let plan = Arc::new(Plan::new(system, elastic)?);
+        let operator = Operator::upload(d, system, elastic, true)?;
         *slot = Some(Cached {
             elastic: elastic.to_vec(),
-            plan: plan.clone(),
+            operator: operator.clone(),
         });
-        Ok((plan, false))
+        Ok(operator)
     }
 }
 
@@ -321,19 +328,74 @@ impl Plan {
     }
 }
 
+struct Influence {
+    ids: Vec<u32>,
+    columns: Arc<CudaSlice<f64>>,
+}
+
+struct Operator {
+    target: CudaSlice<u32>,
+    ptr: CudaSlice<u32>,
+    col: CudaSlice<u32>,
+    val: CudaSlice<f64>,
+    bands: usize,
+    stages: Vec<Stage>,
+    bytes: usize,
+    // Only shared operators retain H. Single records and off-grid anchors
+    // release it with the worker's current update.
+    influence: Option<Mutex<Option<Influence>>>,
+}
+
+impl Operator {
+    fn upload(d: &mut Device, system: &System, elastic: &[f64], shared: bool) -> Result<Arc<Self>> {
+        let plan = Plan::new(system, elastic)?;
+        let bytes = 4 * (plan.target.len() + plan.ptr.len()) + 12 * plan.val.len();
+        let s = d.handle.stream();
+        budget(bytes, s.context().mem_get_info()?.0)?;
+        let operator = Arc::new(Self {
+            target: s.clone_htod(&plan.target)?,
+            ptr: s.clone_htod(&plan.ptr)?,
+            col: s.clone_htod(&plan.col)?,
+            val: s.clone_htod(&plan.val)?,
+            bands: plan.bands,
+            stages: plan.stages,
+            bytes,
+            influence: shared.then(Mutex::default),
+        });
+        if shared {
+            // Publish only completed allocations and uploads. No subsequent
+            // stream can write the arrays, including on a failed analysis.
+            s.synchronize()?;
+            d.stats.cache_bytes_added += bytes;
+        }
+        d.stats.block_upload_bytes += bytes as u64;
+        d.stats.host_to_device_bytes += bytes as u64;
+        Ok(operator)
+    }
+}
+
 pub(super) struct Blocks {
     rows_single: CudaFunction,
     coupling: CudaFunction,
     rows_many: CudaFunction,
     coupling_many: CudaFunction,
     n: u32,
-    target: CudaSlice<u32>,
-    ptr: CudaSlice<u32>,
-    col: CudaSlice<u32>,
-    val: CudaSlice<f64>,
+    max_cols: usize,
+    operator: Arc<Operator>,
     scratch: CudaSlice<f64>,
-    stages: Vec<Stage>,
     pub bytes: usize,
+}
+
+impl Drop for Blocks {
+    fn drop(&mut self) {
+        if self.operator.influence.is_some() {
+            // Finish every read of the shared operator and H before releasing
+            // this lease. This also covers early returns after a kernel launch.
+            // The allocations can be freed on a different worker's stream.
+            let s = self.scratch.stream();
+            s.context().record_err(s.synchronize());
+        }
+    }
 }
 
 impl Blocks {
@@ -349,21 +411,21 @@ impl Blocks {
             elastic.len() == system.k.len() && elastic.iter().all(|v| v.is_finite()),
             "invalid elastic anchor"
         );
-        let (plan, hit) = match system.plans.get() {
-            Some(cache) => cache.get(system, elastic, h)?,
-            None => (Arc::new(Plan::new(system, elastic)?), false),
+        let operator = match system.plans.get() {
+            Some(cache) => cache.get(d, system, elastic, h)?,
+            None => Operator::upload(d, system, elastic, false)?,
         };
-        d.stats.plan_cache_hits += u64::from(hit);
         let n = system.graph.ncols();
-        let upload = 4 * (plan.target.len() + plan.ptr.len()) + 12 * plan.val.len();
-        let bytes = upload + 8 * n * rank.max(1);
         let s = d.handle.stream();
-        budget(bytes, s.context().mem_get_info()?.0)?;
-        d.stats.host_to_device_bytes += upload as u64;
+        budget(8 * n, s.context().mem_get_info()?.0)?;
+        let mut bytes = 8 * n;
+        if operator.influence.is_none() {
+            bytes += operator.bytes;
+        }
         d.stats.allocated_bytes += bytes;
-        d.stats.block_groups = plan.bands;
-        d.stats.block_stages = plan.stages.len();
-        d.stats.block_entries = plan.val.len();
+        d.stats.block_groups = operator.bands;
+        d.stats.block_stages = operator.stages.len();
+        d.stats.block_entries = operator.val.len();
         d.stats.sparse_anchors += 1;
         Ok(Self {
             rows_single: module.load_function("frame_rows")?,
@@ -371,47 +433,107 @@ impl Blocks {
             rows_many: module.load_function("frame_rows_many")?,
             coupling_many: module.load_function("frame_coupling_many")?,
             n: n as u32,
-            target: s.clone_htod(&plan.target)?,
-            ptr: s.clone_htod(&plan.ptr)?,
-            col: s.clone_htod(&plan.col)?,
-            val: s.clone_htod(&plan.val)?,
-            scratch: s.alloc_zeros(n * rank.max(1))?,
-            stages: plan.stages.clone(),
+            max_cols: rank.max(1),
+            operator,
+            scratch: s.alloc_zeros(n)?,
             bytes,
         })
+    }
+
+    /// H depends only on the elastic operator and the ordered indices of
+    /// the unit loads. It does not depend on the active rows at this step.
+    pub fn influence(
+        &mut self,
+        d: &mut Device,
+        ids: &[u32],
+        initialize: impl FnOnce(&mut CudaSlice<f64>) -> Result<()>,
+    ) -> Result<Arc<CudaSlice<f64>>> {
+        let operator = self.operator.clone();
+        let mut slot = operator
+            .influence
+            .as_ref()
+            .map(|cache| cache.lock())
+            .transpose()
+            .map_err(|_| anyhow::anyhow!("influence cache poisoned"))?;
+        if let Some(Some(entry)) = slot.as_deref() {
+            if ids == entry.ids {
+                d.stats.influence_cache_hits += 1;
+                return Ok(entry.columns.clone());
+            }
+            // An alternate row selection cannot displace the primary set.
+            slot = None;
+        }
+        let count = self.n as usize * ids.len();
+        let bytes = 8 * count;
+        let s = d.handle.stream();
+        // One output and, for a batch, one temporary of the same size.
+        budget(
+            if ids.len() > 1 { 2 * bytes } else { bytes },
+            s.context().mem_get_info()?.0,
+        )?;
+        let mut columns = s.alloc_zeros(count)?;
+        initialize(&mut columns)?;
+        self.solve(&mut columns)?;
+        let columns = Arc::new(columns);
+        if let Some(mut slot) = slot {
+            s.synchronize()?;
+            *slot = Some(Influence {
+                ids: ids.to_vec(),
+                columns: columns.clone(),
+            });
+            d.stats.cache_bytes_added += bytes;
+        } else {
+            self.bytes += bytes;
+            d.stats.allocated_bytes += bytes;
+        }
+        d.stats.influence_solves += 1;
+        Ok(columns)
     }
 
     pub fn solve(&mut self, rhs: &mut CudaSlice<f64>) -> Result<()> {
         let n = self.n;
         let cols = rhs.len() as u32 / n;
         ensure!(
-            cols > 0 && rhs.len() == (n * cols) as usize && rhs.len() <= self.scratch.len(),
+            cols > 0 && rhs.len() == (n * cols) as usize && cols as usize <= self.max_cols,
             "invalid blocked RHS"
         );
-        for stage in &self.stages {
+        // Only the builder needs a matrix-sized scratch buffer. No record
+        // retains it during Newton iterations, including the builder.
+        let mut batch;
+        let scratch = if cols > 1 {
+            batch = self.scratch.stream().alloc_zeros(rhs.len())?;
+            &mut batch
+        } else {
+            &mut self.scratch
+        };
+        let operator = &self.operator;
+        let stream = scratch.stream().clone();
+        for stage in &operator.stages {
             let kernel = match (cols > 1, stage.coupling) {
                 (true, true) => &self.coupling_many,
                 (true, false) => &self.rows_many,
                 (false, true) => &self.coupling,
                 (false, false) => &self.rows_single,
             };
-            let mut call = self.ptr.stream().launch_builder(kernel);
+            // Always launch on the consuming worker's stream. The operator
+            // may have been uploaded on another worker's stream.
+            let mut call = stream.launch_builder(kernel);
             call.arg(&n)
                 .arg(&stage.start)
                 .arg(&stage.rows)
                 .arg(&cols)
-                .arg(&self.target)
-                .arg(&self.ptr)
-                .arg(&self.col)
-                .arg(&self.val);
+                .arg(&operator.target)
+                .arg(&operator.ptr)
+                .arg(&operator.col)
+                .arg(&operator.val);
             if stage.reads_rhs() {
-                call.arg(&*rhs).arg(&mut self.scratch);
+                call.arg(&*rhs).arg(&mut *scratch);
             } else {
-                call.arg(&self.scratch).arg(&mut *rhs);
+                call.arg(&*scratch).arg(&mut *rhs);
             }
             // Each warp owns one physical output row in up to TILE
-            // columns. Stages are ordered on one stream. Coupling rows
-            // read solved groups and mutate only their own pending load.
+            // columns. Coupling rows read solved groups and mutate only
+            // their own pending load.
             unsafe {
                 call.launch(LaunchConfig {
                     grid_dim: (stage.rows.div_ceil(4), cols.div_ceil(TILE), 1),
