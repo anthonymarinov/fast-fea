@@ -1,9 +1,59 @@
 """Enforce work counts and response equality in the suite comparisons."""
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from suite_profile import admission, response_hash
+from suite_profile import admission, digest, response_hash, verify_trials
 from throughput import sharing
+
+
+class OutputIntegrity(unittest.TestCase):
+    def test_replay_verifies_exact_files_separately_from_numerical_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [{"id": "pulse", "file": "pulse.json", "status": "ok"}]
+            manifest = {"cases": cases, "failed": 0, "backend": "cpu", "workers": 1}
+            result = {
+                "linear_solver": "condensed",
+                "newton": "modified",
+                "history": {},
+                "accepted": [],
+                "steps": 0,
+                "cutbacks": [],
+                "dynamic_factorizations": 0,
+            }
+            data = {"runs": []}
+            for build, prefix in [("baseline", "baseline-"), ("current", "")]:
+                folder = root / f"{prefix}run-0-cpu-1"
+                folder.mkdir()
+                (folder / "manifest.json").write_text(json.dumps(manifest))
+                path = folder / "pulse.json"
+                path.write_text(json.dumps({**result, "profile": build}))
+                data["runs"].append(
+                    {
+                        "build": build,
+                        "backend": "cpu",
+                        "workers": 1,
+                        "case_file_sha256": [digest(path)],
+                    }
+                )
+
+            def verify():
+                return verify_trials(root, data, cases, 1, "cpu")
+
+            self.assertEqual(verify()["response_sha256"], [response_hash(result)])
+            # Same numerical values, different bytes. Detect even a change
+            # that would survive both JSON decoding and the response hash.
+            path.write_text(json.dumps(result))
+            self.assertRaisesRegex(ValueError, "changed output.*pulse.json", verify)
+            del data["runs"][0]["case_file_sha256"]
+            self.assertRaisesRegex(ValueError, "missing trial output hashes", verify)
+            del data["runs"][1]["case_file_sha256"]
+            self.assertEqual(verify()["processes"], 2)
+            path.write_bytes(b'{"steps":1\x18}')
+            self.assertRaisesRegex(ValueError, "invalid JSON.*pulse.json", verify)
 
 
 class Admission(unittest.TestCase):
