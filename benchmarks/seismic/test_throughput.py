@@ -2,8 +2,39 @@
 
 import unittest
 
-from suite_profile import response_hash
+from suite_profile import admission, response_hash
 from throughput import sharing
+
+
+class Admission(unittest.TestCase):
+    def setUp(self):
+        self.plan = {
+            "workers": 3,
+            "requested_workers": 8,
+            "shared_bytes": 64 << 20,
+            "per_worker_bytes": 40 << 20,
+            "budget_bytes": 256 << 20,
+            "usable_bytes": 200 << 20,
+            "free_after_context_bytes": 264 << 20,
+            "estimated_bytes": 184 << 20,
+        }
+        self.manifest = {"workers": 3, "cuda_memory": self.plan}
+
+    def test_account_for_shared_bytes_and_available_memory(self):
+        self.assertEqual(admission(self.manifest, 8, 256), 3)
+        self.assertEqual(admission({"workers": 8}, 8, None), 8)
+        self.assertRaisesRegex(ValueError, "unexpected", admission, self.manifest, 8, None)
+        self.assertRaisesRegex(ValueError, "missing", admission, {"workers": 8}, 8, 256)
+
+    def test_reject_wrong_count_or_cost(self):
+        for key in self.plan:
+            plan = dict(self.plan, **{key: 0})
+            with self.subTest(key=key):
+                self.assertRaises(
+                    ValueError, admission, {"workers": 3, "cuda_memory": plan}, 8, 256
+                )
+        self.assertRaises(ValueError, admission, self.manifest, 8, 64)
+        self.assertRaises(ValueError, admission, self.manifest, 4, 256)
 
 
 class SharedSetup(unittest.TestCase):
