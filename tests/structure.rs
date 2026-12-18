@@ -234,7 +234,7 @@ fn portal_response_rotates_and_local_actions_are_invariant() {
     let (mut m, mut s) = fixture("b1");
     let mut expected = Run::new(&m, &s).ok();
     let rotate = |v: &mut Value| {
-        for triple in v.as_array_mut().unwrap().chunks_exact_mut(3) {
+        for triple in v.as_array_mut().unwrap().as_chunks_mut::<3>().0 {
             let (x, y) = (triple[0].as_f64().unwrap(), triple[1].as_f64().unwrap());
             triple[0] = json!(0.6 * x - 0.8 * y);
             triple[1] = json!(0.8 * x + 0.6 * y);
@@ -265,4 +265,152 @@ fn portal_response_rotates_and_local_actions_are_invariant() {
     m["nodes"][0]["fixed"] = json!([]);
     m["nodes"][1]["fixed"] = json!([]);
     Run::new(&m, &s).error(&[], "mechanism");
+}
+
+fn history(input: Value) -> Value {
+    json!({"version":1,"cases":[{"id":"motion","kind":"history","input":input}]})
+}
+
+#[test]
+fn oscillator_second_order_free_decay_and_work_balance() {
+    // Sinusoidal ground acceleration for one cycle, followed by free vibration.
+    let (m, _) = fixture("b0");
+    let w = (3.0_f64 * 2e11 * 8e-5 / (27. * 12000.)).sqrt();
+    let omega = std::f64::consts::TAU;
+    let exact = |t: f64| (omega / w * (w * t).sin() - (omega * t).sin()) / (w * w - omega * omega);
+    let mut previous = None;
+    for n in [50, 100, 200] {
+        let h = 1. / n as f64;
+        let record: Vec<_> = (0..=2 * n)
+            .map(|i| {
+                [
+                    0.,
+                    if i < n {
+                        (omega * i as f64 * h).sin()
+                    } else {
+                        0.
+                    },
+                ]
+            })
+            .collect();
+        let suite = history(json!({"dt_s":h,"ground_xy_m_s2":record,"watch":["tip","base"]}));
+        let r = Run::new(&m, &suite).ok();
+        let hist = &r["history"];
+        assert_eq!(r["dynamic_factorizations"], 1);
+        let mut max_error: f64 = 0.;
+        let mut peak_energy: f64 = 0.;
+        for i in 0..=2 * n {
+            let t = i as f64 * h;
+            let u = hist["joints"]["tip"]["u"][i][1].as_f64().unwrap();
+            check(&hist["time_s"][i], t, 1e-14);
+            check(
+                &hist["joints"]["tip"]["absolute_xy_m_s2"][i][1],
+                -w * w * u,
+                1e-10,
+            );
+            let e = &hist["energy"][i];
+            let strain = 0.5 * 12000. * w * w * u * u;
+            check(&e["internal_work_j"], strain, 1e-8);
+            check(&e["balance_j"], 0., 1e-8);
+            if i <= n {
+                max_error = max_error.max((u - exact(t)).abs());
+            }
+            if i == n {
+                peak_energy = e["input_j"].as_f64().unwrap();
+                assert!(peak_energy > 0.);
+            }
+            if i >= n {
+                check(&e["kinetic_j"], peak_energy - strain, 1e-8);
+            }
+        }
+        if let Some(coarse) = previous {
+            assert!(
+                (3.8..4.2).contains(&(coarse / max_error)),
+                "{coarse} to {max_error}"
+            );
+        }
+        previous = Some(max_error);
+    }
+}
+
+#[test]
+fn unchanged_gravity_and_paired_samples() {
+    let (m, _) = fixture("b0");
+    let mut input = json!({"dt_s":0.01,"ground_xy_m_s2":[[0,0],[0,0],[0,0]],
+        "gravity":{"tip":[0,10000,0,0,0,0]},"watch":["tip","base"],
+        "subdivisions":4,"rayleigh":[0.25,0.001],"scale_xy":[-2,3]});
+    let r = Run::new(&m, &history(input.clone())).ok();
+    assert_eq!(r["steps"], 8);
+    for i in 0..3 {
+        check(&r["history"]["joints"]["tip"]["u"][i][1], 0.005625, 1e-13);
+        check(&r["history"]["energy"][i]["kinetic_j"], 0., 1e-18);
+    }
+    input["ground_xy_m_s2"][1] = json!([0.5, 1]);
+    let r = Run::new(&m, &history(input.clone())).ok();
+    assert_eq!(
+        r["history"]["joints"]["base"]["absolute_xy_m_s2"][1],
+        json!([-1., 3.])
+    );
+    assert!(r["history"]["joints"]["tip"]["u"][1][1].as_f64().unwrap() < 0.005625);
+    assert!(r["history"]["energy"][2]["damping_j"].as_f64().unwrap() > 0.);
+    input["ground_xy_m_s2"][0] = json!([0, 1]);
+    let run = Run::new(&m, &history(input));
+    run.error(&[], "1 structural cases failed");
+    assert!(run.read("manifest.json")["cases"][0]["error"]
+        .as_str()
+        .unwrap()
+        .contains("starting at zero"));
+}
+
+fn check_record(result: &Value, target: &Value, input: &Value) {
+    let steps = input["ground_xy_m_s2"].as_array().unwrap().len();
+    let times = result["time_s"].as_array().unwrap();
+    assert_eq!(times.len(), steps);
+    for (i, t) in times.iter().enumerate() {
+        check(t, i as f64 * input["dt_s"].as_f64().unwrap(), 1e-12);
+        check(&result["energy"][i]["balance_j"], 0., 1e-5);
+    }
+    let compare = |a: &Value, b: &Value, tol: f64| {
+        assert_eq!(a.as_array().unwrap().len(), steps);
+        assert_eq!(b.as_array().unwrap().len(), steps);
+        for i in 0..steps {
+            compare_vectors(&a[i], &b[i], tol);
+        }
+    };
+    for (id, series) in target["joints"].as_object().unwrap() {
+        for (key, tol) in [("u", 1e-10), ("absolute_xy_m_s2", 1e-8)] {
+            compare(&result["joints"][id][key], &series[key], tol);
+        }
+    }
+    for (i, drifts) in target["drifts"].as_array().unwrap().iter().enumerate() {
+        let got = &result["drifts"][i];
+        compare(&got["xy"], drifts, 1e-10);
+        for d in 0..2 {
+            let (pos, val) = (0..steps)
+                .map(|j| (j, drifts[j][d].as_f64().unwrap()))
+                .max_by(|(_, x), (_, y)| x.abs().total_cmp(&y.abs()))
+                .unwrap();
+            check(&got["peak"][d]["value"], val, 1e-10);
+            if val != 0. {
+                assert_eq!(got["peak"][d]["time_s"], times[pos]);
+            }
+        }
+    }
+}
+
+#[test]
+fn paired_response_matches_opensees_at_every_sample() {
+    for name in ["d1", "s1-motion"] {
+        let (m, _) = fixture(name.trim_end_matches("-motion"));
+        let suite: Value = serde_json::from_slice(
+            &fs::read(format!("benchmarks/seismic/{name}-suite.json")).unwrap(),
+        )
+        .unwrap();
+        let result = Run::new(&m, &suite).ok();
+        check_record(
+            &result["history"],
+            &reference(name)["pulse"],
+            &suite["cases"][0]["input"],
+        );
+    }
 }

@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from pathlib import Path
 
 import openseespy.opensees as ops
@@ -43,8 +44,53 @@ def build(model):
     return tags
 
 
+def transient(tags, data):
+    ops.timeSeries("Linear", 1)
+    ops.pattern("Plain", 1, 1)
+    for n, f in data["gravity"].items():
+        ops.load(tags[n], *f)
+    ops.test("NormDispIncr", 1e-12, 30)
+    ops.algorithm("Newton")
+    ops.integrator("LoadControl", 0.1)
+    ops.analysis("Static")
+    if ops.analyze(10):
+        raise RuntimeError("gravity")
+    ops.loadConst("-time", 0.0)
+    ops.wipeAnalysis()
+    dt = data["dt_s"]
+    record = [[a * s for a, s in zip(pair, data["scale_xy"])] for pair in data["ground_xy_m_s2"]]
+    for d in range(2):
+        ops.timeSeries("Path", 2 + d, "-dt", dt, "-values", *[v[d] for v in record], 0.0)
+        ops.pattern("UniformExcitation", 2 + d, d + 1, "-accel", 2 + d)
+    alpha, eta = data["rayleigh"]
+    ops.rayleigh(alpha, 0.0, eta, 0.0)
+    ops.constraints("Transformation")
+    ops.numberer("RCM")
+    ops.system("UmfPack")
+    ops.test("NormDispIncr", 1e-12, 30)
+    ops.algorithm("Newton")
+    ops.integrator("Newmark", 0.5, 0.25)
+    ops.analysis("Transient")
+    joints = {n: dict(u=[], absolute_xy_m_s2=[]) for n in data["watch"]}
+    drifts = [[] for _ in data["drifts"]]
+    for i, ground in enumerate(record):
+        if i and ops.analyze(1, dt):
+            raise RuntimeError(f"step {i}")
+        for n, outputs in joints.items():
+            outputs["u"].append(ops.nodeDisp(tags[n]))
+            outputs["absolute_xy_m_s2"].append(
+                [ops.nodeAccel(tags[n], d + 1) + ground[d] for d in range(2)]
+            )
+        for row, (a, b) in zip(drifts, data["drifts"]):
+            h = ops.nodeCoord(tags[b], 3) - ops.nodeCoord(tags[a], 3)
+            row.append([(ops.nodeDisp(tags[b], d) - ops.nodeDisp(tags[a], d)) / h for d in (1, 2)])
+    return dict(joints=joints, drifts=drifts)
+
+
 def evaluate(model, case):
     tags = build(model)
+    if case["kind"] == "history":
+        return transient(tags, case["input"])
     if case["kind"] == "modal":
         eigen = ops.eigen("-fullGenLapack", case["count"])
         modes = []
@@ -89,10 +135,15 @@ def evaluate(model, case):
 
 
 if __name__ == "__main__":
-    for name in ("b0", "b1", "s1"):
-        model = json.loads((HERE / f"{name}.json").read_text())
+    for name in ("b0", "b1", "s1", "d1", "s1-motion"):
+        model_name = name.removesuffix("-motion")
+        model = json.loads((HERE / f"{model_name}.json").read_text())
         suite = json.loads((HERE / f"{name}-suite.json").read_text())
         results = {c["id"]: evaluate(model, c) for c in suite["cases"]}
         data = dict(opensees=ops.version(), cases=results)
-        (TARGET / f"{name}.json").write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+        text = json.dumps(data, indent=2, allow_nan=False)
+        if "pulse" in results:
+            # One sample per line for the histories.
+            text = re.sub(r"\[[^\[\]]+\]", lambda m: json.dumps(json.loads(m[0])), text)
+        (TARGET / f"{name}.json").write_text(text + "\n")
     ops.wipe()

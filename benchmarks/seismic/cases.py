@@ -1,6 +1,7 @@
 """Generate the public three-story elastic frame. No engineering calibration."""
 
 import json
+import math
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -69,6 +70,52 @@ def frame():
     return dict(version=1, units="SI", nodes=nodes, members=members, constraints=constraints)
 
 
+def oscillator():
+    section = dict(
+        kind="beam", e=200e9, g=77e9, area=0.03, iy=0.00008, iz=0.00012, j=0.00005, y=[1, 0, 0]
+    )
+    return dict(
+        version=1,
+        units="SI",
+        nodes=[
+            dict(id="0", xyz=[0, 0, 0], fixed=DOFS),
+            dict(id="1", xyz=[0, 0, 3], fixed=DOFS[1:], mass=[20000, 0, 0, 0, 0, 0]),
+            dict(id="2", xyz=[0, 0, 6], fixed=DOFS[1:], mass=[16000, 0, 0, 0, 0, 0]),
+        ],
+        members=[
+            dict(id="a", nodes=["0", "1"], section=section),
+            dict(id="b", nodes=["1", "2"], section=section),
+        ],
+    )
+
+
+def motion(model, watch, drifts):
+    dt = 0.02
+
+    # A compact, reproducible synthetic pulse and 0.6 seconds of free vibration.
+    def pulse(t, hz):
+        if t >= 1.2:
+            return 0.0
+        return round(3 * math.sin(math.pi * t / 1.2) ** 2 * math.sin(math.tau * hz * t), 10)
+
+    samples = [[pulse(i * dt, 1.75), pulse(i * dt, 2.25)] for i in range(91)]
+    gravity = {
+        node["id"]: [0, 0, -node["mass"][0] * 9.81, 0, 0, 0]
+        for node in model["nodes"]
+        if "mass" in node
+    }
+    data = dict(
+        dt_s=dt,
+        ground_xy_m_s2=samples,
+        gravity=gravity,
+        rayleigh=[0.25, 0.001],
+        scale_xy=[1.0, -0.8],
+        watch=watch,
+        drifts=drifts,
+    )
+    return dict(version=1, cases=[dict(id="pulse", kind="history", input=data)])
+
+
 if __name__ == "__main__":
     write("s1", frame())
     write(
@@ -79,5 +126,15 @@ if __name__ == "__main__":
                 dict(id="roof", kind="static", loads={"322": [20000, -15000, -100000, 0, 0, 0]}),
                 dict(id="modes", kind="modal", count=9),
             ],
+        ),
+    )
+    write("d1", oscillator())
+    write("d1-suite", motion(oscillator(), ["1", "2"], [["0", "1"], ["1", "2"]]))
+    write(
+        "s1-motion-suite",
+        motion(
+            frame(),
+            ["311", "322"],
+            [["011", "111"], ["111", "211"], ["211", "311"], ["222", "322"]],
         ),
     )

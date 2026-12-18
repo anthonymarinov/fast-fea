@@ -378,8 +378,8 @@ impl Model {
         Ok(self
             .nodes
             .iter()
-            .zip(x.chunks_exact(6))
-            .map(|(n, v)| (n.id.clone(), v.try_into().unwrap()))
+            .zip(x.as_chunks::<6>().0)
+            .map(|(n, v)| (n.id.clone(), *v))
             .collect())
     }
 

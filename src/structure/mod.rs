@@ -1,4 +1,5 @@
 //! Structural model and response-history driver. Independent of the cube CLI.
+mod history;
 mod linear;
 mod modal;
 mod model;
@@ -27,18 +28,20 @@ struct Suite {
 enum Case {
     Static { id: String, loads: Nodal },
     Modal { id: String, count: usize },
+    History { id: String, input: history::Input },
 }
 
 impl Case {
     fn id(&self) -> &str {
         match self {
-            Self::Static { id, .. } | Self::Modal { id, .. } => id,
+            Self::Static { id, .. } | Self::Modal { id, .. } | Self::History { id, .. } => id,
         }
     }
     fn solve(&self, model: &Model) -> Result<Value> {
         match self {
             Self::Static { loads, .. } => model.elastic_static(loads),
             Self::Modal { count, .. } => model.modes(*count),
+            Self::History { input, .. } => input.run(model),
         }
     }
 }

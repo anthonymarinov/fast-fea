@@ -45,7 +45,7 @@ impl Basis {
     }
 
     fn transform(self, mut values: Ends, apply: impl Fn(Block, V) -> V) -> Ends {
-        for v in values.chunks_exact_mut(3) {
+        for v in values.as_chunks_mut::<3>().0 {
             let r = apply(self.axes, V([v[0], v[1], v[2]]));
             v.copy_from_slice(&r.0);
         }
