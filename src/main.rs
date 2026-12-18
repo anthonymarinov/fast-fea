@@ -50,6 +50,12 @@ struct Args {
     /// New directory for the structural manifest and case results.
     #[arg(long)]
     out: Option<PathBuf>,
+    /// Persist structural histories every N complete record intervals.
+    #[arg(long)]
+    checkpoint_every: Option<usize>,
+    /// Read structural checkpoints from a prior run and write to a fresh --out.
+    #[arg(long)]
+    resume_from: Option<PathBuf>,
     /// Defaults to twist for static solves and vibration for transients.
     #[arg(long, value_enum)]
     case: Option<Problem>,
@@ -91,25 +97,40 @@ fn main() -> Result<()> {
                 ensure!(
                     matches!(
                         id.as_str(),
-                        "analysis" | "backend" | "model" | "suite" | "out" | "threads"
+                        "analysis"
+                            | "backend"
+                            | "model"
+                            | "suite"
+                            | "out"
+                            | "threads"
+                            | "checkpoint_every"
+                            | "resume_from"
                     ),
                     "{} is a solid mechanics option",
                     id
                 );
             }
         }
-        ensure!(
-            matches!(a.backend, Mode::Cpu),
-            "structural analysis currently requires --backend cpu"
-        );
         let (Some(model), Some(suite), Some(out)) = (&a.model, &a.suite, &a.out) else {
             anyhow::bail!("--analysis structure requires --model, --suite and --out");
         };
-        return structure::run(model, suite, out, a.threads);
+        return structure::run(
+            model,
+            suite,
+            out,
+            a.threads,
+            a.checkpoint_every,
+            a.resume_from.as_deref(),
+            matches!(a.backend, Mode::Cuda),
+        );
     }
     ensure!(
-        a.model.is_none() && a.suite.is_none() && a.out.is_none(),
-        "--model, --suite and --out require --analysis structure"
+        a.model.is_none()
+            && a.suite.is_none()
+            && a.out.is_none()
+            && a.checkpoint_every.is_none()
+            && a.resume_from.is_none(),
+        "--model, --suite, --out and recovery options require --analysis structure"
     );
     ensure!(a.n >= 2, "n must be at least 2");
     ensure!(

@@ -280,3 +280,18 @@ pub unsafe extern "ptx-kernel" fn dynamic_reduce(
         *partial.add(i) = total;
     }
 }
+
+/// Expand a fixed CSC graph into the zeroed column-major cuSOLVER buffer.
+/// Every graph entry owns a unique destination, including nonsymmetric slots.
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn frame_scatter(
+    count: u32,
+    slots: *const u32,
+    values: *const f64,
+    dense: *mut f64,
+) {
+    let i = thread();
+    if i < count as usize {
+        *dense.add(*slots.add(i) as usize) = *values.add(i);
+    }
+}

@@ -2,7 +2,7 @@
 
 **Design and implementation status · 17 December 2026**
 
-The [CPU prototype](../../benchmarks/seismic/README.md) supports static and modal cases for elastic frames and implicit nonlinear histories for the S1 subset. [CPU measurements](../../benchmarks/seismic/MEASUREMENTS.md) identify factorization as the largest timed phase on S1. Checkpoint restart, larger frame studies, structural CUDA and partner validation are planned. The sections below describe the target design.
+The [CPU prototype](../../benchmarks/seismic/README.md) supports static and modal cases for elastic frames and implicit nonlinear histories for the S1 subset. [CPU measurements](../../benchmarks/seismic/MEASUREMENTS.md) identify factorization as the largest timed phase on S1. The [restart implementation](../../benchmarks/seismic/README.md#recover-a-long-analysis) restores accepted substeps. The [hybrid CUDA experiment](../../benchmarks/seismic/CUDA.md) covers 102 to 984 equations. Partner validation remains open. The sections below describe the target design.
 
 [Implementation roadmap](roadmap.md) · [Industry research](../../research/seismic/README.md) · [Local CPU profiles](../../research/seismic/PROBE.md)
 
@@ -36,7 +36,7 @@ The current [Grid and element code](../../crates/mechanics/src/lib.rs) generates
 
 ### User interface
 
-The first command is available for the [version 1 CPU input](../../benchmarks/seismic/README.md#version-1-input). The second shows the planned CUDA interface. The CLI currently rejects CUDA for structural cases.
+Both commands accept [version 1 inputs](../../benchmarks/seismic/README.md#version-1-input). The CUDA command requires a CUDA-enabled build and a history-only suite. It selects a hybrid solver with dense pivoted factorization on the GPU.
 
 ```sh
 fast-fea --analysis structure --model frame.json --suite suite.json --backend cpu --out runs/frame-cpu
@@ -118,6 +118,8 @@ Split graph analysis and ordering, numerical factorization, solve, and residual 
 Reuse symbolic analysis while the graph and solver requirements agree. Reuse numerical factors only for an identical effective operator or a deliberately frozen tangent under a named modified-Newton strategy. A step-size change changes inertia and damping coefficients. Two motions can yield differently even at the same time. Monitor stagnation, refresh a frozen tangent when needed and record the change.
 
 ## CUDA and suite execution
+
+The first [implementation](../../src/structure/cuda.rs) retains the sparse equation graph on CPU, expands the effective matrix on the device and checks each correction on the host. [Measured startup and factor costs](../../benchmarks/seismic/CUDA.md) favor CPU execution for the short examples. Keep the hybrid path as a verified baseline for a sparse device solver and tests of persistent multi-record execution.
 
 The [profiling experiment](../../research/seismic/PROBE.md) found that a fiber update led on one mesh and shell evaluation led on another. Profile the target frame and a shell-heavy case separately before choosing what to port.
 

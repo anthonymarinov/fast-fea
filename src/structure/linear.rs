@@ -157,6 +157,10 @@ impl System {
             Factor::Dense(f) => f.solve(b),
         };
         let x: Vec<_> = (0..rhs.len()).map(|i| x[i]).collect();
+        self.check_solution(values, rhs, x)
+    }
+
+    pub fn check_solution(&self, values: &[f64], rhs: &[f64], x: Vec<f64>) -> Result<Vec<f64>> {
         ensure!(
             x.iter().chain(rhs).all(|v| v.is_finite()),
             "nonfinite linear solution or load"

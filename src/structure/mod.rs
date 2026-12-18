@@ -1,4 +1,7 @@
 //! Structural model and response-history driver. Independent of the cube CLI.
+mod checkpoint;
+#[cfg(feature = "cuda")]
+mod cuda;
 mod history;
 mod linear;
 mod modal;
@@ -38,7 +41,7 @@ impl Case {
             Self::Static { id, .. } | Self::Modal { id, .. } | Self::History { id, .. } => id,
         }
     }
-    fn solve(&self, model: &Model) -> Result<Value> {
+    fn solve(&self, model: &Model, checkpoint: Option<&checkpoint::Checkpoint>) -> Result<Value> {
         ensure!(
             !model.effects.active() || matches!(self, Self::History { .. }),
             "P-delta and springs currently require a history case"
@@ -46,7 +49,7 @@ impl Case {
         match self {
             Self::Static { loads, .. } => model.elastic_static(loads),
             Self::Modal { count, .. } => model.modes(*count),
-            Self::History { input, .. } => input.run(model),
+            Self::History { input, .. } => input.run(model, checkpoint),
         }
     }
 }
@@ -66,23 +69,46 @@ fn write(path: &Path, data: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
-pub fn run(model_path: &Path, suite_path: &Path, out: &Path, threads: Option<usize>) -> Result<()> {
+pub fn run(
+    model_path: &Path,
+    suite_path: &Path,
+    out: &Path,
+    threads: Option<usize>,
+    checkpoint_every: Option<usize>,
+    resume_from: Option<&Path>,
+    cuda: bool,
+) -> Result<()> {
     let start = Instant::now();
-    let model = read::<Input>(model_path)?.compile()?;
-    let suite = read::<Suite>(suite_path)?;
+    let model_bytes =
+        fs::read(model_path).with_context(|| format!("read {}", model_path.display()))?;
+    let model = serde_json::from_slice::<Input>(&model_bytes)
+        .with_context(|| format!("invalid {}", model_path.display()))?
+        .compile()?;
+    let mut suite = read::<Suite>(suite_path)?;
     ensure!(
         suite.version == 1 && !suite.cases.is_empty(),
         "expected nonempty structural suite version 1"
     );
     let mut ids = HashSet::new();
-    for case in &suite.cases {
+    for case in &mut suite.cases {
+        if cuda {
+            let Case::History { input, .. } = case else {
+                anyhow::bail!("static or modal analysis requires --backend cpu")
+            };
+            input.use_cuda()?;
+        }
         let id = case.id();
         ensure!(
             !id.trim().is_empty() && ids.insert(id),
             "empty or duplicate case ID {id}"
         );
     }
+    let recovery = checkpoint::Recovery::new(&model_bytes, &suite, checkpoint_every, resume_from)?;
+    drop(model_bytes);
+    // Default to one stream on the single supported device. Explicit workers
+    // each own separate device buffers, factors and a cuSOLVER handle.
     let workers = threads
+        .or_else(|| cuda.then_some(1))
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
         .min(suite.cases.len());
     ensure!(workers > 0, "threads must be positive");
@@ -94,12 +120,16 @@ pub fn run(model_path: &Path, suite_path: &Path, out: &Path, threads: Option<usi
     }
     fs::create_dir(out)
         .with_context(|| format!("expected a fresh output directory at {}", out.display()))?;
+    if let Some(r) = &recovery {
+        r.publish(out)?;
+    }
     let setup = start.elapsed().as_secs_f64();
     let execute = |(i, case): (usize, &Case)| {
         let file = format!("case-{i:04}.json");
         let t = Instant::now();
+        let checkpoint = recovery.as_ref().and_then(|r| r.case(case.id(), out));
         let result = case
-            .solve(&model)
+            .solve(&model, checkpoint.as_ref())
             .and_then(|data| write(&out.join(&file), &data));
         let elapsed = t.elapsed().as_secs_f64();
         match result {
@@ -112,7 +142,12 @@ pub fn run(model_path: &Path, suite_path: &Path, out: &Path, threads: Option<usi
     let cases: Vec<_> = pool.install(|| suite.cases.par_iter().enumerate().map(execute).collect());
     let failed = cases.iter().filter(|c| c["status"] != "ok").count();
     let manifest = out.join("manifest.json");
-    let report = json!({"version":1,"backend":"cpu","solver":"faer-lu","workers":workers,
+    let (backend, solver) = if cuda {
+        ("cuda", "hybrid-cusolver-lu")
+    } else {
+        ("cpu", "faer-lu")
+    };
+    let report = json!({"version":1,"backend":backend,"solver":solver,"workers":workers,
         "joints":model.nodes.len(),"members":model.members.len(),"equations":model.system.graph.ncols(),
         "entries":model.system.k.len(),"setup_s":setup,"elapsed_s":start.elapsed().as_secs_f64(),
         "cases":cases,"failed":failed});
