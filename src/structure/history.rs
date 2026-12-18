@@ -3,6 +3,7 @@
 mod restart;
 use super::{
     checkpoint::Checkpoint,
+    condensed::Condensed,
     linear::{dot, scatter, Factor, System},
     model::{lookup, Model, Nodal, Six},
 };
@@ -37,6 +38,7 @@ enum LinearSolver {
     #[default]
     Sparse,
     Dense,
+    Condensed,
     #[cfg(feature = "cuda")]
     #[serde(skip_deserializing)]
     CudaDense,
@@ -130,6 +132,7 @@ struct Integrator<'a> {
 
 enum Numeric {
     Host(Box<Factor>),
+    Condensed(Box<Condensed>),
     #[cfg(feature = "cuda")]
     Device,
 }
@@ -151,6 +154,17 @@ struct Step {
 
 impl<'a> Integrator<'a> {
     fn setup(model: &'a Model, input: &Input, worker: Worker) -> Result<Self> {
+        // Reset per-record counters and factors exactly once. A rejected
+        // factorization inside this record must not erase its accounting.
+        #[cfg(feature = "cuda")]
+        let worker = {
+            let mut worker = worker;
+            let condensed = matches!(input.linear_solver, Some(LinearSolver::CudaCondensed));
+            if worker.gpu.as_mut().is_some_and(|lu| !lu.restart(condensed)) {
+                worker.gpu = None;
+            }
+            worker
+        };
         let s = &model.system;
         let n = s.graph.ncols();
         let gravity = model.reduce(&model.load(&input.gravity)?);
@@ -256,16 +270,28 @@ impl<'a> Integrator<'a> {
             }
             let start = self.profile.as_ref().map(|_| Instant::now());
             let lu = match self.linear_solver {
+                LinearSolver::Condensed => {
+                    let rows = effects.update_rows(s);
+                    let lu = match self.cache.take() {
+                        Some(Factors {
+                            h: previous,
+                            lu: Numeric::Condensed(mut lu),
+                            ..
+                        }) if previous == h => {
+                            lu.update(s, rows, &values)?;
+                            lu
+                        }
+                        _ => Box::new(Condensed::new(s, rows, &values)?),
+                    };
+                    Numeric::Condensed(lu)
+                }
                 LinearSolver::Dense => Numeric::Host(Box::new(s.dense_factor(&values)?)),
                 LinearSolver::Sparse => Numeric::Host(Box::new(s.factor(&values)?)),
                 #[cfg(feature = "cuda")]
                 LinearSolver::CudaDense | LinearSolver::CudaCondensed => {
                     let condensed = matches!(self.linear_solver, LinearSolver::CudaCondensed);
                     let gpu = &mut self.worker.gpu;
-                    if self.cache.is_none() && !gpu.as_mut().is_some_and(|lu| lu.restart(condensed))
-                    {
-                        // Drop an incompatible allocation before budgeting a new one.
-                        *gpu = None;
+                    if gpu.is_none() {
                         let rows = condensed.then(|| effects.update_rows(s));
                         *gpu = Some(Box::new(super::cuda::Lu::new(s, rows)?));
                     }
@@ -289,6 +315,7 @@ impl<'a> Integrator<'a> {
         let c = self.cache.as_mut().unwrap();
         let start = self.profile.as_ref().map(|_| Instant::now());
         let result = match &mut c.lu {
+            Numeric::Condensed(lu) => lu.solve(s, effects.update_rows(s), &c.values, rhs),
             Numeric::Host(lu) => s.solve(lu, &c.values, rhs),
             #[cfg(feature = "cuda")]
             Numeric::Device => self
@@ -669,22 +696,23 @@ impl Input {
         anyhow::bail!("structural CUDA requires a build with --features cuda");
         #[cfg(feature = "cuda")]
         {
-            ensure!(
-                !matches!(self.linear_solver, Some(LinearSolver::Sparse)),
-                "CUDA histories require dense LU, omit linear_solver or choose dense"
-            );
-            self.linear_solver = Some(
-                if self.linear_solver.is_none()
-                    && _model
-                        .effects
-                        .update_rows(&_model.system)
-                        .eligible(_model.system.graph.ncols())
-                {
+            let eligible = || {
+                _model
+                    .effects
+                    .update_rows(&_model.system)
+                    .eligible(_model.system.graph.ncols())
+            };
+            self.linear_solver = Some(match self.linear_solver {
+                Some(LinearSolver::Sparse) => anyhow::bail!(
+                    "CUDA histories require dense LU or condensed updates, omit linear_solver or choose dense or condensed"
+                ),
+                Some(LinearSolver::Condensed) => {
+                    ensure!(eligible(), "condensation requires nonlinear terms in fewer than half the equations");
                     LinearSolver::CudaCondensed
-                } else {
-                    LinearSolver::CudaDense
-                },
-            );
+                }
+                None if eligible() => LinearSolver::CudaCondensed,
+                _ => LinearSolver::CudaDense,
+            });
             Ok(())
         }
     }
@@ -752,6 +780,11 @@ impl Input {
             Some(LinearSolver::CudaDense | LinearSolver::CudaCondensed)
         ) {
             super::cuda::validate_size(model.system.graph.ncols())?;
+        }
+        if matches!(self.linear_solver, Some(LinearSolver::Condensed)) {
+            let n = model.system.graph.ncols();
+            ensure!(n <= 4096 && model.effects.update_rows(&model.system).eligible(n),
+                "condensation requires at most 4096 equations and nonlinear terms in fewer than half");
         }
         let window = self.residual_window()?;
         let layout = Report::new(model, self)?;

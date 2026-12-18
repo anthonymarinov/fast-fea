@@ -1,5 +1,6 @@
 //! Structural model and response-history driver. Independent of the cube CLI.
 mod checkpoint;
+mod condensed;
 #[cfg(feature = "cuda")]
 mod cuda;
 mod history;

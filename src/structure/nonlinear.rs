@@ -86,8 +86,7 @@ struct Chord {
 #[derive(Default)]
 pub struct Effects {
     chords: Vec<Chord>,
-    #[cfg(feature = "cuda")]
-    update_rows: std::sync::OnceLock<super::cuda::Rows>,
+    update_rows: std::sync::OnceLock<super::condensed::Rows>,
     pub springs: Vec<Spring>,
 }
 
@@ -108,9 +107,8 @@ fn slots(s: &System, a: &Row, b: &Row) -> Result<Row> {
 
 impl Effects {
     /// Only these CSC positions can vary within a record at a fixed step size.
-    /// Compute the shared row map lazily so CPU jobs pay no setup cost.
-    #[cfg(feature = "cuda")]
-    pub fn update_rows(&self, s: &System) -> &super::cuda::Rows {
+    /// Compute the shared row map lazily so other solvers pay no setup cost.
+    pub fn update_rows(&self, s: &System) -> &super::condensed::Rows {
         self.update_rows.get_or_init(|| {
             let mut entries: Vec<_> = self
                 .chords
@@ -121,7 +119,7 @@ impl Effects {
                 .collect();
             entries.sort_unstable();
             entries.dedup();
-            super::cuda::Rows::new(s, entries)
+            super::condensed::Rows::new(s, entries)
         })
     }
 

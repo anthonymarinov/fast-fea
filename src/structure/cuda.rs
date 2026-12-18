@@ -1,6 +1,7 @@
 //! Hybrid CUDA history solver. Factor a full anchor tangent, then update
 //! only the nonlinear rows. The original CSC equations check every solution.
 mod update;
+use super::condensed::Rows;
 use super::linear::System;
 use anyhow::{ensure, Context, Result};
 use cudarc::{
@@ -12,7 +13,6 @@ use cudarc::{
 };
 use serde::Serialize;
 use std::sync::OnceLock;
-pub use update::Rows;
 use update::Update;
 
 const MAX_EQUATIONS: usize = 4096;

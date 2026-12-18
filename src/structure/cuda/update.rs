@@ -2,50 +2,10 @@
 //! with E selecting the rows affected by hinges and geometric stiffness.
 //! For H = A0^-1 E and y = A0^-1 b, solve (I + B H) z = B y, then x = y - H z.
 //! Both systems use partial pivoting. We never form the inverse of A0.
-use super::{budget, Dense, Device, System};
+use super::{budget, Dense, Device, Rows};
 use anyhow::{ensure, Result};
 use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, LaunchConfig, PushKernelArg};
 use std::sync::Arc;
-
-pub struct Rows {
-    ids: Vec<u32>,
-    ptr: Vec<u32>,
-    col: Vec<u32>,
-    positions: Vec<usize>,
-}
-
-impl Rows {
-    pub fn new(s: &System, positions: Vec<usize>) -> Self {
-        let mut columns = vec![0; s.k.len()];
-        for j in 0..s.graph.ncols() {
-            columns[s.graph.col_range(j)].fill(j as u32);
-        }
-        let mut positions = positions;
-        positions.sort_unstable_by_key(|&p| (s.graph.row_idx()[p], columns[p]));
-        let mut ids = vec![];
-        let mut ptr = vec![];
-        let mut col = vec![];
-        for &p in &positions {
-            let i = s.graph.row_idx()[p] as u32;
-            if ids.last() != Some(&i) {
-                ids.push(i);
-                ptr.push(col.len() as u32);
-            }
-            col.push(columns[p]);
-        }
-        ptr.push(col.len() as u32);
-        Self {
-            ids,
-            ptr,
-            col,
-            positions,
-        }
-    }
-
-    pub fn eligible(&self, n: usize) -> bool {
-        !self.ids.is_empty() && self.ids.len() * 2 < n
-    }
-}
 
 pub(super) struct Update {
     n: u32,
