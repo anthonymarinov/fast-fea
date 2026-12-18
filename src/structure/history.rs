@@ -31,6 +31,8 @@ struct Profile {
     #[serde(skip_serializing_if = "Option::is_none")]
     cuda_setup: Option<super::cuda::Setup>,
     residual_s: f64,
+    #[cfg(feature = "cuda")]
+    early_launch_s: f64,
     assemble_s: f64,
     factor_s: f64,
     solve_check_s: f64,
@@ -366,11 +368,19 @@ impl<'a> Integrator<'a> {
                             .copied()
                             .ne(trials.iter().map(|trial| trial.tangent))))
         }) {
-            let start = self.profile.as_ref().map(|_| Instant::now());
             // Only the nonlinear terms change at fixed h. Rebuild the
             // elastic operator on first use, cutback, or return to a
             // longer step. Damping belongs to this record.
             let new_step = self.cache.as_ref().is_none_or(|c| c.h != h);
+            #[cfg(feature = "cuda")]
+            if !new_step && h > 0. && self.linear_solver == LinearSolver::CudaSparse {
+                let t = self.profile.as_ref().map(|_| Instant::now());
+                self.worker.gpu.as_mut().unwrap().start_correction(rhs)?;
+                if let (Some(profile), Some(t)) = (&mut self.profile, t) {
+                    profile.early_launch_s += t.elapsed().as_secs_f64();
+                }
+            }
+            let start = self.profile.as_ref().map(|_| Instant::now());
             if new_step {
                 // Keep the cached step and its elastic operator consistent
                 // even if the new factorization fails.

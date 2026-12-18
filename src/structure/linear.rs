@@ -314,26 +314,38 @@ impl System {
         elapsed: Option<&mut f64>,
     ) -> Result<Vec<f64>> {
         let start = elapsed.as_ref().map(|_| std::time::Instant::now());
+        let n = self.graph.ncols();
+        ensure!(
+            rhs.len() == n && x.len() == n && values.len() == self.k.len(),
+            "invalid linear solution dimensions"
+        );
         ensure!(
             x.iter().chain(rhs).all(|v| v.is_finite()),
             "nonfinite linear solution or load"
         );
-        let mut scale = vec![0.; rhs.len()];
-        let mut ax = vec![0.; rhs.len()];
+        // The two row sums have the same indirect index. Keep both in
+        // one cache line and preserve the original CSC accumulation order.
+        let mut rows = vec![[0.; 2]; n];
         for (j, &v) in x.iter().enumerate() {
-            for p in self.graph.col_range(j) {
-                let i = self.graph.row_idx()[p];
-                let term = values[p] * v;
-                ax[i] += term;
-                scale[i] += term.abs();
+            let range = self.graph.col_range(j);
+            for (&i, &a) in self.graph.row_idx()[range.clone()]
+                .iter()
+                .zip(&values[range])
+            {
+                let term = a * v;
+                let pair = &mut rows[i];
+                pair[0] += term;
+                pair[1] += term.abs();
             }
         }
         // Cancellation can leave whole rows at roundoff in symmetric frames.
         // Bound that noise by the scale of this solve, including for tiny loads.
-        let noise = 128. * f64::EPSILON * scale.iter().copied().fold(0., f64::max);
-        for (i, &b) in rhs.iter().enumerate() {
+        let max = rows.iter().map(|r| r[1]).fold(0., f64::max);
+        let noise = 128. * f64::EPSILON * max;
+        for (i, (&[ax, scale], &b)) in rows.iter().zip(rhs).enumerate() {
+            let limit = 1e-9 * (scale + b.abs()) + noise;
             ensure!(
-                scale[i].is_finite() && (ax[i] - b).abs() <= 1e-9 * (scale[i] + b.abs()) + noise,
+                limit.is_finite() && (ax - b).abs() <= limit,
                 "linear residual check failed at equation {i}"
             );
         }
@@ -347,6 +359,46 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_equation_check_preserves_scale_and_rejects_bad_corrections() {
+        let mut a = Assembly::default();
+        for i in 0..2 {
+            for j in 0..2 {
+                a.add(
+                    &vec![(i, 1.)],
+                    &vec![(j, 1.)],
+                    if i == j { 2. } else { -1. },
+                    0.,
+                );
+            }
+        }
+        let s = a.finish(&["x".into(), "y".into()]).unwrap();
+        // Row zero cancels exactly. Its tolerance must use both absolute
+        // products, even when every displacement and load is tiny.
+        for scale in [1e-80, -1., 1e80] {
+            let x = vec![scale, 2. * scale];
+            let check =
+                |error| s.check_solution(&s.k, &[error * scale, 3. * scale], x.clone(), None);
+            assert_eq!(check(3.99e-9).unwrap(), x);
+            assert!(check(4.01e-9)
+                .unwrap_err()
+                .to_string()
+                .contains("equation 0"));
+        }
+        // A finite product and load can still overflow their sum. Never
+        // accept a correction on the basis of an infinite error bound.
+        let bad = |k: &[f64], b: &[f64], x: Vec<f64>| {
+            assert!(s.check_solution(k, b, x, None).is_err());
+        };
+        bad(&[1., 0., 0., 1.], &[-f64::MAX, 0.], vec![f64::MAX, 0.]);
+        bad(&s.k, &[0., 0.], vec![0., f64::NAN]);
+        bad(&s.k, &[0., f64::INFINITY], vec![0., 0.]);
+        bad(&s.k, &[0., 0.], vec![0.]);
+        bad(&s.k, &[0.], vec![0., 0.]);
+        bad(&s.k[..3], &[0., 0.], vec![0., 0.]);
+    }
+
     #[test]
     fn tied_axial_forces_cancel_without_erasing_lateral_stiffness() {
         let mut a = Assembly::default();

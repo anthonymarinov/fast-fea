@@ -132,9 +132,14 @@ def run(args, binary, folder, backend, workers, cases, targets):
     records = []
     hits = 0
     factors = 0
+    file_hashes = []
     for status, case in zip(manifest["cases"], cases, strict=True):
         require(status["id"] == case["id"] and status["status"] == "ok", "missing or failed motion")
-        result = json.loads((folder / status["file"]).read_text())
+        # Hash the same bytes that pass the numerical gate. A later read
+        # can then distinguish changed output from a different solution.
+        payload = (folder / status["file"]).read_bytes()
+        file_hashes.append(hashlib.sha256(payload).hexdigest())
+        result = json.loads(payload)
         solver = f"cuda_{args.cuda_solver}" if backend == "cuda" else "condensed"
         require(
             result["linear_solver"] == solver and result["newton"] == "modified", "wrong method"
@@ -169,6 +174,7 @@ def run(args, binary, folder, backend, workers, cases, targets):
         "slowest_case_s": max(s["elapsed_s"] for s in manifest["cases"]),
         "workspace_reuses": reuse,
         "dynamic_refreshes": factors,
+        "case_file_sha256": file_hashes,
         "worst": max(errors, key=lambda e: e["normalized_error"]),
     }
 

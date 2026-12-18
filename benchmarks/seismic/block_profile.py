@@ -49,6 +49,67 @@ def summarize(db):
     return report
 
 
+def submissions(db, gpu):
+    """Count host submissions separately from kernels executed by a graph."""
+    # Nsight exports driver API calls in the runtime table on some releases.
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    calls = {}
+    for table in ("CUPTI_ACTIVITY_KIND_DRIVER", "CUPTI_ACTIVITY_KIND_RUNTIME"):
+        if table not in tables:
+            continue
+        for name, count, elapsed in db.execute(f"""
+            SELECT s.value, count(*), sum(a.end - a.start)
+            FROM {table} AS a JOIN StringIds AS s ON a.nameId = s.id
+            GROUP BY s.value
+        """):
+            for api in (
+                "cuLaunchKernel",
+                "cuGraphLaunch",
+                "cuGraphAddKernelNode",
+                "cuGraphInstantiateWithFlags",
+                "cuStreamSynchronize",
+                "cuMemcpyDtoHAsync",
+                "cuMemcpyHtoDAsync",
+            ):
+                if name == api or name.startswith(api + "_"):
+                    item = calls.setdefault(api, {"calls": 0, "time_ns": 0})
+                    item["calls"] += count
+                    item["time_ns"] += elapsed
+    graphs = gpu.get("graph_launches", 0)
+    require("cuLaunchKernel" in calls, "missing CUDA driver activity")
+    require(calls.get("cuGraphLaunch", {}).get("calls", 0) == graphs, "graph launch mismatch")
+    # Direct calls have distinct correlation IDs. All nodes of one graph
+    # replay share the ID of the host launch, even across kernel names.
+    direct, replays, nodes = db.execute("""
+        SELECT count(DISTINCT CASE WHEN coalesce(k.graphId, 0) = 0 THEN k.correlationId END),
+               count(DISTINCT CASE WHEN k.graphId > 0 THEN k.correlationId END),
+               sum(CASE WHEN k.graphId > 0 THEN 1 ELSE 0 END)
+        FROM CUPTI_ACTIVITY_KIND_KERNEL AS k JOIN StringIds AS s ON k.shortName = s.id
+        WHERE s.value IN ('frame_rows', 'frame_coupling') AND k.gridY = 1
+    """).fetchone()
+    require(replays == graphs, "missing graph replay kernels")
+    if gpu.get("graph_builds") == 1:
+        require(nodes == graphs * gpu["block_stages"], "incomplete graph node trace")
+    copies = {}
+    for kind, count, size, elapsed in db.execute("""
+        SELECT copyKind, count(*), sum(bytes), sum(end - start)
+        FROM CUPTI_ACTIVITY_KIND_MEMCPY WHERE copyKind IN (1, 2) GROUP BY copyKind
+    """):
+        direction = "host_to_device" if kind == 1 else "device_to_host"
+        copies[direction] = {"copies": count, "bytes": size, "time_ns": elapsed}
+    for direction in ("host_to_device", "device_to_host"):
+        require(
+            copies.get(direction, {}).get("bytes", 0) >= gpu[direction + "_bytes"],
+            f"incomplete {direction} transfers",
+        )
+    return {
+        "correction_submissions": direct + replays,
+        "graph_kernels": nodes,
+        "driver_api": calls,
+        "device_copies": copies,
+    }
+
+
 def profile(args, binary, row):
     label = row["solver"]
     stem = args.out / label
@@ -58,6 +119,7 @@ def profile(args, binary, row):
             "nsys",
             "profile",
             "--trace=cuda",
+            "--cuda-graph-trace=node",
             "--sample=none",
             "--cpuctxsw=none",
             "--export=sqlite",
@@ -100,6 +162,7 @@ def profile(args, binary, row):
         stem.with_suffix(".sqlite").resolve().as_uri() + "?mode=ro", uri=True
     ) as db:
         stats = summarize(db)
+        stats.update(submissions(db, result["gpu"]))
     for kind, counter in (("correction", "solves"), ("influence", "influence_solves")):
         calls = result["gpu"][counter]
         require(calls > 0 and stats[kind]["launches"] >= 2 * calls, f"incomplete {kind} trace")

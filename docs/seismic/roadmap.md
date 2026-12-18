@@ -2,7 +2,7 @@
 
 [Technical design](design.md) · [Research and project examples](../../research/seismic/README.md) · [OpenSees profiling experiment](../../research/seismic/PROBE.md)
 
-**Status on 18 December 2026.** M1 through M3 pass the public CPU regression cases. CPU condensation and sparse CUDA pass OpenSees comparisons on [synthetic frames through 12,000 equations](../../benchmarks/seismic/BLOCKS.md). The [suite study](../../benchmarks/seismic/SHARED.md) checks four simultaneous records on the largest frame. The [GPU memory study](../../benchmarks/seismic/MEMORY.md) measures library overhead, admission limits and the cost of P–Δ assembly. The [active-row study](../../benchmarks/seismic/ACTIVE_ROWS.md) adds a recorded motion on an irregular five-story frame and time-step refinement. The partner pilot target remains open. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
+**Status on 18 December 2026.** M1 through M3 pass the public CPU regression cases. CPU condensation and sparse CUDA pass OpenSees comparisons on [synthetic frames through 12,000 equations](../../benchmarks/seismic/BLOCKS.md). The [suite study](../../benchmarks/seismic/SHARED.md) checks four simultaneous records on the largest frame. The [GPU memory study](../../benchmarks/seismic/MEMORY.md) measures library overhead, admission limits and the cost of P–Δ assembly. The [active-row study](../../benchmarks/seismic/ACTIVE_ROWS.md) adds a recorded motion on an irregular five-story frame and time-step refinement. The [Newton correction study](../../benchmarks/seismic/CORRECTIONS.md) checks graph replay and extends the recorded-motion comparison to a 12-story frame with 48 hinges. The partner pilot target remains open. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
 
 **First demonstration.** Run the same nonlinear 3D steel moment frame on CPU and CUDA under a pair of horizontal motions. Reproduce independent OpenSees histories, including the response after yielding and unloading.
 
@@ -10,9 +10,10 @@
 
 ## Current priorities
 
-1. Profile the [remaining correction costs](../../benchmarks/seismic/MEMORY.md#remaining-costs) on long records. Separate device work, synchronization, transfers and verification in the original equations. Keep every correction check enabled.
-2. Extend the [eleven-motion experiment](../../benchmarks/seismic/BACKSOLVE.md#eleven-motion-suites) to recorded earthquakes, widespread yielding and models with many changing rows. Include cutbacks, failed records and verification time.
-3. Test the admission estimate under competing device allocations. Measure allocator high-water marks and recovery when memory availability changes during a run. Compare batched backsolves where records have identical anchor matrices.
+1. Investigate the [intermittent CPU residual rejection](../../benchmarks/seismic/CORRECTIONS.md#cpu-repeatability) before using a mixed four-worker run to estimate speedup. Capture the failing tangent, load, computed correction and scaled row bound on a recurrence. Keep the rejection gate in place.
+2. Profile the [host residual and pivoted update](../../benchmarks/seismic/CORRECTIONS.md#phase-measurements) on longer motions. Separate force products, nonlinear evaluation, equilibrium tests and reduced factorization. Preserve full-equation verification and compare complete response histories.
+3. Extend the [eleven-motion experiment](../../benchmarks/seismic/BACKSOLVE.md#eleven-motion-suites) to recorded earthquakes, widespread yielding and models with many changing rows. Include cutbacks, failed records and verification time.
+4. Test the admission estimate under competing device allocations. Measure allocator high-water marks and recovery when memory availability changes during a run. Compare batched backsolves where records have identical anchor matrices.
 
 ## Foundation
 

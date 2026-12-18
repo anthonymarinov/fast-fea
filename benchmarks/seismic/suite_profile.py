@@ -16,7 +16,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def read_cases(folder, cases, workers, backend):
+def read_cases(folder, cases, workers, backend, file_hashes=None):
     manifest = json.loads((folder / "manifest.json").read_text())
     require(
         manifest["failed"] == 0
@@ -24,9 +24,20 @@ def read_cases(folder, cases, workers, backend):
         and manifest["backend"] == backend,
         f"wrong manifest in {folder}",
     )
-    for status, case in zip(manifest["cases"], cases, strict=True):
+    if file_hashes is not None:
+        require(len(file_hashes) == len(cases), f"incomplete output hashes in {folder}")
+    for i, (status, case) in enumerate(zip(manifest["cases"], cases, strict=True)):
         require(status["status"] == "ok" and status["id"] == case["id"], "wrong case")
-        record = json.loads((folder / status["file"]).read_text())
+        path = folder / status["file"]
+        payload = path.read_bytes()
+        if file_hashes is not None:
+            require(
+                hashlib.sha256(payload).hexdigest() == file_hashes[i], f"changed output in {path}"
+            )
+        try:
+            record = json.loads(payload)
+        except ValueError as exc:
+            raise ValueError(f"invalid JSON in {path}: {exc}") from exc
         require(
             record["linear_solver"] == ("cuda_sparse" if backend == "cuda" else "condensed")
             and record["newton"] == "modified",
@@ -49,15 +60,21 @@ def verify_trials(experiment, data, cases, workers, backend):
     paths = []
     for build in ("baseline", "current"):
         prefix = "baseline-" if build == "baseline" else ""
-        n = sum(
-            r["build"] == build and r["backend"] == backend and r["workers"] == workers
+        trials = [
+            r
             for r in data["runs"]
-        )
-        require(n > 0, f"missing {build} trials for {workers} {backend} workers")
-        paths.extend(experiment / f"{prefix}run-{i}-{backend}-{workers}" for i in range(n))
+            if r["build"] == build and r["backend"] == backend and r["workers"] == workers
+        ]
+        require(trials, f"missing {build} trials for {workers} {backend} workers")
+        for i, trial in enumerate(trials):
+            path = experiment / f"{prefix}run-{i}-{backend}-{workers}"
+            paths.append((path, trial.get("case_file_sha256")))
+    if any(hashes is not None for _, hashes in paths):
+        require(all(hashes is not None for _, hashes in paths), "missing trial output hashes")
     expected = None
-    for path in paths:
-        hashes = [response_hash(r) for r in read_cases(path, cases, workers, backend)]
+    for path, file_hashes in paths:
+        records = read_cases(path, cases, workers, backend, file_hashes)
+        hashes = [response_hash(r) for r in records]
         if expected is None:
             expected = hashes
         require(hashes == expected, f"response differs in {path}")

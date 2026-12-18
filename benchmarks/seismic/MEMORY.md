@@ -79,7 +79,7 @@ Median phase milliseconds per motion in one [wide replay](results/memory-wide-pr
 | Solve and check | 402 | 389 | 212 | 190 |
 | Of which linear verification | 139 | 134 | 69 | 62 |
 
-The largest remaining measured dynamic phase on both suites is solving and checking corrections. Separate time in triangular applications, pivoted reduced solves, synchronization, transfers and the full-equation check. Preserve the existing equilibrium and linear residual tests through any changes.
+The largest remaining measured dynamic phase on both suites is solving and checking corrections. The [correction study](CORRECTIONS.md) separates triangular applications, pivoted reduced solves, synchronization, transfers and the full-equation check.
 
 ## Reproduce
 

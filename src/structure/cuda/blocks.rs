@@ -1,9 +1,10 @@
 //! Sparse triangular solves for the symmetric elastic effective matrix.
 //! Only the diagonal blocks of the *triangular factor* are inverted. All
 //! couplings between blocks are retained, including fill after reordering.
-use super::{budget, Device, System};
+mod graph;
+use super::{budget, Device, Stats, System};
 use anyhow::{ensure, Context, Result};
-use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, LaunchConfig, PushKernelArg};
+use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, DevicePtr, LaunchConfig, PushKernelArg};
 use faer::{
     dyn_stack::{MemBuffer, MemStack},
     sparse::{
@@ -18,6 +19,7 @@ use faer::{
     },
     Par, Side,
 };
+use graph::CorrectionGraph;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -48,6 +50,14 @@ struct Stage {
 }
 
 impl Stage {
+    fn config(self, cols: u32) -> LaunchConfig {
+        LaunchConfig {
+            grid_dim: (self.rows.div_ceil(4), cols.div_ceil(TILE), 1),
+            block_dim: (128, 1, 1),
+            shared_mem_bytes: 0,
+        }
+    }
+
     // Forward substitution consumes rhs and writes scratch. Backward
     // substitution consumes scratch and writes rhs. A coupling operates
     // in the opposite direction, updating the current load in place.
@@ -447,6 +457,9 @@ impl Operator {
 }
 
 pub(super) struct Blocks {
+    graph: Option<CorrectionGraph>,
+    use_graph: bool,
+    pending: Vec<f64>,
     rows_single: CudaFunction,
     coupling: CudaFunction,
     rows_many: CudaFunction,
@@ -460,7 +473,7 @@ pub(super) struct Blocks {
 
 impl Drop for Blocks {
     fn drop(&mut self) {
-        if self.operator.influence.is_some() {
+        if self.operator.influence.is_some() || self.graph.is_some() {
             // Finish every read of the shared operator and H before releasing
             // this lease. This also covers early returns after a kernel launch.
             // The allocations can be freed on a different worker's stream.
@@ -500,6 +513,9 @@ impl Blocks {
         d.stats.block_entries = operator.val.len();
         d.stats.sparse_anchors += 1;
         Ok(Self {
+            graph: None,
+            pending: Vec::new(),
+            use_graph: h != 0. && operator.stages.len() > 2,
             rows_single: module.load_function("frame_rows")?,
             coupling: module.load_function("frame_coupling")?,
             rows_many: module.load_function("frame_rows_many")?,
@@ -566,7 +582,94 @@ impl Blocks {
         Ok(columns)
     }
 
-    pub fn solve(&mut self, rhs: &mut CudaSlice<f64>) -> Result<()> {
+    /// At fixed h, A0 does not change when the reduced tangent changes.
+    /// Submit A0^-1 b before assembly. The subsequent factorization may
+    /// use the scratch vector on this stream, but never the correction RHS.
+    pub fn start(
+        &mut self,
+        rhs: &[f64],
+        buffer: &mut CudaSlice<f64>,
+        stats: &mut Stats,
+    ) -> Result<()> {
+        if self.use_graph {
+            self.pending.clear();
+            self.enqueue(rhs, buffer, stats)?;
+            self.pending.extend_from_slice(rhs);
+        }
+        Ok(())
+    }
+
+    pub fn apply(
+        &mut self,
+        rhs: &[f64],
+        buffer: &mut CudaSlice<f64>,
+        stats: &mut Stats,
+    ) -> Result<()> {
+        // A result can be consumed only once, by the same operator, buffer
+        // and bit-identical load. Dropping the anchor discards pending work.
+        if !self.pending.is_empty() {
+            let matches = self.pending.len() == rhs.len()
+                && self
+                    .pending
+                    .iter()
+                    .zip(rhs)
+                    .all(|(a, b)| a.to_bits() == b.to_bits());
+            self.pending.clear();
+            if matches {
+                self.check_buffer(buffer)?;
+                stats.early_solves += 1;
+                return Ok(());
+            }
+        }
+        self.enqueue(rhs, buffer, stats)
+    }
+
+    fn check_buffer(&self, buffer: &CudaSlice<f64>) -> Result<()> {
+        let stream = self.scratch.stream();
+        ensure!(
+            buffer.len() == self.n as usize && Arc::ptr_eq(buffer.stream(), stream),
+            "invalid CUDA correction buffer"
+        );
+        if let Some(graph) = &self.graph {
+            ensure!(
+                buffer.device_ptr(stream).0 == graph.rhs,
+                "CUDA correction buffer changed"
+            );
+        }
+        Ok(())
+    }
+
+    /// Only the persistent correction vector is eligible. Influence columns
+    /// (even a single column) have their own storage and use direct launches.
+    fn enqueue(
+        &mut self,
+        rhs: &[f64],
+        buffer: &mut CudaSlice<f64>,
+        stats: &mut Stats,
+    ) -> Result<()> {
+        self.check_buffer(buffer)?;
+        ensure!(
+            rhs.len() == buffer.len() && rhs.iter().all(|v| v.is_finite()),
+            "invalid CUDA right-hand side"
+        );
+        let stream = self.scratch.stream().clone();
+        stream.memcpy_htod(rhs, buffer)?;
+        stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
+        if self.use_graph && self.graph.is_none() {
+            self.graph = Some(CorrectionGraph::new(self, buffer)?);
+            stats.graph_builds += 1;
+        }
+        if let Some(graph) = &self.graph {
+            graph.launch()?;
+            stats.graph_launches += 1;
+        } else {
+            self.solve(buffer)?;
+        }
+        stats.triangular_solves += 2;
+        Ok(())
+    }
+
+    fn solve(&mut self, rhs: &mut CudaSlice<f64>) -> Result<()> {
         let n = self.n;
         let cols = rhs.len() as u32 / n;
         ensure!(
@@ -611,11 +714,7 @@ impl Blocks {
             // columns. Coupling rows read solved groups and mutate only
             // their own pending load.
             unsafe {
-                call.launch(LaunchConfig {
-                    grid_dim: (stage.rows.div_ceil(4), cols.div_ceil(TILE), 1),
-                    block_dim: (128, 1, 1),
-                    shared_mem_bytes: 0,
-                })?;
+                call.launch(stage.config(cols))?;
             }
         }
         Ok(())
@@ -718,6 +817,97 @@ mod tests {
             assert_eq!(lu.stats().setup.prepared_plans, 1 + u32::from(same));
             assert_eq!(lu.stats().plan_cache_hits, 0);
         }
+    }
+
+    #[test]
+    fn correction_replay_is_bound_to_the_worker_load_and_anchor() {
+        use super::super::{Anchor, Lu, Rows};
+        let s = branched_system();
+        let n = s.graph.ncols();
+        let rows = Rows::new(&s, vec![0]);
+        let mut lu = Lu::new(&s, Some(&rows), true).unwrap();
+        let rhs: Vec<_> = (0..n).map(|i| (i % 17) as f64 - 8.).collect();
+        lu.factor(&s, &s.k, 0.02, Some(&s.k)).unwrap();
+        let stream = lu.device.handle.stream().clone();
+        let mut temporary = stream.clone_htod(&rhs).unwrap();
+        let Anchor::Sparse(blocks) = &mut lu.anchor else {
+            unreachable!()
+        };
+        blocks.solve(&mut temporary).unwrap();
+        let direct = stream.clone_dtoh(&temporary).unwrap();
+        assert_eq!(lu.checked_solve(&s, &s.k, &rhs, None).unwrap(), direct);
+        let Anchor::Sparse(blocks) = &mut lu.anchor else {
+            unreachable!()
+        };
+        assert!(blocks
+            .apply(&rhs, &mut temporary, &mut lu.device.stats)
+            .is_err());
+
+        // A single influence column uses the same scratch vector but must
+        // not replay into the pending correction's destination.
+        let mut tangent = s.k.clone();
+        tangent[0] += 2.;
+        lu.start_correction(&rhs).unwrap();
+        lu.factor(&s, &tangent, 0.02, None).unwrap();
+        let x = lu.checked_solve(&s, &tangent, &rhs, None).unwrap();
+        let oracle = s
+            .solve(&s.factor(&tangent).unwrap(), &tangent, &rhs)
+            .unwrap();
+        assert!(x.iter().zip(oracle).all(|(a, b)| (a - b).abs() < 1e-12));
+        assert_eq!(lu.stats().influence_solves, 1);
+        assert_eq!(lu.stats().graph_launches, 2);
+
+        // A changed load must run again. Consuming a result twice would
+        // apply the reduced correction to the previously corrected vector.
+        lu.start_correction(&vec![1.; n]).unwrap();
+        assert_eq!(lu.checked_solve(&s, &tangent, &rhs, None).unwrap(), x);
+        assert_eq!(lu.checked_solve(&s, &tangent, &rhs, None).unwrap(), x);
+        assert_eq!(lu.stats().graph_launches, 5);
+        assert_eq!(lu.stats().early_solves, 1);
+        assert!(lu.start_correction(&rhs[..n - 1]).is_err());
+        assert!(lu.start_correction(&vec![f64::NAN; n]).is_err());
+
+        // Abandon queued work on cutback, even if the next load is identical.
+        lu.start_correction(&rhs).unwrap();
+        let base: Vec<_> = s.k.iter().map(|v| v * 2.).collect();
+        lu.factor(&s, &base, 0.01, Some(&base)).unwrap();
+        let x = lu.checked_solve(&s, &base, &rhs, None).unwrap();
+        assert!(x
+            .iter()
+            .zip(direct)
+            .all(|(a, b)| (2. * a - b).abs() < 1e-12));
+        assert_eq!(lu.stats().graph_builds, 2);
+        assert_eq!(lu.stats().early_solves, 1);
+        assert!(lu.stats().full_retry.is_none());
+        lu.start_correction(&rhs).unwrap();
+        assert!(lu.restart(true, true));
+        assert!(lu.solve(&rhs).is_err());
+        assert_eq!(lu.stats().graph_launches, 0);
+    }
+
+    #[test]
+    fn failed_reduced_pivot_retires_a_queued_graph_before_dense_retry() {
+        use super::super::{Anchor, Lu, Rows};
+        let s = branched_system();
+        // The last row is isolated, with an exactly representable inverse.
+        let last = s.k.len() - 1;
+        assert_eq!(s.k[last], 4.);
+        let rows = Rows::new(&s, vec![last]);
+        let mut lu = Lu::new(&s, Some(&rows), true).unwrap();
+        let rhs = vec![1.; s.graph.ncols()];
+        lu.factor(&s, &s.k, 0.02, Some(&s.k)).unwrap();
+        lu.start_correction(&rhs).unwrap();
+        let mut tangent = s.k.clone();
+        tangent[last] = 0.;
+        assert!(lu.factor(&s, &tangent, 0.02, None).is_err());
+        assert!(lu.stats().full_retry.as_deref().unwrap().contains("pivot"));
+        assert!(matches!(lu.anchor, Anchor::Pivoted(_)));
+        tangent[last] = 2.;
+        lu.factor(&s, &tangent, 0.01, Some(&s.k)).unwrap();
+        let x = lu.checked_solve(&s, &tangent, &rhs, None).unwrap();
+        assert_eq!(x.last(), Some(&0.5));
+        assert_eq!(lu.stats().graph_launches, 1);
+        assert_eq!(lu.stats().early_solves, 0);
     }
 
     #[test]
