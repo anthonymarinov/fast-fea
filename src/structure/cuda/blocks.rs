@@ -66,19 +66,54 @@ impl Plans {
     }
 }
 
+/// Values start at the diagonal. Rows omitted from the index slice
+/// form a consecutive prefix within the supernode (just the diagonal
+/// in the simplicial layout).
+struct Column<'a> {
+    values: &'a [f64],
+    rows: &'a [usize],
+}
+
+impl Column<'_> {
+    fn below(&self, j: usize) -> impl Iterator<Item = (usize, f64)> + '_ {
+        let end = j + self.values.len() - self.rows.len();
+        (j + 1..end)
+            .chain(self.rows.iter().copied())
+            .zip(self.values[1..].iter().copied())
+    }
+}
+
 impl Plan {
     fn new(s: &System, elastic: &[f64]) -> Result<Self> {
+        Self::build(s, elastic, SupernodalThreshold::AUTO)
+    }
+
+    fn build(s: &System, elastic: &[f64], threshold: SupernodalThreshold) -> Result<Self> {
         let n = s.graph.ncols();
         let a = SparseColMatRef::new(s.graph.as_ref(), elastic);
-        let symbolic = factorize_symbolic_cholesky(
-            s.graph.as_ref(),
-            Side::Lower,
-            SymmetricOrdering::Amd,
-            CholeskySymbolicParams {
-                supernodal_flop_ratio_threshold: SupernodalThreshold::FORCE_SIMPLICIAL,
-                ..Default::default()
-            },
-        )?;
+        // Dense panels speed up wide fronts. Keep the exact symbolic
+        // pattern (no relaxed supernodes) for the elimination tree below.
+        let analyze = |threshold| {
+            factorize_symbolic_cholesky(
+                s.graph.as_ref(),
+                Side::Lower,
+                SymmetricOrdering::Amd,
+                CholeskySymbolicParams {
+                    supernodal_flop_ratio_threshold: threshold,
+                    supernodal_params: faer::sparse::linalg::SymbolicSupernodalParams {
+                        relax: None,
+                    },
+                    ..Default::default()
+                },
+            )
+        };
+        let mut symbolic = analyze(threshold)?;
+        if symbolic.len_val() > MAX_ENTRIES / 2
+            && matches!(symbolic.raw(), SymbolicCholeskyRaw::Supernodal(_))
+        {
+            // Panel padding must not exclude a previously admissible frame.
+            symbolic = analyze(SupernodalThreshold::FORCE_SIMPLICIAL)?;
+        }
         ensure!(
             symbolic.len_val() <= MAX_ENTRIES / 2,
             "sparse anchor fill exceeds budget"
@@ -98,23 +133,51 @@ impl Plan {
                 Default::default(),
             )
             .context("elastic anchor is not positive definite")?;
-        let SymbolicCholeskyRaw::Simplicial(factor) = symbolic.raw() else {
-            anyhow::bail!("expected simplicial Cholesky");
-        };
+        let mut columns = Vec::with_capacity(n);
+        match symbolic.raw() {
+            SymbolicCholeskyRaw::Simplicial(factor) => {
+                let ptr = factor.col_ptr();
+                for j in 0..n {
+                    ensure!(factor.row_idx()[ptr[j]] == j, "invalid Cholesky column");
+                    columns.push(Column {
+                        values: &l[ptr[j]..ptr[j + 1]],
+                        rows: &factor.row_idx()[ptr[j] + 1..ptr[j + 1]],
+                    });
+                }
+            }
+            SymbolicCholeskyRaw::Supernodal(factor) => {
+                let ll =
+                    faer::sparse::linalg::cholesky::supernodal::SupernodalLltRef::new(factor, &l);
+                for node in 0..factor.n_supernodes() {
+                    let block = ll.supernode(node);
+                    let panel = block
+                        .val()
+                        .try_as_col_major()
+                        .context("noncontiguous Cholesky panel")?;
+                    for j in 0..panel.ncols() {
+                        columns.push(Column {
+                            values: &panel.col(j).as_slice()[j..],
+                            rows: block.pattern(),
+                        });
+                    }
+                }
+            }
+        }
+        ensure!(columns.len() == n, "incomplete Cholesky factor");
         let perm = symbolic
             .perm()
             .context("missing AMD permutation")?
             .arrays()
             .0;
-        let ptr = factor.col_ptr();
-        let idx = factor.row_idx();
+        Self::from_columns(&columns, perm)
+    }
+
+    fn from_columns(columns: &[Column<'_>], perm: &[usize]) -> Result<Self> {
+        let n = columns.len();
         let mut level = vec![0; n];
-        for j in 0..n {
-            ensure!(
-                idx[ptr[j]] == j && l[ptr[j]].is_normal(),
-                "invalid Cholesky diagonal"
-            );
-            for &i in &idx[ptr[j] + 1..ptr[j + 1]] {
+        for (j, column) in columns.iter().enumerate() {
+            ensure!(column.values[0].is_normal(), "invalid Cholesky diagonal");
+            for (i, _) in column.below(j) {
                 level[i] = level[i].max(level[j] + 1);
             }
         }
@@ -132,45 +195,55 @@ impl Plan {
         let mut transpose = vec![Vec::new(); n];
         let mut x = vec![0.; n];
         let mut entries = 2 * n;
-        for group in &groups {
-            for (start, &j) in group.iter().enumerate() {
-                for p in ptr[j] + 1..ptr[j + 1] {
-                    let i = idx[p];
-                    if level[i] != level[j] {
-                        lower[i].push((j, -l[p]));
-                        upper[j].push((i, -l[p]));
-                        entries += 2;
+        // A unit load in column j can reach only its ancestors in
+        // the elimination tree. Levels strictly increase on that path,
+        // so a path leaving the current band cannot come back. Select
+        // parents from the symbolic pattern even for numerical zeros.
+        let mut within = vec![Vec::new(); n];
+        let mut parent = vec![n; n];
+        for j in 0..n {
+            for (i, value) in columns[j].below(j) {
+                if level[i] == level[j] {
+                    parent[j] = parent[j].min(i);
+                    if value != 0. {
+                        within[j].push((i, value));
                     }
+                } else {
+                    lower[i].push((j, -value));
+                    upper[j].push((i, -value));
+                    entries += 2;
                 }
-                // Forward substitution on a unit vector restricted to this
-                // diagonal block. Preserve every nonzero, without dropping
-                // small coefficients or building a dense n by n matrix.
-                x[j] = 1.;
-                for &k in &group[start..] {
-                    if x[k] == 0. {
-                        continue;
-                    }
-                    let v = x[k] / l[ptr[k]];
+            }
+        }
+        // Repeated substitution now visits only local edges on the path.
+        // The first band can contain thousands of unrelated branches.
+        for j in 0..n {
+            x[j] = 1.;
+            let mut k = j;
+            while k < n {
+                if x[k] != 0. {
+                    let v = x[k] / columns[k].values[0];
                     x[k] = 0.;
                     ensure!(v.is_finite(), "nonfinite inverse block entry");
                     inverse[k].push((j, v));
                     transpose[j].push((k, v));
                     entries += 2;
-                    for p in ptr[k] + 1..ptr[k + 1] {
-                        let i = idx[p];
-                        if level[i] == level[k] {
-                            x[i] -= l[p] * v;
-                        }
+                    for &(i, a) in &within[k] {
+                        x[i] -= a * v;
                     }
                 }
-                ensure!(
-                    entries <= MAX_ENTRIES,
-                    "sparse block storage exceeds budget"
-                );
+                k = parent[k];
             }
+            ensure!(
+                entries <= MAX_ENTRIES,
+                "sparse block storage exceeds budget"
+            );
         }
+        drop(within);
         let mut plan = Plan {
             ptr: vec![0],
+            col: Vec::with_capacity(entries),
+            val: Vec::with_capacity(entries),
             ..Default::default()
         };
         for (forward, external, local) in [(true, lower, inverse), (false, upper, transpose)] {
@@ -200,6 +273,7 @@ impl Plan {
                 }
             }
         }
+        debug_assert_eq!(plan.val.len(), entries);
         Ok(plan)
     }
 }
@@ -289,5 +363,75 @@ impl Blocks {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::structure::linear::Assembly;
+
+    // Join chains to a dense hub. Some branches have symbolic connections
+    // which vanish numerically, others connect across several block bands.
+    // Leave one independent row to exercise a disconnected tree.
+    fn branched_system() -> System {
+        let n = 802;
+        let mut assembly = Assembly::default();
+        let dof = |i| vec![(i, 1.)];
+        for j in 0..n {
+            assembly.add(&dof(j), &dof(j), 1. + (j % 7) as f64, 0.);
+        }
+        for j in 0..n - 1 {
+            let mut connect = |i| {
+                let line = vec![(j, 1.), (i, -1.)];
+                assembly.add(&line, &line, 4., 0.);
+            };
+            if j < 640 {
+                connect(j + 1);
+                if j % 17 == 0 {
+                    assembly.reserve(&dof(j + 7), &dof(j));
+                    assembly.reserve(&dof(j), &dof(j + 7));
+                }
+            } else {
+                for i in j + 1..n - 1 {
+                    connect(i);
+                }
+            }
+        }
+        assembly.finish(&vec![String::new(); n]).unwrap()
+    }
+
+    #[test]
+    fn both_cholesky_layouts_recover_a_branched_frame() {
+        let s = branched_system();
+        let n = s.graph.ncols();
+        let expected: Vec<_> = (0..n).map(|i| ((17 * i % 41) as f64 - 20.) / 7.).collect();
+        let load = s.multiply(&s.k, &expected);
+        for strategy in [
+            SupernodalThreshold::FORCE_SIMPLICIAL,
+            SupernodalThreshold::FORCE_SUPERNODAL,
+        ] {
+            let plan = Plan::build(&s, &s.k, strategy).unwrap();
+            assert!(plan.groups.len() > 4);
+            // Replay the packed operators with serial dot products to
+            // isolate errors in symbolic indexing from device reductions.
+            let mut rhs = load.clone();
+            let mut scratch = vec![f64::NAN; n];
+            for (k, &(start, rows)) in plan.groups.iter().enumerate() {
+                let (x, y) = if k % 2 == 0 {
+                    (&rhs, &mut scratch)
+                } else {
+                    (&scratch, &mut rhs)
+                };
+                for r in start..start + rows {
+                    let i = r as usize;
+                    let dst = plan.target[i] as usize;
+                    let range = plan.ptr[i] as usize..plan.ptr[i + 1] as usize;
+                    y[dst] = range.map(|p| plan.val[p] * x[plan.col[p] as usize]).sum();
+                }
+            }
+            let x = s.check_solution(&s.k, &load, rhs, None).unwrap();
+            assert!(x.iter().zip(&expected).all(|(a, b)| (a - b).abs() < 1e-12));
+        }
     }
 }
