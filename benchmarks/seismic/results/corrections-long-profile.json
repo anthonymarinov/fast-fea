@@ -1,0 +1,1424 @@
+{
+  "experiment_sha256": "2f035ff772afa607aec8527d042577e561be67ec3fe44ce986b548a6e5e9fe1b",
+  "workers": 11,
+  "inherited_workspace": null,
+  "sweep": [],
+  "trials": {
+    "cuda": {
+      "processes": 14,
+      "response_sha256": [
+        "5b7b966dd04f440a6a87f08dd6386477507b91058c05e883f551674cef35a55a",
+        "a4dfa2be86fbe738c3060bc6d303bef206da5df7a67785d078239d087db3d267",
+        "eaae88976d26f8e50e991e53ed415ef675bb97fa06f9cdd8dfdbd2eb2ccd70fe",
+        "b8cff72d52c77e6f0ab2e683759fb75b9f1cdbda63cc34d3d8806d3b6042c50c",
+        "b60ec6fed80747b68eb16c57e9111bce98d557b954a65503b8f00ad811c66236",
+        "128db6ccaf7cd1515ca88b840a3a178620c14dce51ee29252b7d47437a74adda",
+        "50a68ed3d60b3bef94a5a623250ac6ed3612c21cb3f8ed107ebc1f157ec490d6",
+        "8762ff9c2f6aa769217dba6409293a7666ece7515353613396a8f8812508f664",
+        "fc10540a63ed9551c93f425f74deef340f88275d64eb3bc982363313ab675adf",
+        "1d3e23e6125cf2cb57b582c86d820e5777cde3551ae875e4aba21b9ac2eb113e",
+        "097cd925eea4e2e3ecb24f4f037367eb83b8640916a0882d2149341a7308808e"
+      ]
+    }
+  },
+  "profiles": [
+    {
+      "gravity_reuses": 10,
+      "gpu_totals": {
+        "sparse_anchors": 12,
+        "solves": 8891,
+        "factorizations": 5558,
+        "influence_solves": 2,
+        "host_to_device_bytes": 379219380,
+        "influence_cache_hits": 10,
+        "cache_bytes_added": 5441148,
+        "block_upload_bytes": 7688952
+      },
+      "build": "baseline",
+      "workers": 11,
+      "workspace_reuses": 0,
+      "workspace": ":4096:1",
+      "max_observed_mib": 610,
+      "samples_s_mib": [
+        [
+          0.3570162490941584,
+          14
+        ],
+        [
+          0.39156330504920334,
+          130
+        ],
+        [
+          0.42702014406677336,
+          130
+        ],
+        [
+          0.4616790839936584,
+          204
+        ],
+        [
+          0.49658769904635847,
+          204
+        ],
+        [
+          0.5317702550673857,
+          204
+        ],
+        [
+          0.5670446570729837,
+          570
+        ],
+        [
+          0.6035502420272678,
+          610
+        ],
+        [
+          0.6403578030876815,
+          610
+        ],
+        [
+          0.677883250056766,
+          610
+        ],
+        [
+          0.7170889270491898,
+          610
+        ],
+        [
+          0.7559203000273556,
+          610
+        ],
+        [
+          0.7954577780328691,
+          610
+        ],
+        [
+          0.8345176170114428,
+          610
+        ],
+        [
+          0.8732851090608165,
+          610
+        ],
+        [
+          0.9123602270847186,
+          610
+        ],
+        [
+          0.9514728570356965,
+          610
+        ],
+        [
+          0.9881375450640917,
+          450
+        ],
+        [
+          1.0239342009881511,
+          410
+        ],
+        [
+          1.0590706000803038,
+          330
+        ],
+        [
+          1.1036046610679477,
+          96
+        ]
+      ],
+      "cases": [
+        {
+          "id": "pulse",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.021405567000000018,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 1.3826e-05,
+              "device_init_s": 0.034473506,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.115364716,
+            "gravity_plan_s": 1.9e-07,
+            "gravity_s": 0.493477015,
+            "gravity_wait_s": 0.493019475,
+            "linear_check_s": 0.0473588180000001,
+            "recover_s": 0.026968660000000016,
+            "residual_s": 0.07547318299999994,
+            "solve_check_s": 0.16906215600000016
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 12009852,
+            "factorizations": 499,
+            "host_to_device_bytes": 33558796,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 499,
+            "reduced_rows_max": 69,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 23700,
+            "reduced_solves": 812,
+            "solves": 812,
+            "sparse_anchors": 1,
+            "status_batches": 1311,
+            "status_reads": 1311,
+            "triangular_solves": 1624,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-01",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.03160338800000001,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 3.11e-07,
+              "device_init_s": 0.033253764,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.12985302000000004,
+            "gravity_plan_s": 2.71e-07,
+            "gravity_s": 0.493557669,
+            "gravity_wait_s": 0.49332153,
+            "linear_check_s": 0.07414523200000005,
+            "recover_s": 0.03548424299999997,
+            "residual_s": 0.11195172100000003,
+            "solve_check_s": 0.20882541999999996
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11714160,
+            "factorizations": 516,
+            "host_to_device_bytes": 34001408,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 516,
+            "reduced_rows_max": 66,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 25693,
+            "reduced_solves": 792,
+            "solves": 792,
+            "sparse_anchors": 1,
+            "status_batches": 1308,
+            "status_reads": 1308,
+            "triangular_solves": 1584,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-02",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.029092054000000013,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 4.2e-07,
+              "device_init_s": 0.03629273,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.127472181,
+            "gravity_plan_s": 0.150469389,
+            "gravity_s": 0.494184503,
+            "gravity_wait_s": 0.343115181,
+            "linear_check_s": 0.07345897799999984,
+            "recover_s": 0.035650974000000016,
+            "residual_s": 0.11640079300000003,
+            "solve_check_s": 0.20997700899999974
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 12024640,
+            "factorizations": 499,
+            "host_to_device_bytes": 33576216,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 499,
+            "reduced_rows_max": 66,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24359,
+            "reduced_solves": 813,
+            "solves": 813,
+            "sparse_anchors": 1,
+            "status_batches": 1312,
+            "status_reads": 1312,
+            "triangular_solves": 1626,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-03",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.024611087999999982,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 2e-07,
+              "device_init_s": 0.034264639,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.12019224600000002,
+            "gravity_plan_s": 2.8e-07,
+            "gravity_s": 0.49390443,
+            "gravity_wait_s": 0.493429526,
+            "linear_check_s": 0.05366590800000005,
+            "recover_s": 0.029109718000000003,
+            "residual_s": 0.08722980699999999,
+            "solve_check_s": 0.17530560600000017
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11921168,
+            "factorizations": 510,
+            "host_to_device_bytes": 33947008,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 510,
+            "reduced_rows_max": 69,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24789,
+            "reduced_solves": 806,
+            "solves": 806,
+            "sparse_anchors": 1,
+            "status_batches": 1316,
+            "status_reads": 1316,
+            "triangular_solves": 1612,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-04",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.02466943399999999,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 4.1e-07,
+              "device_init_s": 0.036056189,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.12309055499999988,
+            "gravity_plan_s": 2.21e-07,
+            "gravity_s": 0.493128432,
+            "gravity_wait_s": 0.492536024,
+            "linear_check_s": 0.057471094000000014,
+            "recover_s": 0.031588866,
+            "residual_s": 0.09154407599999993,
+            "solve_check_s": 0.18843875300000007
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11980292,
+            "factorizations": 503,
+            "host_to_device_bytes": 33702720,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 503,
+            "reduced_rows_max": 69,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24113,
+            "reduced_solves": 810,
+            "solves": 810,
+            "sparse_anchors": 1,
+            "status_batches": 1313,
+            "status_reads": 1313,
+            "triangular_solves": 1620,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-05",
+          "gravity_reused": false,
+          "profile": {
+            "assemble_s": 0.028106904999999984,
+            "cuda_setup": {
+              "block_upload_s": 0.001536015,
+              "cache_wait_s": 8.219999999999999e-07,
+              "device_init_s": 0.401265889,
+              "influence_build_s": 0.008212787,
+              "plan_build_s": 0.0,
+              "prepared_plans": 2
+            },
+            "factor_s": 0.11817127599999998,
+            "gravity_plan_s": 0.0,
+            "gravity_s": 0.493058409,
+            "gravity_wait_s": 0.0,
+            "linear_check_s": 0.06590229499999994,
+            "recover_s": 0.033533617000000016,
+            "residual_s": 0.10803299300000001,
+            "solve_check_s": 0.2032046610000001
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 7688952,
+            "cache_bytes_added": 5441148,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 12172608,
+            "factorizations": 522,
+            "host_to_device_bytes": 42402028,
+            "influence_cache_hits": 0,
+            "influence_solves": 2,
+            "permutation_builds": 0,
+            "plan_cache_hits": 0,
+            "reduced_factorizations": 522,
+            "reduced_rows_max": 72,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24594,
+            "reduced_solves": 822,
+            "solves": 823,
+            "sparse_anchors": 2,
+            "status_batches": 1344,
+            "status_reads": 1344,
+            "triangular_solves": 1646,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-06",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.021620105000000004,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 4.9e-07,
+              "device_init_s": 0.035564884,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.11719349199999984,
+            "gravity_plan_s": 9e-08,
+            "gravity_s": 0.493570614,
+            "gravity_wait_s": 0.493110288,
+            "linear_check_s": 0.05036543999999997,
+            "recover_s": 0.027821739,
+            "residual_s": 0.0839749030000001,
+            "solve_check_s": 0.17371032699999991
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 12024608,
+            "factorizations": 491,
+            "host_to_device_bytes": 33226572,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 491,
+            "reduced_rows_max": 72,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 22868,
+            "reduced_solves": 813,
+            "solves": 813,
+            "sparse_anchors": 1,
+            "status_batches": 1304,
+            "status_reads": 1304,
+            "triangular_solves": 1626,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-07",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.029356534999999993,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 2.91e-07,
+              "device_init_s": 0.034140382,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.12496267200000001,
+            "gravity_plan_s": 0.151250918,
+            "gravity_s": 0.49435115,
+            "gravity_wait_s": 0.342448041,
+            "linear_check_s": 0.07284502799999992,
+            "recover_s": 0.03574553500000004,
+            "residual_s": 0.11926477100000006,
+            "solve_check_s": 0.20767349499999976
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11950724,
+            "factorizations": 505,
+            "host_to_device_bytes": 33756360,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 505,
+            "reduced_rows_max": 72,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 23435,
+            "reduced_solves": 808,
+            "solves": 808,
+            "sparse_anchors": 1,
+            "status_batches": 1313,
+            "status_reads": 1313,
+            "triangular_solves": 1616,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-08",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.027013919999999997,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 3.9e-07,
+              "device_init_s": 0.037262637,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.12679956500000014,
+            "gravity_plan_s": 1.4e-07,
+            "gravity_s": 0.493318774,
+            "gravity_wait_s": 0.492706399,
+            "linear_check_s": 0.06514056100000003,
+            "recover_s": 0.03345270099999999,
+            "residual_s": 0.10160158799999991,
+            "solve_check_s": 0.19929053500000002
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11921140,
+            "factorizations": 503,
+            "host_to_device_bytes": 33642892,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 503,
+            "reduced_rows_max": 84,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 23940,
+            "reduced_solves": 806,
+            "solves": 806,
+            "sparse_anchors": 1,
+            "status_batches": 1309,
+            "status_reads": 1309,
+            "triangular_solves": 1612,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-09",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.030327612999999976,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 4.41e-07,
+              "device_init_s": 0.035239375,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.12826746099999994,
+            "gravity_plan_s": 2.71e-07,
+            "gravity_s": 0.49344787,
+            "gravity_wait_s": 0.493199938,
+            "linear_check_s": 0.07788428399999997,
+            "recover_s": 0.03680498399999999,
+            "residual_s": 0.11542788299999988,
+            "solve_check_s": 0.21535699500000002
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11965516,
+            "factorizations": 506,
+            "host_to_device_bytes": 33820028,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 506,
+            "reduced_rows_max": 81,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24916,
+            "reduced_solves": 809,
+            "solves": 809,
+            "sparse_anchors": 1,
+            "status_batches": 1315,
+            "status_reads": 1315,
+            "triangular_solves": 1618,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-10",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.022401059,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 3.31e-07,
+              "device_init_s": 0.032797235,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "factor_s": 0.11711506599999998,
+            "gravity_plan_s": 1.7e-07,
+            "gravity_s": 0.493493818,
+            "gravity_wait_s": 0.492867855,
+            "linear_check_s": 0.04913312799999997,
+            "recover_s": 0.028553936000000002,
+            "residual_s": 0.074089004,
+            "solve_check_s": 0.16666233599999988
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11817628,
+            "factorizations": 504,
+            "host_to_device_bytes": 33585352,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 504,
+            "reduced_rows_max": 87,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24687,
+            "reduced_solves": 799,
+            "solves": 799,
+            "sparse_anchors": 1,
+            "status_batches": 1303,
+            "status_reads": 1303,
+            "triangular_solves": 1598,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        }
+      ],
+      "retained_bytes": 7565468
+    },
+    {
+      "gravity_reuses": 10,
+      "gpu_totals": {
+        "sparse_anchors": 12,
+        "solves": 8891,
+        "factorizations": 5558,
+        "influence_solves": 2,
+        "host_to_device_bytes": 379219380,
+        "influence_cache_hits": 10,
+        "cache_bytes_added": 5441148,
+        "block_upload_bytes": 7688952
+      },
+      "build": "current",
+      "workers": 11,
+      "workspace_reuses": 0,
+      "workspace": ":4096:1",
+      "max_observed_mib": 610,
+      "samples_s_mib": [
+        [
+          0.237435930990614,
+          10
+        ],
+        [
+          0.27371856197714806,
+          26
+        ],
+        [
+          0.30890656902920455,
+          130
+        ],
+        [
+          0.3447701119584963,
+          204
+        ],
+        [
+          0.37937500793486834,
+          204
+        ],
+        [
+          0.4141213549301028,
+          204
+        ],
+        [
+          0.4497841049451381,
+          326
+        ],
+        [
+          0.48751016496680677,
+          610
+        ],
+        [
+          0.5251572639681399,
+          610
+        ],
+        [
+          0.5630826919805259,
+          610
+        ],
+        [
+          0.6001814870396629,
+          610
+        ],
+        [
+          0.6380496569909155,
+          610
+        ],
+        [
+          0.6765211860183626,
+          610
+        ],
+        [
+          0.7151295449584723,
+          610
+        ],
+        [
+          0.7538230560021475,
+          610
+        ],
+        [
+          0.7912187669426203,
+          610
+        ],
+        [
+          0.8304515050258487,
+          570
+        ],
+        [
+          0.8665507870027795,
+          570
+        ],
+        [
+          0.902508107945323,
+          370
+        ],
+        [
+          0.940007054945454,
+          108
+        ]
+      ],
+      "cases": [
+        {
+          "id": "pulse",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.029935563999999984,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 2.5000000000000004e-07,
+              "device_init_s": 0.0338659,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.009619572999999998,
+            "factor_s": 0.129463987,
+            "gravity_plan_s": 8.42e-07,
+            "gravity_s": 0.389537808,
+            "gravity_wait_s": 0.388973964,
+            "linear_check_s": 0.05232319000000006,
+            "recover_s": 0.033373112999999996,
+            "residual_s": 0.10989995399999981,
+            "solve_check_s": 0.155725728
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 12009852,
+            "early_solves": 498,
+            "factorizations": 499,
+            "graph_builds": 1,
+            "graph_launches": 812,
+            "host_to_device_bytes": 33558796,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 499,
+            "reduced_rows_max": 69,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 23700,
+            "reduced_solves": 812,
+            "solves": 812,
+            "sparse_anchors": 1,
+            "status_batches": 1311,
+            "status_reads": 1311,
+            "triangular_solves": 1624,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-01",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.03180303100000001,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 2.31e-07,
+              "device_init_s": 0.028908531,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.010692940999999997,
+            "factor_s": 0.12989122300000006,
+            "gravity_plan_s": 1.71e-07,
+            "gravity_s": 0.389659881,
+            "gravity_wait_s": 0.389147785,
+            "linear_check_s": 0.052960779999999985,
+            "recover_s": 0.034378857000000006,
+            "residual_s": 0.10672572699999998,
+            "solve_check_s": 0.15749085099999988
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11714160,
+            "early_solves": 515,
+            "factorizations": 516,
+            "graph_builds": 1,
+            "graph_launches": 792,
+            "host_to_device_bytes": 34001408,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 516,
+            "reduced_rows_max": 66,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 25693,
+            "reduced_solves": 792,
+            "solves": 792,
+            "sparse_anchors": 1,
+            "status_batches": 1308,
+            "status_reads": 1308,
+            "triangular_solves": 1584,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-02",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.020906896999999983,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 3.7100000000000003e-07,
+              "device_init_s": 0.033628618,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.00789768,
+            "factor_s": 0.12030403200000007,
+            "gravity_plan_s": 0.095858061,
+            "gravity_s": 0.390365093,
+            "gravity_wait_s": 0.293929754,
+            "linear_check_s": 0.03657810599999999,
+            "recover_s": 0.027347414999999983,
+            "residual_s": 0.07624560199999994,
+            "solve_check_s": 0.13290879400000002
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 12024640,
+            "early_solves": 498,
+            "factorizations": 499,
+            "graph_builds": 1,
+            "graph_launches": 813,
+            "host_to_device_bytes": 33576216,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 499,
+            "reduced_rows_max": 66,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24359,
+            "reduced_solves": 813,
+            "solves": 813,
+            "sparse_anchors": 1,
+            "status_batches": 1312,
+            "status_reads": 1312,
+            "triangular_solves": 1626,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-03",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.026232285999999997,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 3.01e-07,
+              "device_init_s": 0.040550497,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.009586984999999992,
+            "factor_s": 0.136650458,
+            "gravity_plan_s": 0.126462921,
+            "gravity_s": 0.390461356,
+            "gravity_wait_s": 0.263408802,
+            "linear_check_s": 0.04726995900000002,
+            "recover_s": 0.03130355799999999,
+            "residual_s": 0.10036158900000013,
+            "solve_check_s": 0.14500957899999994
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11921168,
+            "early_solves": 509,
+            "factorizations": 510,
+            "graph_builds": 1,
+            "graph_launches": 806,
+            "host_to_device_bytes": 33947008,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 510,
+            "reduced_rows_max": 69,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24789,
+            "reduced_solves": 806,
+            "solves": 806,
+            "sparse_anchors": 1,
+            "status_batches": 1316,
+            "status_reads": 1316,
+            "triangular_solves": 1612,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-04",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.029602242999999993,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 3.51e-07,
+              "device_init_s": 0.034047034,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.010281932999999998,
+            "factor_s": 0.1308727680000002,
+            "gravity_plan_s": 1.9e-07,
+            "gravity_s": 0.389965503,
+            "gravity_wait_s": 0.389386781,
+            "linear_check_s": 0.052083461,
+            "recover_s": 0.03419539500000002,
+            "residual_s": 0.10860138200000004,
+            "solve_check_s": 0.1550956129999999
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11980292,
+            "early_solves": 502,
+            "factorizations": 503,
+            "graph_builds": 1,
+            "graph_launches": 810,
+            "host_to_device_bytes": 33702720,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 503,
+            "reduced_rows_max": 69,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24113,
+            "reduced_solves": 810,
+            "solves": 810,
+            "sparse_anchors": 1,
+            "status_batches": 1313,
+            "status_reads": 1313,
+            "triangular_solves": 1620,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-05",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.02692894199999999,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 3.6000000000000005e-07,
+              "device_init_s": 0.033801427,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.009122081999999998,
+            "factor_s": 0.1292423710000001,
+            "gravity_plan_s": 9.12e-07,
+            "gravity_s": 0.389354258,
+            "gravity_wait_s": 0.388814681,
+            "linear_check_s": 0.04779671900000002,
+            "recover_s": 0.032399481000000015,
+            "residual_s": 0.10486218999999986,
+            "solve_check_s": 0.14968675700000003
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11876776,
+            "early_solves": 502,
+            "factorizations": 503,
+            "graph_builds": 1,
+            "graph_launches": 803,
+            "host_to_device_bytes": 33598420,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 503,
+            "reduced_rows_max": 72,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 23910,
+            "reduced_solves": 803,
+            "solves": 803,
+            "sparse_anchors": 1,
+            "status_batches": 1306,
+            "status_reads": 1306,
+            "triangular_solves": 1606,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-06",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.025464087999999992,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 4.1e-07,
+              "device_init_s": 0.031812319,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.009009609,
+            "factor_s": 0.12265429999999997,
+            "gravity_plan_s": 1.5e-07,
+            "gravity_s": 0.389847057,
+            "gravity_wait_s": 0.389613984,
+            "linear_check_s": 0.04653582400000001,
+            "recover_s": 0.03191755599999999,
+            "residual_s": 0.10697832399999996,
+            "solve_check_s": 0.15211410499999992
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 12024608,
+            "early_solves": 490,
+            "factorizations": 491,
+            "graph_builds": 1,
+            "graph_launches": 813,
+            "host_to_device_bytes": 33226572,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 491,
+            "reduced_rows_max": 72,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 22868,
+            "reduced_solves": 813,
+            "solves": 813,
+            "sparse_anchors": 1,
+            "status_batches": 1304,
+            "status_reads": 1304,
+            "triangular_solves": 1626,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-07",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.028772923999999984,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 3.82e-07,
+              "device_init_s": 0.032194938,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.009135215000000004,
+            "factor_s": 0.1260930399999999,
+            "gravity_plan_s": 2.6e-07,
+            "gravity_s": 0.389726177,
+            "gravity_wait_s": 0.389519563,
+            "linear_check_s": 0.05097916299999999,
+            "recover_s": 0.03370427599999999,
+            "residual_s": 0.108582004,
+            "solve_check_s": 0.1507212159999999
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11950724,
+            "early_solves": 504,
+            "factorizations": 505,
+            "graph_builds": 1,
+            "graph_launches": 808,
+            "host_to_device_bytes": 33756360,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 505,
+            "reduced_rows_max": 72,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 23435,
+            "reduced_solves": 808,
+            "solves": 808,
+            "sparse_anchors": 1,
+            "status_batches": 1313,
+            "status_reads": 1313,
+            "triangular_solves": 1616,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-08",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.028067976999999997,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 4.81e-07,
+              "device_init_s": 0.024610358,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.008759156999999997,
+            "factor_s": 0.12195081499999993,
+            "gravity_plan_s": 1.8e-07,
+            "gravity_s": 0.389104273,
+            "gravity_wait_s": 0.388739378,
+            "linear_check_s": 0.046640397999999986,
+            "recover_s": 0.03151822399999999,
+            "residual_s": 0.09446628400000008,
+            "solve_check_s": 0.14626756100000002
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11921140,
+            "early_solves": 502,
+            "factorizations": 503,
+            "graph_builds": 1,
+            "graph_launches": 806,
+            "host_to_device_bytes": 33642892,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 503,
+            "reduced_rows_max": 84,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 23940,
+            "reduced_solves": 806,
+            "solves": 806,
+            "sparse_anchors": 1,
+            "status_batches": 1309,
+            "status_reads": 1309,
+            "triangular_solves": 1612,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-09",
+          "gravity_reused": false,
+          "profile": {
+            "assemble_s": 0.03027246900000001,
+            "cuda_setup": {
+              "block_upload_s": 0.0016863199999999998,
+              "cache_wait_s": 9.82e-07,
+              "device_init_s": 0.299690552,
+              "influence_build_s": 0.010154063000000001,
+              "plan_build_s": 0.0,
+              "prepared_plans": 2
+            },
+            "early_launch_s": 0.01052433399999999,
+            "factor_s": 0.12871946099999995,
+            "gravity_plan_s": 0.0,
+            "gravity_s": 0.389311347,
+            "gravity_wait_s": 0.0,
+            "linear_check_s": 0.052948401000000034,
+            "recover_s": 0.03343223900000001,
+            "residual_s": 0.10476558300000006,
+            "solve_check_s": 0.15697927000000014
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 7688952,
+            "cache_bytes_added": 5441148,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 12261348,
+            "early_solves": 505,
+            "factorizations": 525,
+            "graph_builds": 1,
+            "graph_launches": 809,
+            "host_to_device_bytes": 42623636,
+            "influence_cache_hits": 0,
+            "influence_solves": 2,
+            "permutation_builds": 0,
+            "plan_cache_hits": 0,
+            "reduced_factorizations": 525,
+            "reduced_rows_max": 81,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 25600,
+            "reduced_solves": 828,
+            "solves": 829,
+            "sparse_anchors": 2,
+            "status_batches": 1353,
+            "status_reads": 1353,
+            "triangular_solves": 1658,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        },
+        {
+          "id": "pair-10",
+          "gravity_reused": true,
+          "profile": {
+            "assemble_s": 0.03211498900000001,
+            "cuda_setup": {
+              "block_upload_s": 0.0,
+              "cache_wait_s": 0.000229337,
+              "device_init_s": 0.024024362,
+              "influence_build_s": 0.0,
+              "plan_build_s": 0.0,
+              "prepared_plans": 0
+            },
+            "early_launch_s": 0.01096780700000001,
+            "factor_s": 0.12808599499999992,
+            "gravity_plan_s": 1.9e-07,
+            "gravity_s": 0.389789849,
+            "gravity_wait_s": 0.389279477,
+            "linear_check_s": 0.05621341400000003,
+            "recover_s": 0.035218969000000024,
+            "residual_s": 0.11083705599999998,
+            "solve_check_s": 0.16168603199999984
+          },
+          "gpu": {
+            "allocated_bytes": 193120,
+            "block_entries": 316300,
+            "block_groups": 4,
+            "block_stages": 14,
+            "block_upload_bytes": 0,
+            "cache_bytes_added": 0,
+            "device": "NVIDIA GeForce RTX 5060 Ti",
+            "device_to_host_bytes": 11817628,
+            "early_solves": 503,
+            "factorizations": 504,
+            "graph_builds": 1,
+            "graph_launches": 799,
+            "host_to_device_bytes": 33585352,
+            "influence_cache_hits": 1,
+            "influence_solves": 0,
+            "permutation_builds": 0,
+            "plan_cache_hits": 1,
+            "reduced_factorizations": 504,
+            "reduced_rows_max": 87,
+            "reduced_rows_min": 36,
+            "reduced_rows_total": 24687,
+            "reduced_solves": 799,
+            "solves": 799,
+            "sparse_anchors": 1,
+            "status_batches": 1303,
+            "status_reads": 1303,
+            "triangular_solves": 1598,
+            "update_entries": 5370,
+            "update_rows": 108,
+            "workspace_reused": false
+          }
+        }
+      ],
+      "retained_bytes": 7565468
+    }
+  ]
+}

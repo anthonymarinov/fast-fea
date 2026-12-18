@@ -1,0 +1,46 @@
+{
+  "measured-recorded": {
+    "experiment_sha256": "e8fd78eded6180c9c5b0510e8f6c6fc65ac3aefb0114e4538785c7ba04cb35f7",
+    "condensed": {
+      "histories": 8,
+      "response_sha256": "642f72bcc4c8e6da88591198c93197f8831a50fb725a757532a41c2833fdb47e"
+    },
+    "cuda_sparse": {
+      "histories": 8,
+      "response_sha256": "b8e113ec832b6e91fa9ab30b18569d2a2ac84f58e95d90ca21ea29f26bb824df"
+    }
+  },
+  "measured-recorded-frame": {
+    "experiment_sha256": "a79e265106c18e21541c595019e0c687dae71ac152c937e204a47900bc524e6d",
+    "condensed": {
+      "histories": 8,
+      "response_sha256": "60a6261714d8d3c52eebc77e253e530c250f3c4da6257b048b3023b669917d96"
+    },
+    "cuda_sparse": {
+      "histories": 8,
+      "response_sha256": "e9862995b5431f1390642a49b8253c9e8dbbf55e15509b34b15bc88c0bafd51e"
+    }
+  },
+  "single-wide": {
+    "experiment_sha256": "e3efd12fd2a021d6734dd8ad561a3fa02becffa8a890ba5bf341e92ff57473dc",
+    "condensed": {
+      "histories": 8,
+      "response_sha256": "a6321b6a5078b086982200c4d4d317622176396a75337ba2d59ffc6308b2eff9"
+    },
+    "cuda_sparse": {
+      "histories": 10,
+      "response_sha256": "def2d4303ea7e80e249fb29a9b79d98eca3ff598919ed26cc5494c2d22848213"
+    }
+  },
+  "single-long": {
+    "experiment_sha256": "1e9d9173273e6970f544a025844d737ea33b6169ab842212e035f5f575e95658",
+    "condensed": {
+      "histories": 8,
+      "response_sha256": "f34cf8a832b2db48598cadcc156f799a36073cf9c82fe89f44de42f6ca8ad6e9"
+    },
+    "cuda_sparse": {
+      "histories": 10,
+      "response_sha256": "5b7b966dd04f440a6a87f08dd6386477507b91058c05e883f551674cef35a55a"
+    }
+  }
+}
