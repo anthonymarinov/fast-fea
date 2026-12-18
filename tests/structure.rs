@@ -523,3 +523,72 @@ fn concurrent_suite_preserves_order_and_isolates_failed_records() {
         }
     }
 }
+
+#[test]
+fn small_dense_solver_matches_reference_with_both_newton_strategies() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let mut first = suite["cases"][0].clone();
+    first["input"]["linear_solver"] = json!("dense");
+    let mut second = first.clone();
+    second["id"] = json!("modified");
+    second["input"]["newton"] = json!("modified");
+    suite["cases"] = json!([first, second]);
+    let run = Run::new(&model, &suite);
+    let results = [run.ok(), run.read("case-0001.json")];
+    let target = &reference("s1-nonlinear")["pulse"];
+    for result in results {
+        assert_eq!(result["linear_solver"], "dense");
+        assert_eq!(result["cutbacks"], json!([]));
+        check_record(&result["history"], target, &suite["cases"][0]["input"]);
+        for (id, pairs) in target["springs"].as_object().unwrap() {
+            for (i, pair) in pairs.as_array().unwrap().iter().enumerate() {
+                let joint = &result["history"]["springs"][id];
+                check(&joint["moment_nm"][i], pair[1].as_f64().unwrap(), 1e-4);
+                check(&joint["rotation_rad"][i], pair[0].as_f64().unwrap(), 1e-10);
+            }
+        }
+    }
+}
+
+#[test]
+fn symmetric_floors_translate_without_torsion() {
+    let (mut model, _) = fixture("s1");
+    for node in model["nodes"].as_array_mut().unwrap() {
+        if node.get("mass").is_some() {
+            node["mass"] = json!([15000, 15000, 0, 0, 0, 0]);
+        }
+    }
+    let suite = history(json!({"dt_s":0.02,"ground_xy_m_s2":[[0,0],[1,-2],[0,0]],
+                            "watch":["311","322"]}));
+    let h = &Run::new(&model, &suite).ok()["history"];
+    for i in 1..3 {
+        let center = &h["joints"]["311"]["u"][i];
+        let corner = &h["joints"]["322"]["u"][i];
+        check(&center[5], 0., 1e-12);
+        for d in 0..2 {
+            let v = center[d].as_f64().unwrap();
+            assert!(v.abs() > 1e-6);
+            check(&corner[d], v, 1e-12);
+        }
+    }
+}
+
+#[test]
+fn invalid_nonlinear_inputs_and_exhausted_newton_are_visible() {
+    let (mut model, mut suite) = fixture("s1-nonlinear");
+    suite["cases"][0]["input"]["max_iterations"] = json!(1);
+    let run = Run::new(&model, &suite);
+    run.error(&[], "1 structural cases failed");
+    let m = run.read("manifest.json");
+    let why = m["cases"][0]["error"].as_str().unwrap();
+    assert!(
+        why.contains("last accepted time") && why.contains("Newton limit 1"),
+        "{why}"
+    );
+    assert!(!run.0.join("out/case-0000.json").exists());
+    model["springs"][0]["b"] = json!(1);
+    Run::new(&model, &suite).error(&[], "invalid bilinear law");
+    model["springs"][0]["b"] = json!(0.02);
+    model["springs"][0]["nodes"][0] = json!("000");
+    Run::new(&model, &suite).error(&[], "distinct coincident joints");
+}

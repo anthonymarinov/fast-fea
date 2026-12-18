@@ -1,11 +1,10 @@
 //! Uniform two-component excitation in relative coordinates. All integrations
 //! start from equilibrated gravity with zero relative velocity and acceleration.
 use super::{
-    linear::{dot, scatter, System},
+    linear::{dot, scatter, Factor, System},
     model::{lookup, Model, Nodal, Six},
 };
 use anyhow::{ensure, Context, Result};
-use faer::sparse::linalg::solvers::Lu;
 use mechanics::structure::SpringTrial;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -29,9 +28,19 @@ struct Profile {
     recover_s: f64,
 }
 
+#[derive(Default, Copy, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum LinearSolver {
+    #[default]
+    Sparse,
+    Dense,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input {
+    #[serde(default)]
+    linear_solver: LinearSolver,
     dt_s: f64,
     ground_xy_m_s2: Vec<[f64; 2]>,
     #[serde(default = "unit_scale")]
@@ -83,6 +92,7 @@ struct Integrator<'a> {
     gravity: Vec<f64>,
     influence: [Vec<f64>; 2],
     cache: Option<Factors>,
+    linear_solver: LinearSolver,
     factorizations: usize,
     newton: Newton,
     profile: Option<Profile>,
@@ -91,7 +101,7 @@ struct Integrator<'a> {
 struct Factors {
     h: f64,
     values: Vec<f64>,
-    lu: Lu<usize, f64>,
+    lu: Factor,
     spring_tangents: Vec<f64>,
 }
 
@@ -139,6 +149,7 @@ impl<'a> Integrator<'a> {
             gravity,
             influence,
             cache: None,
+            linear_solver: input.linear_solver,
             factorizations: 0,
             newton: Newton::Full,
             profile: None,
@@ -198,7 +209,10 @@ impl<'a> Integrator<'a> {
                 profile.assemble_s += t.elapsed().as_secs_f64();
             }
             let start = self.profile.as_ref().map(|_| Instant::now());
-            let lu = s.factor(&values)?;
+            let lu = match self.linear_solver {
+                LinearSolver::Dense => s.dense_factor(&values)?,
+                LinearSolver::Sparse => s.factor(&values)?,
+            };
             if let (Some(profile), Some(t)) = (&mut self.profile, start) {
                 profile.factor_s += t.elapsed().as_secs_f64();
             }
@@ -558,6 +572,12 @@ impl Input {
             (1..=100).contains(&self.max_iterations) && self.max_cutbacks <= 12,
             "invalid Newton or cutback limits"
         );
+        if matches!(self.linear_solver, LinearSolver::Dense) {
+            ensure!(
+                model.system.graph.ncols() <= 512,
+                "dense history solver limited to 512 equations"
+            );
+        }
         let mut report = Report::new(model, self)?;
         let (mut solver, mut state) =
             Integrator::new(model, self).context("gravity equilibrium")?;
@@ -627,7 +647,7 @@ impl Input {
         }
         Ok(
             json!({"history":report,"steps":accepted.len(),"accepted":accepted,"cutbacks":rejected,
-            "dynamic_factorizations":solver.factorizations,"newton":self.newton,"profile":solver.profile}),
+            "dynamic_factorizations":solver.factorizations,"newton":self.newton,"linear_solver":self.linear_solver,"profile":solver.profile}),
         )
     }
 }

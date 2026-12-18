@@ -1,7 +1,7 @@
 //! Shared compressed-column pattern for the elastic, mass and effective matrices.
 use anyhow::{ensure, Context, Result};
 use faer::{
-    linalg::solvers::Solve,
+    linalg::solvers::{PartialPivLu, Solve},
     sparse::{
         linalg::solvers::{Lu, SymbolicLu},
         SparseColMatRef, SymbolicSparseColMat,
@@ -100,6 +100,11 @@ impl Assembly {
     }
 }
 
+pub enum Factor {
+    Sparse(Lu<usize, f64>),
+    Dense(PartialPivLu<f64>),
+}
+
 pub struct System {
     pub graph: SymbolicSparseColMat<usize>,
     pub k: Vec<f64>,
@@ -117,21 +122,44 @@ impl System {
         }
         y
     }
-    pub fn factor(&self, values: &[f64]) -> Result<Lu<usize, f64>> {
+    pub fn dense_factor(&self, values: &[f64]) -> Result<Factor> {
+        let n = self.graph.ncols();
+        ensure!(n <= 512, "dense history solver limited to 512 equations");
+        ensure!(values.iter().all(|x| x.is_finite()), "nonfinite tangent");
+        let mut matrix = faer::Mat::<f64>::zeros(n, n);
+        for j in 0..n {
+            for p in self.graph.col_range(j) {
+                matrix[(self.graph.row_idx()[p], j)] = values[p];
+            }
+        }
+        let lu = matrix.partial_piv_lu();
+        ensure!(
+            (0..n).all(|i| lu.U()[(i, i)].is_normal()),
+            "singular dense factor"
+        );
+        Ok(Factor::Dense(lu))
+    }
+
+    pub fn factor(&self, values: &[f64]) -> Result<Factor> {
         ensure!(values.iter().all(|x| x.is_finite()), "nonfinite tangent");
         Lu::try_new_with_symbolic(
             self.symbolic.clone(),
             SparseColMatRef::new(self.graph.as_ref(), values),
         )
+        .map(Factor::Sparse)
         .context("sparse LU factorization failed")
     }
 
-    pub fn solve(&self, lu: &Lu<usize, f64>, values: &[f64], rhs: &[f64]) -> Result<Vec<f64>> {
-        let x = lu.solve(Col::from_fn(rhs.len(), |i| rhs[i]));
+    pub fn solve(&self, lu: &Factor, values: &[f64], rhs: &[f64]) -> Result<Vec<f64>> {
+        let b = Col::from_fn(rhs.len(), |i| rhs[i]);
+        let x = match lu {
+            Factor::Sparse(f) => f.solve(b),
+            Factor::Dense(f) => f.solve(b),
+        };
         let x: Vec<_> = (0..rhs.len()).map(|i| x[i]).collect();
         ensure!(
             x.iter().chain(rhs).all(|v| v.is_finite()),
-            "nonfinite sparse solution or load"
+            "nonfinite linear solution or load"
         );
         let mut scale = vec![0.; rhs.len()];
         for (j, &v) in x.iter().enumerate() {
@@ -194,7 +222,10 @@ mod tests {
         let k = [0., 1., 1., 0.];
         let lu = s.factor(&k).unwrap();
         assert_eq!(s.solve(&lu, &k, &[2., 1.]).unwrap(), [1., 2.]);
+        let dense = s.dense_factor(&k).unwrap();
+        assert_eq!(s.solve(&dense, &k, &[2., 1.]).unwrap(), [1., 2.]);
         let bad = [1.; 4];
+        assert!(s.dense_factor(&bad).is_err());
         assert!(s
             .factor(&bad)
             .and_then(|lu| s.solve(&lu, &bad, &[1., 2.]))

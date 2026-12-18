@@ -27,7 +27,7 @@ def frame():
         for i in range(3):
             for j in range(3):
                 name = f"{floor}{i}{j}"
-                node = dict(id=name, xyz=[6 * i, 6 * j, round(3.6 * floor, 2)])
+                node = {"id": name, "xyz": [6 * i, 6 * j, round(3.6 * floor, 2)]}
                 nodes.append(node)
                 if floor == 0:
                     node["fixed"] = DOFS
@@ -36,26 +36,26 @@ def frame():
                 node["mass"] = [mass, mass, 0, 0, 0, 0]
                 if (i, j) != (1, 1):
                     ids.append(name)
-                col = dict(
-                    kind="beam",
-                    e=200e9,
-                    g=77e9,
-                    area=0.034,
-                    iy=0.0005,
-                    iz=0.00085,
-                    j=0.0003,
-                    y=[1, 0, 0],
-                )
-                beam = dict(
-                    kind="beam",
-                    e=200e9,
-                    g=77e9,
-                    area=0.02,
-                    iy=0.00015,
-                    iz=0.0006,
-                    j=0.00005,
-                    y=[0, 0, 1],
-                )
+                col = {
+                    "kind": "beam",
+                    "e": 200e9,
+                    "g": 77e9,
+                    "area": 0.034,
+                    "iy": 0.0005,
+                    "iz": 0.00085,
+                    "j": 0.0003,
+                    "y": [1, 0, 0],
+                }
+                beam = {
+                    "kind": "beam",
+                    "e": 200e9,
+                    "g": 77e9,
+                    "area": 0.02,
+                    "iy": 0.00015,
+                    "iz": 0.0006,
+                    "j": 0.00005,
+                    "y": [0, 0, 1],
+                }
                 for other, section in [
                     (f"{floor - 1}{i}{j}", col),
                     (f"{floor}{i - 1}{j}" if i else None, beam),
@@ -63,11 +63,17 @@ def frame():
                 ]:
                     if other:
                         members.append(
-                            dict(id=f"{other}-{name}", nodes=[other, name], section=section)
+                            {"id": f"{other}-{name}", "nodes": [other, name], "section": section}
                         )
         if floor:
-            constraints.append(dict(kind="diaphragm", master=f"{floor}11", slaves=ids))
-    return dict(version=1, units="SI", nodes=nodes, members=members, constraints=constraints)
+            constraints.append({"kind": "diaphragm", "master": f"{floor}11", "slaves": ids})
+    return {
+        "version": 1,
+        "units": "SI",
+        "nodes": nodes,
+        "members": members,
+        "constraints": constraints,
+    }
 
 
 def nonlinear():
@@ -86,41 +92,53 @@ def nonlinear():
                 continue
             axis = "ry" if xyz[a][0] != xyz[b][0] else "rx"
             duplicate = f"end-{member['id']}"
-            model["nodes"].append(dict(id=duplicate, xyz=xyz[end]))
+            model["nodes"].append({"id": duplicate, "xyz": xyz[end]})
             member["nodes"][i] = duplicate
             model["springs"].append(
-                dict(
-                    id=f"h-{member['id']}",
-                    nodes=[end, duplicate],
-                    axis=axis,
-                    k=2e8,
-                    yield_moment=125000.0,
-                    b=0.03,
-                )
+                {
+                    "id": f"h-{member['id']}",
+                    "nodes": [end, duplicate],
+                    "axis": axis,
+                    "k": 2e8,
+                    "yield_moment": 125000.0,
+                    "b": 0.03,
+                }
             )
             model["constraints"].append(
-                dict(kind="equal", master=end, slave=duplicate, dofs=[d for d in DOFS if d != axis])
+                {
+                    "kind": "equal",
+                    "master": end,
+                    "slave": duplicate,
+                    "dofs": [d for d in DOFS if d != axis],
+                }
             )
     return model
 
 
 def oscillator():
-    section = dict(
-        kind="beam", e=200e9, g=77e9, area=0.03, iy=0.00008, iz=0.00012, j=0.00005, y=[1, 0, 0]
-    )
-    return dict(
-        version=1,
-        units="SI",
-        nodes=[
-            dict(id="0", xyz=[0, 0, 0], fixed=DOFS),
-            dict(id="1", xyz=[0, 0, 3], fixed=DOFS[1:], mass=[20000, 0, 0, 0, 0, 0]),
-            dict(id="2", xyz=[0, 0, 6], fixed=DOFS[1:], mass=[16000, 0, 0, 0, 0, 0]),
+    section = {
+        "kind": "beam",
+        "e": 200e9,
+        "g": 77e9,
+        "area": 0.03,
+        "iy": 0.00008,
+        "iz": 0.00012,
+        "j": 0.00005,
+        "y": [1, 0, 0],
+    }
+    return {
+        "version": 1,
+        "units": "SI",
+        "nodes": [
+            {"id": "0", "xyz": [0, 0, 0], "fixed": DOFS},
+            {"id": "1", "xyz": [0, 0, 3], "fixed": DOFS[1:], "mass": [20000, 0, 0, 0, 0, 0]},
+            {"id": "2", "xyz": [0, 0, 6], "fixed": DOFS[1:], "mass": [16000, 0, 0, 0, 0, 0]},
         ],
-        members=[
-            dict(id="a", nodes=["0", "1"], section=section),
-            dict(id="b", nodes=["1", "2"], section=section),
+        "members": [
+            {"id": "a", "nodes": ["0", "1"], "section": section},
+            {"id": "b", "nodes": ["1", "2"], "section": section},
         ],
-    )
+    }
 
 
 def motion(model, watch, drifts):
@@ -138,29 +156,33 @@ def motion(model, watch, drifts):
         for node in model["nodes"]
         if "mass" in node
     }
-    data = dict(
-        dt_s=dt,
-        ground_xy_m_s2=samples,
-        gravity=gravity,
-        rayleigh=[0.25, 0.001],
-        scale_xy=[1.0, -0.8],
-        watch=watch,
-        drifts=drifts,
-    )
-    return dict(version=1, cases=[dict(id="pulse", kind="history", input=data)])
+    data = {
+        "dt_s": dt,
+        "ground_xy_m_s2": samples,
+        "gravity": gravity,
+        "rayleigh": [0.25, 0.001],
+        "scale_xy": [1.0, -0.8],
+        "watch": watch,
+        "drifts": drifts,
+    }
+    return {"version": 1, "cases": [{"id": "pulse", "kind": "history", "input": data}]}
 
 
 if __name__ == "__main__":
     write("s1", frame())
     write(
         "s1-suite",
-        dict(
-            version=1,
-            cases=[
-                dict(id="roof", kind="static", loads={"322": [20000, -15000, -100000, 0, 0, 0]}),
-                dict(id="modes", kind="modal", count=9),
+        {
+            "version": 1,
+            "cases": [
+                {
+                    "id": "roof",
+                    "kind": "static",
+                    "loads": {"322": [20000, -15000, -100000, 0, 0, 0]},
+                },
+                {"id": "modes", "kind": "modal", "count": 9},
             ],
-        ),
+        },
     )
     write("d1", oscillator())
     write("d1-suite", motion(oscillator(), ["1", "2"], [["0", "1"], ["1", "2"]]))

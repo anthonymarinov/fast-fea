@@ -91,7 +91,7 @@ def transient(model, tags, data):
     ops.algorithm("Newton")
     ops.integrator("Newmark", 0.5, 0.25)
     ops.analysis("Transient")
-    joints = {n: dict(u=[], absolute_xy_m_s2=[]) for n in data["watch"]}
+    joints = {n: {"u": [], "absolute_xy_m_s2": []} for n in data["watch"]}
     drifts = [[] for _ in data["drifts"]]
     members = {m["id"]: i for i, m in enumerate(model["members"], 1)}
     shears = {name: [] for name in data.get("story_cuts", {})}
@@ -114,7 +114,7 @@ def transient(model, tags, data):
             rotation = ops.eleResponse(tag, "deformation")[0]
             moment = ops.eleResponse(tag, "material", 1, "stress")[0]
             hinges[spring["id"]].append([rotation, moment])
-    result = dict(joints=joints, drifts=drifts)
+    result = {"joints": joints, "drifts": drifts}
     if shears:
         result["story_shears"] = shears
     if hinges:
@@ -140,12 +140,12 @@ def evaluate(model, case):
                         if d < 3:
                             participation[d] += mass * shape[d]
             modes.append(
-                dict(
-                    period_s=math.tau / math.sqrt(value),
-                    effective_mass=[x * x / norm for x in participation],
-                )
+                {
+                    "period_s": math.tau / math.sqrt(value),
+                    "effective_mass": [x * x / norm for x in participation],
+                }
             )
-        return dict(modes=modes)
+        return {"modes": modes}
 
     assert case["kind"] == "static"
     ops.timeSeries("Linear", 1)
@@ -158,10 +158,10 @@ def evaluate(model, case):
     if ops.analyze(1):
         raise RuntimeError(case["id"])
     ops.reactions()
-    result = dict(
-        displacements={n: ops.nodeDisp(tag) for n, tag in tags.items()},
-        reactions={n: ops.nodeReaction(tag) for n, tag in tags.items()},
-    )
+    result = {
+        "displacements": {n: ops.nodeDisp(tag) for n, tag in tags.items()},
+        "reactions": {n: ops.nodeReaction(tag) for n, tag in tags.items()},
+    }
     if len(model["members"]) <= 3:
         result["local_actions"] = {
             m["id"]: ops.eleResponse(i, "localForce") for i, m in enumerate(model["members"], 1)
@@ -175,7 +175,7 @@ if __name__ == "__main__":
         model = json.loads((HERE / f"{model_name}.json").read_text())
         suite = json.loads((HERE / f"{name}-suite.json").read_text())
         results = {c["id"]: evaluate(model, c) for c in suite["cases"]}
-        data = dict(opensees=ops.version(), cases=results)
+        data = {"opensees": ops.version(), "cases": results}
         text = json.dumps(data, indent=2, allow_nan=False)
         if "pulse" in results:
             # One sample per line for the histories.
