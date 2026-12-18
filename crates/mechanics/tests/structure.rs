@@ -99,3 +99,35 @@ fn reject_bad_members() {
     assert!(Section { gj: -1., ..B0 }.elastic(3.).is_err());
     assert!(axial(3., f64::INFINITY).is_err());
 }
+
+#[test]
+fn bilinear_trial_commit_reversal_and_dissipation() {
+    use mechanics::structure::{Bilinear, SpringState};
+    let law = Bilinear {
+        k: 1000.,
+        yield_moment: 10.,
+        b: 0.1,
+    };
+    assert!(law.valid());
+    assert!(!Bilinear { b: 1., ..law }.valid());
+    let start = SpringState::default();
+    let at_yield = law.trial(start, 0.01);
+    close(at_yield.moment, 10., 1e-12);
+    close(law.trial(start, 0.01 - 1e-8).tangent, 1000., 1e-12);
+    close(law.trial(start, 0.01 + 1e-8).tangent, 100., 1e-12);
+    let peak = law.trial(start, 0.03);
+    close(peak.moment, 12., 1e-12);
+    close(peak.state.dissipated, 0.18, 1e-12);
+    let unload = law.trial(peak.state, 0.02);
+    close(unload.moment, 2., 1e-12);
+    assert_eq!(peak.state, unload.state);
+    let reverse = law.trial(peak.state, -0.03);
+    close(reverse.moment, -12., 1e-12);
+    close(reverse.state.dissipated, 0.54, 1e-12);
+    assert_eq!(law.trial(peak.state, 0.02), unload);
+    for theta in [-0.03, 0.02, 0.05] {
+        let eval = |angle| law.trial(peak.state, angle);
+        let numerical = (eval(theta + 1e-7).moment - eval(theta - 1e-7).moment) / 2e-7;
+        close(numerical, eval(theta).tangent, 1e-7);
+    }
+}

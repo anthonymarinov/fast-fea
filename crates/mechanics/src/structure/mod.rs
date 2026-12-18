@@ -125,3 +125,60 @@ impl Section {
 pub fn action(k: &Stiffness, u: &Ends) -> Ends {
     core::array::from_fn(|i| k[i].iter().zip(u).map(|(a, b)| a * b).sum())
 }
+
+/// Bilinear rotational spring with kinematic hardening. A linear spring of
+/// stiffness b*K acts in parallel with an elastic-perfectly plastic slider.
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct Bilinear {
+    pub k: f64,
+    pub yield_moment: f64,
+    pub b: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct SpringState {
+    pub plastic: f64,
+    pub dissipated: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct SpringTrial {
+    pub state: SpringState,
+    pub rotation: f64,
+    pub moment: f64,
+    pub tangent: f64,
+}
+
+impl Bilinear {
+    pub fn valid(self) -> bool {
+        self.k > 0.
+            && self.k.is_finite()
+            && self.yield_moment > 0.
+            && self.yield_moment.is_finite()
+            && (0.0..1.0).contains(&self.b)
+    }
+
+    /// Each trial is evaluated directly from the last accepted state.
+    pub fn trial(self, committed: SpringState, rotation: f64) -> SpringTrial {
+        let predictor = self.k * (rotation - committed.plastic);
+        let mut state = committed;
+        let mut tangent = self.k;
+        let mut slider = predictor;
+        if predictor.abs() > self.yield_moment {
+            slider = self.yield_moment.copysign(predictor);
+            state.plastic = rotation - slider / self.k;
+            state.dissipated +=
+                (1. - self.b) * self.yield_moment * (state.plastic - committed.plastic).abs();
+            tangent *= self.b;
+        }
+        SpringTrial {
+            state,
+            rotation,
+            tangent,
+            moment: self.b * self.k * rotation + (1. - self.b) * slider,
+        }
+    }
+}
