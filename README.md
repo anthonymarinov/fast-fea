@@ -6,6 +6,12 @@ A Rust prototype for quasi-static equilibrium and explicit transient dynamics of
 
 [Measured benchmarks](benchmarks/RESULTS.md) · [Benchmark runner](benchmarks/run.py) · [Assembly and material model](crates/mechanics/src/lib.rs)
 
+## Planned earthquake analysis
+
+We plan to simulate a nonlinear 3D steel moment frame under simultaneous horizontal ground motions and verify both CPU and CUDA results against OpenSees. The commands below run the existing solid mechanics solver.
+
+[Technical design](docs/seismic/design.md) · [Implementation roadmap](docs/seismic/roadmap.md) · [Industry research and CPU profiles](research/seismic/README.md)
+
 ## Run a solve
 
 A CPU build needs stable Rust and Cargo.

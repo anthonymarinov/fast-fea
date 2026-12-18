@@ -1,0 +1,104 @@
+[
+  {
+    "divisions": 1,
+    "newton_profile": {
+      "samples": 2221,
+      "by_stack": {
+        "fiber_trial": 711,
+        "matrix_assembly": 109,
+        "other": 410,
+        "shell_force_tangent": 476,
+        "sparse_solve": 515
+      }
+    },
+    "Newton": {
+      "opensees": "3.8.0",
+      "divisions": 1,
+      "equations": 480,
+      "elements": 245,
+      "shells": 45,
+      "steps": 400,
+      "iterations": 1497,
+      "peak_roof_x_m": 0.12688825654811856,
+      "peak_base_fiber_strain": 0.00904088724411789,
+      "nominal_yield_strain": 0.001725,
+      "algorithm": "Newton",
+      "times_s": [
+        21.049704756005667,
+        20.91944170696661,
+        20.853721166960895
+      ],
+      "median_s": 20.91944170696661
+    },
+    "ModifiedNewton": {
+      "opensees": "3.8.0",
+      "algorithm": "ModifiedNewton",
+      "divisions": 1,
+      "equations": 480,
+      "elements": 245,
+      "shells": 45,
+      "steps": 400,
+      "iterations": 1867,
+      "peak_roof_x_m": 0.1268882564947448,
+      "peak_base_fiber_strain": 0.009040887245059033,
+      "nominal_yield_strain": 0.001725,
+      "times_s": [
+        19.870132549025584,
+        19.73759896302363,
+        19.93236248998437
+      ],
+      "median_s": 19.870132549025584
+    }
+  },
+  {
+    "divisions": 3,
+    "newton_profile": {
+      "samples": 10290,
+      "by_stack": {
+        "fiber_trial": 837,
+        "matrix_assembly": 595,
+        "other": 1275,
+        "shell_force_tangent": 4213,
+        "sparse_solve": 3370
+      }
+    },
+    "Newton": {
+      "opensees": "3.8.0",
+      "divisions": 3,
+      "equations": 3000,
+      "elements": 845,
+      "shells": 405,
+      "steps": 400,
+      "iterations": 1562,
+      "peak_roof_x_m": 0.26928271316056007,
+      "peak_base_fiber_strain": 0.010211588394133744,
+      "nominal_yield_strain": 0.001725,
+      "algorithm": "Newton",
+      "times_s": [
+        93.03719339700183,
+        91.91538343497086,
+        91.28948550199857
+      ],
+      "median_s": 91.91538343497086
+    },
+    "ModifiedNewton": {
+      "opensees": "3.8.0",
+      "algorithm": "ModifiedNewton",
+      "divisions": 3,
+      "equations": 3000,
+      "elements": 845,
+      "shells": 405,
+      "steps": 400,
+      "iterations": 2143,
+      "peak_roof_x_m": 0.2692827132047113,
+      "peak_base_fiber_strain": 0.010211588391738805,
+      "nominal_yield_strain": 0.001725,
+      "times_s": [
+        81.02336578001268,
+        80.9813031849917,
+        81.07897925603902
+      ],
+      "median_s": 81.02336578001268
+    }
+  }
+]
