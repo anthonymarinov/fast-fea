@@ -1,6 +1,7 @@
-//! Experimental hybrid solver. Upload only the unique CSC entries, then
-//! scatter, factor with partial pivoting and backsolve on the same CUDA stream.
-//! The CPU checks each answer against the original reduced sparse equations.
+//! Hybrid CUDA history solver. Factor a full anchor tangent, then update
+//! only the nonlinear rows. The original CSC equations check every solution.
+mod update;
+use super::condensed::Rows;
 use super::linear::System;
 use anyhow::{ensure, Context, Result};
 use cudarc::{
@@ -12,6 +13,7 @@ use cudarc::{
 };
 use serde::Serialize;
 use std::sync::OnceLock;
+use update::Update;
 
 const MAX_EQUATIONS: usize = 4096;
 
@@ -24,71 +26,155 @@ pub struct Stats {
     factorizations: u64,
     solves: u64,
     status_reads: u64,
+    status_batches: u64,
+    workspace_reused: bool,
+    update_rows: usize,
+    update_entries: usize,
+    reduced_factorizations: u64,
+    reduced_solves: u64,
+    influence_solves: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    full_retry: Option<String>,
 }
 
-pub struct Lu {
+struct Device {
     handle: DnHandle,
-    scatter: CudaFunction,
+    info: CudaSlice<i32>,
+    stats: Stats,
+}
+
+struct Dense {
     n: i32,
-    slots: CudaSlice<u32>,
-    entries: CudaSlice<f64>,
     matrix: CudaSlice<f64>,
     work: CudaSlice<f64>,
     pivots: CudaSlice<i32>,
-    rhs: CudaSlice<f64>,
-    info: CudaSlice<i32>,
-    pub stats: Stats,
 }
 
-fn budget(n: usize, entries: usize, workspace: usize, free: usize) -> Result<usize> {
+pub struct Lu {
+    device: Device,
+    scatter: CudaFunction,
+    slots: CudaSlice<u32>,
+    entries: CudaSlice<f64>,
+    full: Dense,
+    rhs: CudaSlice<f64>,
+    update: Option<Update>,
+}
+
+pub fn validate_size(n: usize) -> Result<()> {
     ensure!(
         (1..=MAX_EQUATIONS).contains(&n),
         "CUDA dense LU limited to {MAX_EQUATIONS} equations, received {n}"
     );
-    let bytes = 8 * (n * n + workspace) + 12 * (entries + n) + 4;
+    Ok(())
+}
+
+fn budget(bytes: usize, free: usize) -> Result<()> {
     ensure!(
         bytes <= free,
-        "CUDA dense LU needs {bytes} bytes for its buffers, only {free} available"
+        "CUDA LU needs {bytes} bytes for its buffers, only {free} available"
     );
-    Ok(bytes)
+    Ok(())
 }
 
-pub fn validate_size(n: usize) -> Result<()> {
-    budget(n, 0, 0, usize::MAX).map(|_| ())
-}
+impl Device {
+    // Separate slots allow the full and reduced solves to run back to
+    // back. Check both statuses in one read before exposing the result.
+    fn status(&mut self, operation: &str, count: usize) -> Result<i32> {
+        let mut info = [0i32; 2];
+        let stream = self.handle.stream();
+        stream.memcpy_dtoh(&self.info.slice(..count), &mut info[..count])?;
+        stream.synchronize()?;
+        self.stats.device_to_host_bytes += 4 * count as u64;
+        self.stats.status_reads += count as u64;
+        self.stats.status_batches += 1;
+        for &value in &info[..count] {
+            ensure!(
+                value >= 0,
+                "cuSOLVER {operation} rejected argument {}",
+                -value
+            );
+        }
+        Ok(info[0].max(info[1]))
+    }
 
-impl Lu {
-    pub fn new(s: &System) -> Result<Self> {
-        let n = s.graph.ncols();
-        let count = s.k.len();
-        budget(n, count, 0, usize::MAX)?;
-        static AVAILABLE: OnceLock<bool> = OnceLock::new();
-        // The dynamic loader checks the installed CUDA libraries before using
-        // cudarc's symbol accessors, which assume the libraries are present.
+    fn factor(&mut self, lu: &mut Dense) -> Result<i32> {
+        let s = self.handle.stream();
+        {
+            let (a, _a) = lu.matrix.device_ptr_mut(s);
+            let (w, _w) = lu.work.device_ptr_mut(s);
+            let (p, _p) = lu.pivots.device_ptr_mut(s);
+            let (i, _i) = self.info.device_ptr_mut(s);
+            // The workspace and n pivots belong to this matrix size.
+            unsafe {
+                sys::cusolverDnDgetrf(
+                    self.handle.cu(),
+                    lu.n,
+                    lu.n,
+                    a as *mut f64,
+                    lu.n,
+                    w as *mut f64,
+                    p as *mut i32,
+                    i as *mut i32,
+                )
+            }
+            .result()
+            .context("cuSOLVER LU")?;
+        }
+        self.stats.factorizations += 1;
+        self.status("getrf", 1)
+    }
+
+    fn solve(&mut self, lu: &Dense, rhs: &mut CudaSlice<f64>, slot: usize) -> Result<()> {
+        let s = self.handle.stream();
+        let columns = rhs.len() / lu.n as usize;
         ensure!(
-            *AVAILABLE.get_or_init(|| unsafe {
-                cudarc::driver::sys::is_culib_present() && sys::is_culib_present()
-            }),
-            "CUDA driver and cuSOLVER shared library are required"
+            columns > 0 && columns * lu.n as usize == rhs.len(),
+            "invalid CUDA RHS layout"
         );
-        let ctx = CudaContext::new(0)?;
-        let stream = ctx.new_stream()?;
-        let handle = DnHandle::new(stream.clone())?;
-        let scatter = ctx
-            .load_module(Ptx::from_src(include_str!(env!("FEA_PTX"))))?
-            .load_function("frame_scatter")?;
-        let free = ctx.mem_get_info()?.0;
-        budget(n, count, 0, free)?;
+        {
+            let (a, _a) = lu.matrix.device_ptr(s);
+            let (p, _p) = lu.pivots.device_ptr(s);
+            let (b, _b) = rhs.device_ptr_mut(s);
+            let mut status = self.info.slice_mut(slot..slot + 1);
+            let (i, _i) = status.device_ptr_mut(s);
+            // RHS is a column-major n by columns array, solved in place.
+            unsafe {
+                sys::cusolverDnDgetrs(
+                    self.handle.cu(),
+                    sys::cublasOperation_t::CUBLAS_OP_N,
+                    lu.n,
+                    columns as i32,
+                    a as *const f64,
+                    lu.n,
+                    p as *const i32,
+                    b as *mut f64,
+                    lu.n,
+                    i as *mut i32,
+                )
+            }
+            .result()
+            .context("cuSOLVER solve")?;
+        }
+        Ok(())
+    }
+}
+
+impl Dense {
+    fn new(device: &mut Device, n: usize) -> Result<Self> {
+        validate_size(n)?;
+        let stream = device.handle.stream();
+        let free = stream.context().mem_get_info()?.0;
+        let bytes = 8 * n * n + 4 * n;
+        budget(bytes, free)?;
         let mut matrix = stream.alloc_zeros::<f64>(n * n)?;
         let dim = n as i32;
         let mut lwork = 0;
         {
-            let (a, _guard) = matrix.device_ptr_mut(&stream);
-            // Column-major square storage with leading dimension n. The query
-            // writes the required number of f64 entries to host memory.
+            let (a, _guard) = matrix.device_ptr_mut(stream);
+            // Query in f64 entries for this column-major square matrix.
             unsafe {
                 sys::cusolverDnDgetrf_bufferSize(
-                    handle.cu(),
+                    device.handle.cu(),
                     dim,
                     dim,
                     a as *mut f64,
@@ -100,7 +186,45 @@ impl Lu {
             .context("cuSOLVER workspace query")?;
         }
         ensure!(lwork > 0, "invalid cuSOLVER workspace");
-        let size = budget(n, count, lwork as usize, free)?;
+        let total = bytes + 8 * lwork as usize;
+        budget(total, free)?;
+        device.stats.allocated_bytes += total;
+        Ok(Self {
+            n: dim,
+            matrix,
+            work: stream.alloc_zeros(lwork as usize)?,
+            pivots: stream.alloc_zeros(n)?,
+        })
+    }
+}
+
+impl Lu {
+    pub fn new(s: &System, rows: Option<&Rows>) -> Result<Self> {
+        let n = s.graph.ncols();
+        let count = s.k.len();
+        validate_size(n)?;
+        static AVAILABLE: OnceLock<bool> = OnceLock::new();
+        ensure!(
+            *AVAILABLE.get_or_init(|| unsafe {
+                cudarc::driver::sys::is_culib_present() && sys::is_culib_present()
+            }),
+            "CUDA driver and cuSOLVER shared library are required"
+        );
+        let ctx = CudaContext::new(0)?;
+        let stream = ctx.new_stream()?;
+        let module = ctx.load_module(Ptx::from_src(include_str!(env!("FEA_PTX"))))?;
+        let bytes = 12 * count + 8 * n + 8;
+        budget(bytes, ctx.mem_get_info()?.0)?;
+        let mut device = Device {
+            handle: DnHandle::new(stream.clone())?,
+            info: stream.alloc_zeros(2)?,
+            stats: Stats {
+                device: ctx.name()?,
+                allocated_bytes: bytes,
+                host_to_device_bytes: (4 * count) as u64,
+                ..Default::default()
+            },
+        };
         let mut slots = vec![0u32; count];
         for j in 0..n {
             for p in s.graph.col_range(j) {
@@ -108,140 +232,142 @@ impl Lu {
             }
         }
         let slots = stream.clone_htod(&slots)?;
+        let entries = stream.alloc_zeros(count)?;
+        let rhs = stream.alloc_zeros(n)?;
+        let full = Dense::new(&mut device, n)?;
+        let update = rows
+            .map(|rows| Update::new(&mut device, &module, rows, n))
+            .transpose()?;
         Ok(Self {
-            handle,
-            scatter,
-            n: dim,
+            device,
+            scatter: module.load_function("frame_scatter")?,
             slots,
-            matrix,
-            entries: stream.alloc_zeros(count)?,
-            work: stream.alloc_zeros(lwork as usize)?,
-            pivots: stream.alloc_zeros(n)?,
-            rhs: stream.alloc_zeros(n)?,
-            info: stream.alloc_zeros(1)?,
-            stats: Stats {
-                device: ctx.name()?,
-                allocated_bytes: size,
-                host_to_device_bytes: (4 * count) as u64,
-                ..Default::default()
-            },
+            entries,
+            full,
+            rhs,
+            update,
         })
     }
 
-    fn status(&mut self, operation: &str) -> Result<()> {
-        let mut info = [0i32];
-        let stream = self.handle.stream();
-        stream.memcpy_dtoh(&self.info, &mut info)?;
-        stream.synchronize()?;
-        self.stats.device_to_host_bytes += 4;
-        self.stats.status_reads += 1;
-        ensure!(
-            info[0] >= 0,
-            "cuSOLVER {operation} rejected argument {}",
-            -info[0]
-        );
-        ensure!(
-            info[0] == 0,
-            "cuSOLVER {operation} singular pivot {}",
-            info[0]
-        );
-        Ok(())
+    /// Workspaces are scoped to one model and worker. A new motion may
+    /// change damping, gravity or integration settings even at identical h.
+    pub fn restart(&mut self, condensed: bool) -> bool {
+        if self.update.is_some() != condensed {
+            return false;
+        }
+        if let Some(u) = &mut self.update {
+            u.step = None;
+            u.active = false;
+        }
+        let stats = &mut self.device.stats;
+        *stats = Stats {
+            device: std::mem::take(&mut stats.device),
+            allocated_bytes: stats.allocated_bytes,
+            update_rows: stats.update_rows,
+            update_entries: stats.update_entries,
+            workspace_reused: true,
+            ..Default::default()
+        };
+        true
     }
 
-    pub fn factor(&mut self, values: &[f64]) -> Result<()> {
-        ensure!(
-            values.len() == self.entries.len() && values.iter().all(|v| v.is_finite()),
-            "invalid CUDA tangent"
-        );
-        let s = self.handle.stream();
-        s.memset_zeros(&mut self.matrix)?;
+    pub fn stats(&self) -> &Stats {
+        &self.device.stats
+    }
+
+    fn factor_full(&mut self, values: &[f64]) -> Result<()> {
+        let s = self.device.handle.stream();
+        s.memset_zeros(&mut self.full.matrix)?;
         s.memcpy_htod(values, &mut self.entries)?;
-        self.stats.host_to_device_bytes += std::mem::size_of_val(values) as u64;
+        self.device.stats.host_to_device_bytes += std::mem::size_of_val(values) as u64;
         let count = values.len() as u32;
         let mut launch = s.launch_builder(&self.scatter);
         launch
             .arg(&count)
             .arg(&self.slots)
             .arg(&self.entries)
-            .arg(&mut self.matrix);
-        // The fixed graph has unique entries in [0,n*n). All device buffers
-        // live in self until the host reads info on this same ordered stream.
+            .arg(&mut self.full.matrix);
+        // The fixed graph has unique entries in [0,n*n).
         unsafe {
             launch.launch(LaunchConfig::for_num_elems(count))?;
         }
-        {
-            let (a, _a) = self.matrix.device_ptr_mut(s);
-            let (w, _w) = self.work.device_ptr_mut(s);
-            let (p, _p) = self.pivots.device_ptr_mut(s);
-            let (i, _i) = self.info.device_ptr_mut(s);
-            // Workspace was queried for these dimensions. Keep all n pivots.
-            unsafe {
-                sys::cusolverDnDgetrf(
-                    self.handle.cu(),
-                    self.n,
-                    self.n,
-                    a as *mut f64,
-                    self.n,
-                    w as *mut f64,
-                    p as *mut i32,
-                    i as *mut i32,
-                )
-            }
-            .result()
-            .context("cuSOLVER LU")?;
-        }
-        self.stats.factorizations += 1;
-        self.status("getrf")
+        let pivot = self.device.factor(&mut self.full)?;
+        ensure!(pivot == 0, "cuSOLVER getrf singular pivot {pivot}");
+        Ok(())
     }
 
-    pub fn solve(&mut self, rhs: &[f64]) -> Result<Vec<f64>> {
+    pub fn factor(&mut self, values: &[f64], h: f64) -> Result<()> {
         ensure!(
-            rhs.len() == self.n as usize && rhs.iter().all(|v| v.is_finite()),
+            values.len() == self.entries.len() && values.iter().all(|v| v.is_finite()),
+            "invalid CUDA tangent"
+        );
+        if let Some(u) = &mut self.update {
+            if self.device.stats.full_retry.is_none() {
+                if u.step == Some(h) {
+                    let pivot = u.factor(&mut self.device, &self.full, values)?;
+                    if pivot == 0 {
+                        return Ok(());
+                    }
+                    self.device.stats.full_retry = Some(format!("singular reduced pivot {pivot}"));
+                } else {
+                    u.anchor(values, h);
+                }
+            }
+        }
+        self.factor_full(values)
+    }
+
+    fn solve(&mut self, rhs: &[f64]) -> Result<Vec<f64>> {
+        ensure!(
+            rhs.len() == self.rhs.len() && rhs.iter().all(|v| v.is_finite()),
             "invalid CUDA right-hand side"
         );
-        let s = self.handle.stream();
-        s.memcpy_htod(rhs, &mut self.rhs)?;
-        self.stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
-        {
-            let (a, _a) = self.matrix.device_ptr(s);
-            let (p, _p) = self.pivots.device_ptr(s);
-            let (b, _b) = self.rhs.device_ptr_mut(s);
-            let (i, _i) = self.info.device_ptr_mut(s);
-            // Solve one non-transposed system in place using the last accepted
-            // LU and its pivot vector. The leading dimension is n for both.
-            unsafe {
-                sys::cusolverDnDgetrs(
-                    self.handle.cu(),
-                    sys::cublasOperation_t::CUBLAS_OP_N,
-                    self.n,
-                    1,
-                    a as *const f64,
-                    self.n,
-                    p as *const i32,
-                    b as *mut f64,
-                    self.n,
-                    i as *mut i32,
-                )
+        self.device
+            .handle
+            .stream()
+            .memcpy_htod(rhs, &mut self.rhs)?;
+        self.device.stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
+        self.device.solve(&self.full, &mut self.rhs, 0)?;
+        let mut statuses = 1;
+        if let Some(u) = &mut self.update {
+            if u.active && self.device.stats.full_retry.is_none() {
+                u.correct(&mut self.device, &mut self.rhs)?;
+                statuses += 1;
             }
-            .result()
-            .context("cuSOLVER solve")?;
         }
-        let answer = s.clone_dtoh(&self.rhs)?;
-        self.stats.device_to_host_bytes += std::mem::size_of_val(rhs) as u64;
-        self.stats.solves += 1;
-        self.status("getrs")?;
+        let stream = self.device.handle.stream();
+        let answer = stream.clone_dtoh(&self.rhs)?;
+        ensure!(
+            self.device.status("getrs", statuses)? == 0,
+            "cuSOLVER solve failed"
+        );
+        self.device.stats.device_to_host_bytes += std::mem::size_of_val(rhs) as u64;
+        self.device.stats.solves += 1;
         Ok(answer)
     }
-}
 
+    pub fn checked_solve(&mut self, s: &System, values: &[f64], rhs: &[f64]) -> Result<Vec<f64>> {
+        let result = s.check_solution(values, rhs, self.solve(rhs)?);
+        if let Err(err) = &result {
+            if self.update.as_ref().is_some_and(|u| u.active)
+                && self.device.stats.full_retry.is_none()
+            {
+                self.device.stats.full_retry = Some(err.to_string());
+                self.factor_full(values)?;
+                return s.check_solution(values, rhs, self.solve(rhs)?);
+            }
+        }
+        result
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::structure::linear::Assembly;
     #[test]
     fn device_lu_pivots_reuses_factors_and_detects_singularity() {
-        assert!(budget(100, 100, 100, 64).is_err());
-        assert!(budget(4097, 1, 1, usize::MAX).is_err());
+        assert!(budget(100, 64).is_err());
+        assert!(validate_size(4097).is_err());
         let mut a = Assembly::default();
         for i in 0..2 {
             for j in 0..2 {
@@ -254,14 +380,97 @@ mod tests {
             }
         }
         let s = a.finish(&["x".into(), "y".into()]).unwrap();
-        let mut lu = Lu::new(&s).unwrap();
-        lu.factor(&[0., 2., 1., 3.]).unwrap();
+        let mut lu = Lu::new(&s, None).unwrap();
+        lu.factor(&[0., 2., 1., 3.], 0.).unwrap();
         assert_eq!(lu.solve(&[2., 8.]).unwrap(), [1., 2.]);
         assert_eq!(lu.solve(&[-1., 1.]).unwrap(), [2., -1.]);
         assert!(lu
-            .factor(&[1.; 4])
+            .factor(&[1.; 4], 0.)
             .unwrap_err()
             .to_string()
             .contains("singular"));
+    }
+
+    #[test]
+    fn row_updates_reuse_influence_and_rebuild_after_a_cutback() {
+        let mut a = Assembly::default();
+        for i in 0..4 {
+            for j in 0..4 {
+                a.add(
+                    &vec![(i, 1.)],
+                    &vec![(j, 1.)],
+                    if i == j { 5. } else { 1. },
+                    0.,
+                );
+            }
+        }
+        let s = a
+            .finish(&["a".into(), "b".into(), "c".into(), "d".into()])
+            .unwrap();
+        let rows = Rows::new(&s, vec![1, 3, 5, 11, 13]);
+        let mut lu = Lu::new(&s, Some(&rows)).unwrap();
+        let mut values = s.k.clone();
+        let expected = [1., -2., 0.5, 4.];
+        for (h, offset) in [
+            (1., 0.),
+            (1., 2.),
+            (1., -3.),
+            (1., 0.),
+            (0.5, 5.),
+            (0.5, 4.),
+            (1., 3.),
+        ] {
+            // Change every diagonal when h changes. Within a step only two
+            // rows change, including non-symmetric off-diagonal entries.
+            for i in 0..4 {
+                values[5 * i] = 5. / h;
+            }
+            values[1] = 1. + offset;
+            values[11] = 1. - 2. * offset;
+            lu.factor(&values, h).unwrap();
+            let rhs = s.multiply(&values, &expected);
+            let x = lu.checked_solve(&s, &values, &rhs).unwrap();
+            assert!(x.iter().zip(expected).all(|(x, y)| (x - y).abs() < 1e-12));
+        }
+        let stats = lu.stats();
+        assert_eq!(stats.influence_solves, 2);
+        assert_eq!(stats.reduced_factorizations, 3);
+        assert_eq!(stats.factorizations, 6);
+        assert!(stats.full_retry.is_none());
+    }
+
+    #[test]
+    fn residual_failure_retries_full_lu_and_singular_update_is_rejected() {
+        let mut a = Assembly::default();
+        for i in 0..3 {
+            a.add(&vec![(i, 1.)], &vec![(i, 1.)], 1., 0.);
+        }
+        let s = a.finish(&["a".into(), "b".into(), "c".into()]).unwrap();
+        let rows = Rows::new(&s, vec![0]);
+        let mut lu = Lu::new(&s, Some(&rows)).unwrap();
+        lu.factor(&s.k, 1.).unwrap();
+        // Simulate an incomplete row map. The second changed diagonal must
+        // be detected by the global residual before a correction is accepted.
+        let v = [2., 3., 1.];
+        lu.factor(&v, 1.).unwrap();
+        assert_eq!(
+            lu.checked_solve(&s, &v, &[2., 6., 3.]).unwrap(),
+            [1., 2., 3.]
+        );
+        assert!(lu
+            .stats()
+            .full_retry
+            .as_deref()
+            .unwrap()
+            .contains("residual"));
+        assert_eq!(lu.stats().solves, 2);
+        let mut lu = Lu::new(&s, Some(&rows)).unwrap();
+        lu.factor(&s.k, 1.).unwrap();
+        assert!(lu
+            .factor(&[0., 1., 1.], 1.)
+            .unwrap_err()
+            .to_string()
+            .contains("singular"));
+        assert!(lu.stats().full_retry.as_deref().unwrap().contains("pivot"));
     }
 }

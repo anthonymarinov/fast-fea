@@ -23,7 +23,7 @@ print("First yielding time in seconds", min(
 PY
 ```
 
-CPU is the default. The [hybrid CUDA experiment](CUDA.md) runs the linear solves on NVIDIA hardware. CPU was faster on all four tested short records.
+CPU is the default. The [hybrid CUDA solver](CUDA.md) runs the linear solves on NVIDIA hardware. On frames with localized nonlinearities, use `"linear_solver": "condensed"` in the history input to compare the same row update on both backends. Benchmark the entire suite with its actual worker count.
 
 ## Checked examples
 
@@ -65,7 +65,7 @@ A suite has `version` set to 1 and a nonempty ordered `cases` array. Each case n
 | `story_cuts` | Optional map of cut names to member IDs. List all crossing members once, bottom to top, spanning the same elevations. Sum the horizontal forces those members exert on their lower joints. This excludes separate viscous forces. |
 | `subdivisions`, `max_cutbacks` | 1 to 4,096 nominal steps per sample interval, default 1. Each rejected step can be bisected to depth 0 through 12, default 0. Interpolate acceleration linearly at each trial time. |
 | `max_iterations`, `newton` | 1 to 100 corrections per dynamic attempt, default 20. The default `full` rebuilds a nonlinear tangent every correction. `modified` freezes geometry within one attempt and refreshes when a spring changes branch or the residual fails to halve. Gravity uses full Newton. |
-| `linear_solver`, `profile` | Pivoted `sparse` LU by default. Optional `dense` LU for up to 512 independent equations. Both check the solution against the assembled sparse operator. Set `profile` to true for per-phase seconds. |
+| `linear_solver`, `profile` | CPU defaults to pivoted `sparse` LU and supports `dense` through 512 equations. CUDA defaults to `condensed` where eligible and `dense` otherwise. CUDA and explicit `condensed` runs are capped at 4,096 equations. Condensation needs at least one nonlinear row and fewer than half the equations affected. Every correction is checked against the full assembled sparse operator. Set `profile` to true for per-phase seconds. |
 
 The integrator uses average-acceleration Newmark with β = ¼ and γ = ½. It starts at zero relative velocity and acceleration after gravity equilibrium. Nonlinear gravity uses ten increments. Each Newton trial evaluates every spring from the last accepted state. The force or moment residual on each reduced equation must be at most `1e-7 + equilibrium_rtol × sum of absolute load, internal, damping and inertia terms` in SI units. A failed attempt discards the trial. Failure to converge does not classify collapse.
 
@@ -73,7 +73,7 @@ The integrator uses average-acceleration Newmark with β = ¼ and γ = ½. It st
 
 The one-line stdout summary points to `manifest.json`. Cases retain their input order even when `--threads` runs several records concurrently. Each successful case has a file named by its index. A failure produces a nonzero process exit and a manifest error. Check the manifest before reading results. Model and schema errors can stop setup before a directory is created.
 
-A history result lists the accepted time steps, residual norms, corrections, failed attempts that triggered cutbacks and numeric factorization count after gravity. The `history` object samples the original record grid, including time zero. Drift peaks and first yielding include intermediate accepted steps. The work ledger integrates external, internal and damping forces by trapezoidal work on displacement increments. Kinetic energy uses the reduced mass. The balance checks discrete equilibrium. Hinge `dissipated_j` is cumulative plastic work and is already represented in the internal response. Do not add it again to the ledger.
+A history result lists the accepted time steps, residual norms, corrections, failed attempts that triggered cutbacks and tangent refresh count after gravity (`dynamic_factorizations`). The [CUDA counters](CUDA.md#reading-device-counters) separate actual full and reduced LU work, including gravity. The `history` object samples the original record grid, including time zero. Drift peaks and first yielding include intermediate accepted steps. The work ledger integrates external, internal and damping forces by trapezoidal work on displacement increments. Kinetic energy uses the reduced mass. The balance checks discrete equilibrium. Hinge `dissipated_j` is cumulative plastic work and is already represented in the internal response. Do not add it again to the ledger.
 
 The driver keeps selected histories in memory. Exhausted retries report the last accepted time and attempted step. Design-code checks remain outside the scope of the solver.
 

@@ -48,7 +48,10 @@ impl Run {
         serde_json::from_slice(&fs::read(self.0.join("out").join(file)).unwrap()).unwrap()
     }
     fn ok(&self) -> Value {
-        let out = self.run(&[]);
+        self.ok_with(&[])
+    }
+    fn ok_with(&self, args: &[&str]) -> Value {
+        let out = self.run(args);
         assert!(
             out.status.success(),
             "{} {:?}",
@@ -525,26 +528,28 @@ fn concurrent_suite_preserves_order_and_isolates_failed_records() {
 }
 
 #[test]
-fn small_dense_solver_matches_reference_with_both_newton_strategies() {
-    let (model, mut suite) = fixture("s1-nonlinear");
-    let mut first = suite["cases"][0].clone();
-    first["input"]["linear_solver"] = json!("dense");
-    let mut second = first.clone();
-    second["id"] = json!("modified");
-    second["input"]["newton"] = json!("modified");
-    suite["cases"] = json!([first, second]);
-    let run = Run::new(&model, &suite);
-    let results = [run.ok(), run.read("case-0001.json")];
-    let target = &reference("s1-nonlinear")["pulse"];
-    for result in results {
-        assert_eq!(result["linear_solver"], "dense");
-        assert_eq!(result["cutbacks"], json!([]));
-        check_record(&result["history"], target, &suite["cases"][0]["input"]);
-        for (id, pairs) in target["springs"].as_object().unwrap() {
-            for (i, pair) in pairs.as_array().unwrap().iter().enumerate() {
-                let joint = &result["history"]["springs"][id];
-                check(&joint["moment_nm"][i], pair[1].as_f64().unwrap(), 1e-4);
-                check(&joint["rotation_rad"][i], pair[0].as_f64().unwrap(), 1e-10);
+fn dense_and_condensed_cpu_solvers_match_reference_with_both_newton_strategies() {
+    for method in ["dense", "condensed"] {
+        let (model, mut suite) = fixture("s1-nonlinear");
+        let mut first = suite["cases"][0].clone();
+        first["input"]["linear_solver"] = json!(method);
+        let mut second = first.clone();
+        second["id"] = json!("modified");
+        second["input"]["newton"] = json!("modified");
+        suite["cases"] = json!([first, second]);
+        let run = Run::new(&model, &suite);
+        let results = [run.ok(), run.read("case-0001.json")];
+        let target = &reference("s1-nonlinear")["pulse"];
+        for result in results {
+            assert_eq!(result["linear_solver"], method);
+            assert_eq!(result["cutbacks"], json!([]));
+            check_record(&result["history"], target, &suite["cases"][0]["input"]);
+            for (id, pairs) in target["springs"].as_object().unwrap() {
+                for (i, pair) in pairs.as_array().unwrap().iter().enumerate() {
+                    let joint = &result["history"]["springs"][id];
+                    check(&joint["moment_nm"][i], pair[1].as_f64().unwrap(), 1e-4);
+                    check(&joint["rotation_rad"][i], pair[0].as_f64().unwrap(), 1e-10);
+                }
             }
         }
     }
@@ -595,13 +600,26 @@ fn invalid_nonlinear_inputs_and_exhausted_newton_are_visible() {
 
 #[test]
 fn resume_off_grid_failure_during_hinge_reversal_matches_uninterrupted_run() {
+    check_off_grid_restart("cpu");
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn cuda_rebuilds_condensed_factors_on_off_grid_restart() {
+    check_off_grid_restart("cuda");
+}
+
+fn check_off_grid_restart(backend: &str) {
     let (model, mut suite) = fixture("s1-nonlinear");
     let input = &mut suite["cases"][0]["input"];
     input["ground_xy_m_s2"].as_array_mut().unwrap().truncate(48);
     input["max_iterations"] = json!(2);
     input["max_cutbacks"] = json!(3);
     let failed = Run::new(&model, &suite);
-    failed.error(&["--checkpoint-every", "20"], "1 structural cases failed");
+    failed.error(
+        &["--backend", backend, "--checkpoint-every", "20"],
+        "1 structural cases failed",
+    );
     let m = failed.read("manifest.json");
     assert!(
         m["cases"][0]["error"]
@@ -616,7 +634,7 @@ fn resume_off_grid_failure_during_hinge_reversal_matches_uninterrupted_run() {
 
     suite["cases"][0]["input"]["max_cutbacks"] = json!(4);
     let resumed = Run::new(&model, &suite);
-    let output = resumed.run(&["--resume-from", dir.to_str().unwrap()]);
+    let output = resumed.run(&["--backend", backend, "--resume-from", dir.to_str().unwrap()]);
     assert!(
         output.status.success(),
         "{} {:?}",
@@ -624,7 +642,13 @@ fn resume_off_grid_failure_during_hinge_reversal_matches_uninterrupted_run() {
         fs::read_to_string(resumed.0.join("out/manifest.json"))
     );
     let after = resumed.read("case-0000.json");
-    let whole = Run::new(&model, &suite).ok();
+    let whole = Run::new(&model, &suite).ok_with(&["--backend", backend]);
+    if backend == "cuda" {
+        assert_eq!(after["linear_solver"], "cuda_condensed");
+        assert_eq!(after["gpu"]["workspace_reused"], false);
+        assert!(after["gpu"]["influence_solves"].as_u64().unwrap() > 1);
+        assert!(after["gpu"].get("full_retry").is_none());
+    }
     let n = after["restored_steps"].as_u64().unwrap() as usize;
     check(&after["accepted"][n - 1]["time_s"], 0.91, 1e-14);
     assert_eq!(after["history"]["time_s"].as_array().unwrap().len(), 48);
@@ -729,6 +753,7 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
     modified["id"] = json!("modified");
     modified["input"]["newton"] = json!("modified");
     suite["cases"].as_array_mut().unwrap().push(modified);
+    suite["cases"][0]["input"]["linear_solver"] = json!("dense");
     let run = Run::new(&model, &suite);
     let out = run.run(&["--backend", "cuda", "--threads", "2"]);
     assert!(
@@ -744,12 +769,24 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
     let target = &reference("s1-nonlinear")["pulse"];
     for i in 0..2 {
         let result = run.read(&format!("case-{i:04}.json"));
-        assert_eq!(result["linear_solver"], "cuda_dense");
+        assert_eq!(result["linear_solver"], ["cuda_dense", "cuda_condensed"][i]);
         let gpu = &result["gpu"];
         let calls = gpu["factorizations"].as_u64().unwrap();
         let solves = gpu["solves"].as_u64().unwrap();
         assert!(calls >= 90 && solves >= calls);
-        assert_eq!(gpu["status_reads"], calls + solves);
+        let reduced = gpu["reduced_solves"].as_u64().unwrap();
+        let influence = gpu["influence_solves"].as_u64().unwrap();
+        assert_eq!(gpu["status_reads"], calls + solves + reduced + influence);
+        assert_eq!(gpu["status_batches"], calls + solves + influence);
+        assert!(gpu.get("full_retry").is_none());
+        if i == 1 {
+            assert_eq!(gpu["update_rows"], 27);
+            assert_eq!(influence, 2);
+            assert_eq!(gpu["reduced_factorizations"], calls - 2);
+            assert!(reduced > 90);
+        } else {
+            assert_eq!(reduced + influence, 0);
+        }
         assert!(gpu["host_to_device_bytes"].as_u64().unwrap() > 0);
         assert!(gpu["device_to_host_bytes"].as_u64().unwrap() > 0);
         assert_eq!(result["cutbacks"], json!([]));
@@ -772,4 +809,43 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
 fn cpu_build_never_substitutes_cpu_for_a_cuda_request() {
     let (model, suite) = fixture("s1-nonlinear");
     Run::new(&model, &suite).error(&["--backend", "cuda"], "--features cuda");
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn cuda_worker_reuses_only_allocations_and_discards_failed_workspaces() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let pulse = suite["cases"][0].clone();
+    let mut different = pulse.clone();
+    different["id"] = json!("changed-damping");
+    different["input"]["rayleigh"] = json!([0.12, 0.002]);
+    different["input"]["gravity"] = json!({});
+    let mut duplicate = pulse.clone();
+    duplicate["id"] = json!("again");
+    let mut bad = pulse.clone();
+    bad["id"] = json!("failure");
+    bad["input"]["max_iterations"] = json!(1);
+    let mut last = pulse.clone();
+    last["id"] = json!("after-failure");
+    suite["cases"] = json!([pulse, different, duplicate, bad, last]);
+    let run = Run::new(&model, &suite);
+    run.error(
+        &["--backend", "cuda", "--threads", "1"],
+        "1 structural cases failed",
+    );
+    let manifest = run.read("manifest.json");
+    assert_eq!(manifest["cases"][3]["status"], "failed");
+    let a = run.read("case-0000.json");
+    let b = run.read("case-0001.json");
+    let c = run.read("case-0002.json");
+    let d = run.read("case-0004.json");
+    assert_eq!(a["gpu"]["workspace_reused"], false);
+    assert_eq!(b["gpu"]["workspace_reused"], true);
+    assert_eq!(c["gpu"]["workspace_reused"], true);
+    assert_eq!(d["gpu"]["workspace_reused"], false);
+    assert_ne!(a["history"], b["history"]);
+    assert_eq!(a["history"], c["history"]);
+    assert_eq!(a["history"], d["history"]);
+    assert_eq!(a["gpu"]["solves"], c["gpu"]["solves"]);
+    assert!(a["gpu"]["host_to_device_bytes"].as_u64() > c["gpu"]["host_to_device_bytes"].as_u64());
 }

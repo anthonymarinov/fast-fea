@@ -2,6 +2,7 @@
 #![feature(abi_ptx, asm_experimental_arch)]
 //! All pointers refer to disjoint device allocations unless an argument is read-only.
 //! Each launched lane owns its indexed outputs. The host serializes kernels on one stream.
+mod structure;
 use core::{arch::asm, slice::from_raw_parts};
 use mechanics::{inverse, mv, Block, Grid, Material, EMPTY, V, ZERO};
 

@@ -1,0 +1,292 @@
+{
+  "stories": 8,
+  "pulses": 1,
+  "bays": 2,
+  "opensees": "3.8.0",
+  "binary_sha256": "2febea31ec87708f454670d7b9c5b2a365d2b655810183d86d38291f3cf8788e",
+  "model_sha256": "1d2ea791b0d6ae7f71ac59c0b4ca86e9b3142386fbaa960d0afb9c625218dfea",
+  "reference_sha256": "ec67768a926f02ba76ddbcd0b7c008ba4f7677b282a8849fd2d3d0fb847358c7",
+  "runs": [
+    {
+      "solver": "sparse",
+      "solver_wall_s": 0.20813312398968264,
+      "checked_wall_s": 0.21562760695815086,
+      "factors": 149,
+      "error": {
+        "channel": "story-4.1",
+        "normalized_error": 1.83222503455462e-13
+      }
+    },
+    {
+      "solver": "dense",
+      "solver_wall_s": 0.12696168600814417,
+      "checked_wall_s": 0.13455714203882962,
+      "factors": 150,
+      "error": {
+        "channel": "h-710-711.rotation_rad.0",
+        "normalized_error": 2.479897866256417e-13
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 0.03808831097558141,
+      "checked_wall_s": 0.045513061981182545,
+      "factors": 148,
+      "error": {
+        "channel": "story-4.1",
+        "normalized_error": 1.7879353807410965e-13
+      }
+    },
+    {
+      "solver": "cuda_dense",
+      "solver_wall_s": 0.5677800020202994,
+      "checked_wall_s": 0.5790568640222773,
+      "factors": 147,
+      "error": {
+        "channel": "822.absolute_xy_m_s2.0",
+        "normalized_error": 1.459676982675524e-13
+      }
+    },
+    {
+      "solver": "cuda_condensed",
+      "solver_wall_s": 0.5132766599999741,
+      "checked_wall_s": 0.527552499959711,
+      "factors": 148,
+      "error": {
+        "channel": "822.absolute_xy_m_s2.0",
+        "normalized_error": 1.4771845693162408e-13
+      }
+    },
+    {
+      "solver": "dense",
+      "solver_wall_s": 0.12433425599010661,
+      "checked_wall_s": 0.13935972296167165,
+      "factors": 150,
+      "error": {
+        "channel": "h-710-711.rotation_rad.0",
+        "normalized_error": 2.479897866256417e-13
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 0.0384109040023759,
+      "checked_wall_s": 0.045766222989186645,
+      "factors": 148,
+      "error": {
+        "channel": "story-4.1",
+        "normalized_error": 1.7879353807410965e-13
+      }
+    },
+    {
+      "solver": "cuda_dense",
+      "solver_wall_s": 0.5568368250387721,
+      "checked_wall_s": 0.5714250489836559,
+      "factors": 147,
+      "error": {
+        "channel": "822.absolute_xy_m_s2.0",
+        "normalized_error": 1.459676982675524e-13
+      }
+    },
+    {
+      "solver": "cuda_condensed",
+      "solver_wall_s": 0.5158506789593957,
+      "checked_wall_s": 0.5302786380052567,
+      "factors": 148,
+      "error": {
+        "channel": "822.absolute_xy_m_s2.0",
+        "normalized_error": 1.4771845693162408e-13
+      }
+    },
+    {
+      "solver": "sparse",
+      "solver_wall_s": 0.2139603339601308,
+      "checked_wall_s": 0.2213416319573298,
+      "factors": 149,
+      "error": {
+        "channel": "story-4.1",
+        "normalized_error": 1.83222503455462e-13
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 0.03871649602660909,
+      "checked_wall_s": 0.04628620302537456,
+      "factors": 148,
+      "error": {
+        "channel": "story-4.1",
+        "normalized_error": 1.7879353807410965e-13
+      }
+    },
+    {
+      "solver": "cuda_dense",
+      "solver_wall_s": 0.5512870620004833,
+      "checked_wall_s": 0.56583130301442,
+      "factors": 147,
+      "error": {
+        "channel": "822.absolute_xy_m_s2.0",
+        "normalized_error": 1.459676982675524e-13
+      }
+    },
+    {
+      "solver": "cuda_condensed",
+      "solver_wall_s": 0.512207315012347,
+      "checked_wall_s": 0.5289993939804845,
+      "factors": 148,
+      "error": {
+        "channel": "822.absolute_xy_m_s2.0",
+        "normalized_error": 1.4771845693162408e-13
+      }
+    },
+    {
+      "solver": "sparse",
+      "solver_wall_s": 0.2151396989938803,
+      "checked_wall_s": 0.23174595402088016,
+      "factors": 149,
+      "error": {
+        "channel": "story-4.1",
+        "normalized_error": 1.83222503455462e-13
+      }
+    },
+    {
+      "solver": "dense",
+      "solver_wall_s": 0.12618402595398948,
+      "checked_wall_s": 0.13370226498227566,
+      "factors": 150,
+      "error": {
+        "channel": "h-710-711.rotation_rad.0",
+        "normalized_error": 2.479897866256417e-13
+      }
+    }
+  ],
+  "profiles": [
+    {
+      "solver": "cuda_dense",
+      "solver_wall_s": 0.5646206079982221,
+      "checked_wall_s": 0.5795499419909902,
+      "factors": 147,
+      "error": {
+        "channel": "822.absolute_xy_m_s2.0",
+        "normalized_error": 1.459676982675524e-13
+      },
+      "phases": {
+        "assemble_s": 0.0010475740000000001,
+        "factor_s": 0.13436101399999997,
+        "gravity_s": 0.278252767,
+        "recover_s": 0.0013668010000000006,
+        "residual_s": 0.006285682,
+        "solve_check_s": 0.027259182000000017
+      },
+      "gpu": {
+        "allocated_bytes": 656888,
+        "device": "NVIDIA GeForce RTX 5060 Ti",
+        "device_to_host_bytes": 632868,
+        "factorizations": 167,
+        "host_to_device_bytes": 6778960,
+        "influence_solves": 0,
+        "reduced_factorizations": 0,
+        "reduced_solves": 0,
+        "solves": 290,
+        "status_batches": 457,
+        "status_reads": 457,
+        "update_entries": 0,
+        "update_rows": 0,
+        "workspace_reused": false
+      }
+    },
+    {
+      "solver": "cuda_condensed",
+      "solver_wall_s": 0.5077641980024055,
+      "checked_wall_s": 0.5221338470000774,
+      "factors": 148,
+      "error": {
+        "channel": "822.absolute_xy_m_s2.0",
+        "normalized_error": 1.4771845693162408e-13
+      },
+      "phases": {
+        "assemble_s": 0.001057651,
+        "factor_s": 0.02186137099999999,
+        "gravity_s": 0.326679003,
+        "recover_s": 0.0012329669999999997,
+        "residual_s": 0.004492278000000002,
+        "solve_check_s": 0.039420369
+      },
+      "gpu": {
+        "allocated_bytes": 868612,
+        "device": "NVIDIA GeForce RTX 5060 Ti",
+        "device_to_host_bytes": 629660,
+        "factorizations": 168,
+        "host_to_device_bytes": 1835244,
+        "influence_solves": 2,
+        "reduced_factorizations": 166,
+        "reduced_solves": 285,
+        "solves": 288,
+        "status_batches": 458,
+        "status_reads": 743,
+        "update_entries": 838,
+        "update_rows": 72,
+        "workspace_reused": false
+      }
+    },
+    {
+      "solver": "sparse",
+      "solver_wall_s": 0.20330552599625662,
+      "checked_wall_s": 0.21830285899341106,
+      "factors": 149,
+      "error": {
+        "channel": "story-4.1",
+        "normalized_error": 1.83222503455462e-13
+      },
+      "phases": {
+        "assemble_s": 0.00108172,
+        "factor_s": 0.159103959,
+        "gravity_s": 0.023569197,
+        "recover_s": 0.0012858239999999994,
+        "residual_s": 0.004678402000000002,
+        "solve_check_s": 0.006059359999999997
+      },
+      "gpu": null
+    },
+    {
+      "solver": "dense",
+      "solver_wall_s": 0.12676025298424065,
+      "checked_wall_s": 0.14088047697441652,
+      "factors": 150,
+      "error": {
+        "channel": "h-710-711.rotation_rad.0",
+        "normalized_error": 2.479897866256417e-13
+      },
+      "phases": {
+        "assemble_s": 0.001088826,
+        "factor_s": 0.08530249900000005,
+        "gravity_s": 0.017461373,
+        "recover_s": 0.001247273,
+        "residual_s": 0.004575819000000003,
+        "solve_check_s": 0.006406154000000002
+      },
+      "gpu": null
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 0.03966861800290644,
+      "checked_wall_s": 0.0534004729706794,
+      "factors": 148,
+      "error": {
+        "channel": "story-4.1",
+        "normalized_error": 1.7879353807410965e-13
+      },
+      "phases": {
+        "assemble_s": 0.0011165810000000006,
+        "factor_s": 0.013021113000000006,
+        "gravity_s": 0.004927689,
+        "recover_s": 0.0012620130000000004,
+        "residual_s": 0.004675972000000002,
+        "solve_check_s": 0.008054929999999998
+      },
+      "gpu": null
+    }
+  ],
+  "equations": 272,
+  "entries": 4588,
+  "members": 168,
+  "springs": 32
+}

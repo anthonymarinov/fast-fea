@@ -2,7 +2,7 @@
 
 [Technical design](design.md) · [Research and project examples](../../research/seismic/README.md) · [OpenSees profiling experiment](../../research/seismic/PROBE.md)
 
-**Status on 17 December 2026.** M1 through M3 pass the public CPU regression cases. The first hybrid CUDA path matches OpenSees through 12 stories. CPU was faster on all measured sizes. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
+**Status on 17 December 2026.** M1 through M3 pass the public CPU regression cases. Matched CPU and CUDA row updates pass the OpenSees checks on synthetic frames through 3,000 equations. The longer 3,000-equation run shows a GPU advantage. The partner pilot target remains open. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
 
 **First demonstration.** Run the same nonlinear 3D steel moment frame on CPU and CUDA under a pair of horizontal motions. Reproduce independent OpenSees histories, including the response after yielding and unloading.
 
@@ -10,9 +10,9 @@
 
 ## Current priorities
 
-1. Compare a sparse GPU factorization against the checked hybrid dense solver. Measure fill, memory and synchronization on larger models.
-2. Amortize startup across distinct longer motions. Compare a persistent GPU queue with tuned concurrent CPU runs and include verification time.
-3. Keep more state on the device where timing evidence supports it. Preserve the same equilibrium checks and independent histories.
+1. Reduce the time spent in full-frame backsolves and verification. Compare sparse and dense anchor factors at larger sizes and measure total device memory.
+2. Extend the [eleven-motion experiment](../../benchmarks/seismic/CUDA.md#eleven-motion-suite) to longer independent records, widespread yielding and models with many changing rows. Include cutbacks, failed records and verification time.
+3. Budget device allocations across workers and compare batched backsolves where records have identical anchor matrices. Preserve full-equation checks and independent histories.
 
 ## Foundation
 
@@ -79,14 +79,16 @@ For the separate modal test, remove the tip load and assign 12,000 kg only to ti
 ### M4 — First verified CUDA frame
 
 - [x] Use M3 phase timings to target factorization. [Run hybrid CUDA LU](../../src/structure/cuda.rs) and measure explicit buffers, transfers and status reads.
+- [x] Reuse a pivoted factorization through [nonlinear row updates](../../src/structure/cuda/update.rs), compare the same method on CPU and verify the full-system retry.
 - [ ] Compare device-resident and hybrid paths. Measure total factor memory, driver overhead and synchronization.
 - [x] Check S1 against OpenSees on CPU and hybrid CUDA, exercise pivoting and singularity and test rejection of an insufficient memory budget. [CUDA checks](../../src/structure/cuda.rs) · [Concurrent cases](../../tests/structure.rs)
 - [ ] Test memory pressure from concurrent allocations and recovery on a constrained device.
-- [x] **First demonstration** completed with recorded CPU, hybrid CUDA and independent reference checks on S1. [The size sweep](../../benchmarks/seismic/CUDA.md#end-to-end-results) found no crossover through 984 equations.
+- [x] **First demonstration** completed with recorded CPU, hybrid CUDA and independent reference checks on S1. [The original dense sweep](../../benchmarks/seismic/CUDA.md#original-dense-experiment) found no crossover through 984 equations.
 
 ### M5 — Suite throughput and reporting
 
-- [ ] Build the CPU record queue, then a memory-bounded GPU scheduler. Run one record, 11 pairs and a multi-variant batch. Treat each pair as a single simultaneous excitation. Use the actual project suite for a pilot.
+- [x] Reuse a GPU workspace per worker, reset between motions, isolate failures and [replay an off-grid checkpoint](../../tests/structure.rs). Compare [eleven paired pulses](../../benchmarks/seismic/throughput.py) against independent histories at several worker counts.
+- [ ] Add a memory-bounded GPU scheduler to the CPU record queue. Run one record, 11 pairs and a multi-variant batch. Treat each pair as a single simultaneous excitation. Use the actual project suite for a pilot.
 - [ ] Add checkpoint recovery, per-record status, governing case and time, model revision comparisons and reproducible performance logs. Test shuffled order, duplicated inputs, partial failure and a restored process.
 - [ ] **Exit** when S2 results match independent serial runs, intentional failures stay visible and contention and slow records are included in elapsed time. Publish the benchmark under the protocol below.
 

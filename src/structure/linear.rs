@@ -105,6 +105,24 @@ pub enum Factor {
     Dense(PartialPivLu<f64>),
 }
 
+impl Factor {
+    pub fn apply(&self, rhs: &[f64]) -> Vec<f64> {
+        let b = Col::from_fn(rhs.len(), |i| rhs[i]);
+        let x = match self {
+            Self::Sparse(f) => f.solve(b),
+            Self::Dense(f) => f.solve(b),
+        };
+        (0..rhs.len()).map(|i| x[i]).collect()
+    }
+
+    pub fn apply_columns(&self, b: &mut faer::Mat<f64>) {
+        match self {
+            Self::Sparse(f) => f.solve_in_place(b),
+            Self::Dense(f) => f.solve_in_place(b),
+        }
+    }
+}
+
 pub struct System {
     pub graph: SymbolicSparseColMat<usize>,
     pub k: Vec<f64>,
@@ -151,13 +169,7 @@ impl System {
     }
 
     pub fn solve(&self, lu: &Factor, values: &[f64], rhs: &[f64]) -> Result<Vec<f64>> {
-        let b = Col::from_fn(rhs.len(), |i| rhs[i]);
-        let x = match lu {
-            Factor::Sparse(f) => f.solve(b),
-            Factor::Dense(f) => f.solve(b),
-        };
-        let x: Vec<_> = (0..rhs.len()).map(|i| x[i]).collect();
-        self.check_solution(values, rhs, x)
+        self.check_solution(values, rhs, lu.apply(rhs))
     }
 
     pub fn check_solution(&self, values: &[f64], rhs: &[f64], x: Vec<f64>) -> Result<Vec<f64>> {
@@ -166,12 +178,15 @@ impl System {
             "nonfinite linear solution or load"
         );
         let mut scale = vec![0.; rhs.len()];
+        let mut ax = vec![0.; rhs.len()];
         for (j, &v) in x.iter().enumerate() {
             for p in self.graph.col_range(j) {
-                scale[self.graph.row_idx()[p]] += (values[p] * v).abs();
+                let i = self.graph.row_idx()[p];
+                let term = values[p] * v;
+                ax[i] += term;
+                scale[i] += term.abs();
             }
         }
-        let ax = self.multiply(values, &x);
         // Cancellation can leave whole rows at roundoff in symmetric frames.
         // Bound that noise by the scale of this solve, including for tiny loads.
         let noise = 128. * f64::EPSILON * scale.iter().copied().fold(0., f64::max);

@@ -11,7 +11,7 @@ from cases import motion, nonlinear
 from measure import ROOT, check, require
 
 
-def generate(stories, bays):
+def generate(stories, bays, pulses=1):
     model = nonlinear(stories, bays)
     center = str(bays // 2) * 2
     corner = str(bays) * 2
@@ -20,6 +20,9 @@ def generate(stories, bays):
     drifts.append([f"{stories - 1}{corner}", f"{stories}{corner}"])
     suite = motion(model, [f"{stories}{center}", f"{stories}{corner}"], drifts)
     data = suite["cases"][0]["input"]
+    # Repeat the imposed acceleration without resetting the structure.
+    samples = data["ground_xy_m_s2"]
+    data["ground_xy_m_s2"] = [samples[0]] + samples[1:] * pulses
     data["story_cuts"] = {
         f"story-{f}": [f"{f - 1}{i}{j}-{f}{i}{j}" for i in range(bays + 1) for j in range(bays + 1)]
         for f in floors
@@ -32,6 +35,9 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--stories", type=int, default=3)
     parser.add_argument("--bays", type=int, default=2)
+    parser.add_argument(
+        "--pulses", type=int, default=1, help="Pulse cycles in one continuous history"
+    )
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/fast-fea")
     parser.add_argument(
@@ -44,9 +50,14 @@ def main():
         action="store_true",
         help="Rotate CPU and hybrid CUDA trials using one binary",
     )
+    config.add_argument(
+        "--compare-condensed",
+        action="store_true",
+        help="Compare only the matched CPU and GPU updates",
+    )
     args = parser.parse_args()
-    require(args.repeat >= 1, "repeat must be positive")
-    model, suite = generate(args.stories, args.bays)
+    require(min(args.repeat, args.pulses) >= 1, "repeat and pulses must be positive")
+    model, suite = generate(args.stories, args.bays, args.pulses)
     out = args.out
     out.mkdir(parents=True, exist_ok=False)
     model_path = out / "model.json"
@@ -55,7 +66,8 @@ def main():
     if args.reference:
         reference = json.loads(args.reference.read_text())
         require(
-            reference["model"] == model and reference["case"] == case, "reference input mismatch"
+            reference["model"] == model and reference["case"] == case,
+            "reference input mismatch",
         )
     else:
         from reference import evaluate, ops
@@ -77,9 +89,12 @@ def main():
         n = args.stories * (3 * (args.bays + 1) ** 2 + 7)
         if n <= 512:
             methods.append("dense")
-        methods.append("cuda_dense")
+        methods.extend(["condensed", "cuda_dense", "cuda_condensed"])
+    if args.compare_condensed:
+        methods = ["condensed", "cuda_condensed"]
     results = {
         "stories": args.stories,
+        "pulses": args.pulses,
         "bays": args.bays,
         "opensees": reference["opensees"],
         "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
@@ -90,11 +105,11 @@ def main():
     }
     for k in range(args.repeat + 1):
         for method in methods:
-            backend = "cuda" if method == "cuda_dense" else "cpu"
+            backend = "cuda" if method.startswith("cuda_") else "cpu"
             profile = k == args.repeat
             data.update(
                 newton="modified",
-                linear_solver="dense" if backend == "cuda" else method,
+                linear_solver=method.removeprefix("cuda_"),
                 equilibrium_rtol=1e-12,
                 profile=profile,
             )
@@ -139,6 +154,10 @@ def main():
                     result["gpu"]["solves"] > 0 and result["gpu"]["factorizations"] > 0,
                     "no device work",
                 )
+                gpu = result["gpu"]
+                require("full_retry" not in gpu, "CUDA required a full factorization retry")
+                if method == "cuda_condensed":
+                    require(gpu["reduced_factorizations"] > 0, "no condensed CUDA work")
             error = check(result, target, len(data["ground_xy_m_s2"]), data["dt_s"])
             row = {
                 "solver": method,
