@@ -1,0 +1,83 @@
+{
+  "workspace": null,
+  "allocations": [
+    {
+      "worker": 1,
+      "stream_bytes": 0,
+      "cusolver_bytes": 104857600,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 171966464
+    },
+    {
+      "worker": 2,
+      "stream_bytes": 2097152,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 341835776
+    },
+    {
+      "worker": 3,
+      "stream_bytes": 0,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 509607936
+    },
+    {
+      "worker": 4,
+      "stream_bytes": 0,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 677380096
+    },
+    {
+      "worker": 5,
+      "stream_bytes": 0,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 845152256
+    },
+    {
+      "worker": 6,
+      "stream_bytes": 2097152,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 1015021568
+    },
+    {
+      "worker": 7,
+      "stream_bytes": 0,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 1182793728
+    },
+    {
+      "worker": 8,
+      "stream_bytes": 0,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 69206016,
+      "cumulative_bytes": 1352663040
+    },
+    {
+      "worker": 9,
+      "stream_bytes": 0,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 1520435200
+    },
+    {
+      "worker": 10,
+      "stream_bytes": 2097152,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 1690304512
+    },
+    {
+      "worker": 11,
+      "stream_bytes": 0,
+      "cusolver_bytes": 100663296,
+      "cublas_bytes": 67108864,
+      "cumulative_bytes": 1858076672
+    }
+  ],
+  "remaining_bytes_after_destroy": 8388608
+}
