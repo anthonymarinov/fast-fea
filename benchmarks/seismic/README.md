@@ -1,4 +1,4 @@
-# Structural response histories on CPU
+# Structural response histories
 
 The quickest check is a three-story steel frame shaken in two directions at once. Its 27 columns include P–Δ effects. Twelve beam-end springs yield and unload. All inputs are synthetic and use SI units. The examples test numerical agreement with OpenSees. They have no project calibration or design approval.
 
@@ -22,6 +22,8 @@ print("First yielding time in seconds", min(
 ))
 PY
 ```
+
+CPU is the default. The [hybrid CUDA experiment](CUDA.md) runs the linear solves on NVIDIA hardware. CPU was faster on all four tested short records.
 
 ## Checked examples
 
@@ -58,12 +60,14 @@ A suite has `version` set to 1 and a nonempty ordered `cases` array. Each case n
 | `scale_xy`, `gravity` | Signed component factors, default [1, 1]. Gravity is a constant nodal load map, default empty. Apply gravity first, then maintain it during motion. |
 | `rayleigh` | Nonnegative [α, η] in s⁻¹ and s. Use `C = α M + η K_initial`, including initial spring stiffness. Both coefficients default to zero. |
 | `drifts` | Optional [bottom, top] joint pairs at identical plan coordinates. Output contains signed XY displacement differences divided by height and the largest absolute drift with its sign and time on each axis. |
+| `residual_window_s` | Optional [start, end] in seconds on the sample grid. Requires drift channels and zero scaled excitation from start through the end of the record. Each drift reports the signed trapezoidal time mean, minimum and maximum on both axes. The range helps identify continuing free vibration. |
+| `equilibrium_rtol` | Relative term in the Newton equilibrium test. Defaults to 10⁻¹⁰. Smaller positive values tighten the check. Scaling trials use 10⁻¹². |
 | `story_cuts` | Optional map of cut names to member IDs. List all crossing members once, bottom to top, spanning the same elevations. Sum the horizontal forces those members exert on their lower joints. This excludes separate viscous forces. |
 | `subdivisions`, `max_cutbacks` | 1 to 4,096 nominal steps per sample interval, default 1. Each rejected step can be bisected to depth 0 through 12, default 0. Interpolate acceleration linearly at each trial time. |
 | `max_iterations`, `newton` | 1 to 100 corrections per dynamic attempt, default 20. The default `full` rebuilds a nonlinear tangent every correction. `modified` freezes geometry within one attempt and refreshes when a spring changes branch or the residual fails to halve. Gravity uses full Newton. |
 | `linear_solver`, `profile` | Pivoted `sparse` LU by default. Optional `dense` LU for up to 512 independent equations. Both check the solution against the assembled sparse operator. Set `profile` to true for per-phase seconds. |
 
-The integrator uses average-acceleration Newmark with β = ¼ and γ = ½. It starts at zero relative velocity and acceleration after gravity equilibrium. Nonlinear gravity uses ten increments. Each Newton trial evaluates every spring from the last accepted state. The force or moment residual on each reduced equation must be at most `1e-7 + 1e-10 × sum of absolute load, internal, damping and inertia terms` in SI units. A failed attempt discards the trial. Failure to converge does not classify collapse.
+The integrator uses average-acceleration Newmark with β = ¼ and γ = ½. It starts at zero relative velocity and acceleration after gravity equilibrium. Nonlinear gravity uses ten increments. Each Newton trial evaluates every spring from the last accepted state. The force or moment residual on each reduced equation must be at most `1e-7 + equilibrium_rtol × sum of absolute load, internal, damping and inertia terms` in SI units. A failed attempt discards the trial. Failure to converge does not classify collapse.
 
 ## Reading a run
 
@@ -71,7 +75,27 @@ The one-line stdout summary points to `manifest.json`. Cases retain their input 
 
 A history result lists the accepted time steps, residual norms, corrections, failed attempts that triggered cutbacks and numeric factorization count after gravity. The `history` object samples the original record grid, including time zero. Drift peaks and first yielding include intermediate accepted steps. The work ledger integrates external, internal and damping forces by trapezoidal work on displacement increments. Kinetic energy uses the reduced mass. The balance checks discrete equilibrium. Hinge `dissipated_j` is cumulative plastic work and is already represented in the internal response. Do not add it again to the ledger.
 
-The driver keeps selected histories in memory. Exhausted retries report the last accepted time and attempted step. Persistent restart, residual drift windows, a structural CUDA path and design-code checks remain open.
+The driver keeps selected histories in memory. Exhausted retries report the last accepted time and attempted step. Design-code checks remain outside the scope of the solver.
+
+## Recover a long analysis
+
+Enable checkpointing explicitly. Each worker writes a snapshot after the specified number of complete record intervals, at completion and when a Newton attempt exhausts its cutback budget. The following example resumes from a prior run into a fresh directory. A completed history is restored without repeating its dynamics.
+
+```sh
+target/release/fast-fea --analysis structure \
+  --model benchmarks/seismic/s1-nonlinear.json --suite benchmarks/seismic/s1-nonlinear-suite.json \
+  --checkpoint-every 30 --out runs/s1-original
+target/release/fast-fea --analysis structure \
+  --model benchmarks/seismic/s1-nonlinear.json --suite benchmarks/seismic/s1-nonlinear-suite.json \
+  --resume-from runs/s1-original --out runs/s1-resumed
+```
+
+- Keep the original model file byte-identical and the same set of history IDs. Case order and worker count may change. The saved settings include the motion, gravity, damping, solver, output selections and time grid. You can increase `max_iterations` and `max_cutbacks` to retry a failed step. Existing accepted steps are retained. Changing a limit during recovery can produce a different grid from a fresh run with that limit.
+- The source directory stays unchanged. `restart.json` indexes checkpoint files by case ID. A history without a saved file starts at gravity. Static and modal cases rerun. A checksum error fails the affected case. The digest protects against accidental corruption. Use only trusted local checkpoints.
+- The saved state includes displacements, velocities, accelerations, hinge history, forces, work, extrema, output samples and pending subdivisions. A failed Newton trial contributes no response. Recovery may start between reporting times. Numeric factors are reconstructed. `restored_steps` counts accepted steps loaded from disk. A null value denotes a fresh start.
+- Checkpoint writes replace the previous file after flushing and syncing a temporary file. Abrupt termination can lose work since the last complete snapshot. Each snapshot serializes the whole output prefix, so frequent saves on long records can dominate I/O and increase peak memory. Checkpointing is off by default.
+
+The [restart regression](../../tests/structure.rs) exhausts retries during reversal at 0.91 s, resumes with one additional cutback level and checks every history, accepted step and cutback against a separate uninterrupted process. Another test reorders cases and checks rejection of changed inputs and damaged checkpoints.
 
 ## Verification and timing
 

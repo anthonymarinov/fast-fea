@@ -2,7 +2,7 @@
 
 # fast-fea
 
-A Rust prototype for nonlinear structural response histories on CPU and finite-strain solid mechanics on CPU and NVIDIA GPUs. The solids backends share FP64 element and material code. The CPU backend uses Rayon. The CUDA backend compiles Rust kernels to PTX and keeps nonlinear state, stiffness and Krylov vectors on the GPU.
+A Rust prototype for nonlinear structural response histories and finite-strain solid mechanics on CPU and NVIDIA GPUs. The solids backends share FP64 element and material code. The CPU backend uses Rayon. The solids CUDA backend compiles Rust kernels to PTX and keeps nonlinear state, stiffness and Krylov vectors on the GPU.
 
 [Measured benchmarks](benchmarks/RESULTS.md) · [Benchmark runner](benchmarks/run.py) · [Assembly and material model](crates/mechanics/src/lib.rs)
 
@@ -19,7 +19,7 @@ target/release/fast-fea --analysis structure --backend cpu \
 
 [Model and suite format](benchmarks/seismic/README.md) · [Checked CPU measurements](benchmarks/seismic/MEASUREMENTS.md)
 
-Structural analyses currently run on CPU. The included fixtures check numerical agreement with OpenSees on synthetic inputs. Project validation and structural GPU execution remain open.
+Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resume interrupted histories. The [experimental hybrid CUDA path](benchmarks/seismic/CUDA.md) offloads pivoted LU and backsolves to cuSOLVER. CPU was faster on all four measured short records and remains the default. The synthetic fixtures check numerical agreement with OpenSees. Project validation remains open.
 
 [Technical design](docs/seismic/design.md) · [Implementation roadmap](docs/seismic/roadmap.md) · [Industry research and CPU profiles](research/seismic/README.md)
 

@@ -2,7 +2,7 @@
 
 [Technical design](design.md) · [Research and project examples](../../research/seismic/README.md) · [OpenSees profiling experiment](../../research/seismic/PROBE.md)
 
-**Status on 17 December 2026.** M1 and M2 pass the public CPU regression cases. M3 includes a working nonlinear S1 simulation, checked hinge histories, story shears and CPU timings. Restart after process exit, residual drift windows and a larger benchmark remain open. [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
+**Status on 17 December 2026.** M1 through M3 pass the public CPU regression cases. The first hybrid CUDA path matches OpenSees through 12 stories. CPU was faster on all measured sizes. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
 
 **First demonstration.** Run the same nonlinear 3D steel moment frame on CPU and CUDA under a pair of horizontal motions. Reproduce independent OpenSees histories, including the response after yielding and unloading.
 
@@ -10,9 +10,9 @@
 
 ## Current priorities
 
-1. Persist committed states and test a failed-step restart during unloading. Compare every sample and accumulator with an uninterrupted run.
-2. Scale beyond the 102-equation fixture. Measure sparse fill, factor memory, numerical phase costs and the time spent checking records. Test distinct paired motions.
-3. Use those results to select a CUDA experiment. The small S1 profile favors testing factorization and batched solves first.
+1. Compare a sparse GPU factorization against the checked hybrid dense solver. Measure fill, memory and synchronization on larger models.
+2. Amortize startup across distinct longer motions. Compare a persistent GPU queue with tuned concurrent CPU runs and include verification time.
+3. Keep more state on the device where timing evidence supports it. Preserve the same equilibrium checks and independent histories.
 
 ## Foundation
 
@@ -73,14 +73,16 @@ For the separate modal test, remove the tip load and assign 12,000 kg only to ti
 
 - [x] Add coincident-node rotational links and cyclic bilinear hinges. Freeze the [S1 model](../../benchmarks/seismic/s1-nonlinear.json) and [paired record](../../benchmarks/seismic/s1-nonlinear-suite.json) for both implementations.
 - [x] Compare hinge loops, first yield, energy dissipation, floor accelerations, story shear, drift histories and selected joint motions with [OpenSees](../../tests/reference/seismic/s1-nonlinear.json). [Measure full and modified Newton](../../benchmarks/seismic/MEASUREMENTS.md).
-- [ ] Persist committed state, restart a failed run during unloading and verify residual drift over a defined measurement window.
-- [ ] **Exit** when nonlinear S1 passes, including a yielding reversal and a failed-step restart. Publish the CPU profile and numerical discrepancies. Establish a tuned CPU baseline with both full and modified Newton before optimizing GPU code.
+- [x] Persist committed state, restart a failed run during unloading and verify residual drift over a defined measurement window. [Recovery guide](../../benchmarks/seismic/README.md#recover-a-long-analysis) · [Regression tests](../../tests/structure.rs)
+- [x] **Exit** when nonlinear S1 passes, including a yielding reversal and a failed-step restart. Publish the CPU profile and numerical discrepancies. Establish a tuned CPU baseline with both full and modified Newton before optimizing GPU code.
 
 ### M4 — First verified CUDA frame
 
-- [ ] Use M3 phase timings to select element evaluation, assembly or sparse solve work first. Compare device-resident and hybrid paths. Measure end-to-end transfers, synchronization and factor memory.
-- [ ] Run S1 under both backends, test varying CPU thread counts, and deliberately exercise an indefinite tangent, a singular model and insufficient device memory.
-- [ ] **Exit** when CPU, CUDA and independent reference checks pass on S1 with recorded backend usage. Publish the crossover by model size, including cases where CPU wins. This is the first complete demonstration.
+- [x] Use M3 phase timings to target factorization. [Run hybrid CUDA LU](../../src/structure/cuda.rs) and measure explicit buffers, transfers and status reads.
+- [ ] Compare device-resident and hybrid paths. Measure total factor memory, driver overhead and synchronization.
+- [x] Check S1 against OpenSees on CPU and hybrid CUDA, exercise pivoting and singularity and test rejection of an insufficient memory budget. [CUDA checks](../../src/structure/cuda.rs) · [Concurrent cases](../../tests/structure.rs)
+- [ ] Test memory pressure from concurrent allocations and recovery on a constrained device.
+- [x] **First demonstration** completed with recorded CPU, hybrid CUDA and independent reference checks on S1. [The size sweep](../../benchmarks/seismic/CUDA.md#end-to-end-results) found no crossover through 984 equations.
 
 ### M5 — Suite throughput and reporting
 
