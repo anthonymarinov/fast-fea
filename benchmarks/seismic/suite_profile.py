@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import os
+import statistics
 from pathlib import Path
 
 from measure import ROOT, require
@@ -62,7 +64,34 @@ def verify_trials(experiment, data, cases, workers, backend):
     return {"processes": len(paths), "response_sha256": expected}
 
 
-def replay(args, binary, label, cases, expected):
+def admission(manifest, requested, budget):
+    """Audit the estimate independently of polling or a particular GPU."""
+    workers = manifest["workers"]
+    plan = manifest.get("cuda_memory")
+    if budget is None:
+        require(plan is None and workers == requested, "unexpected admission decision")
+        return workers
+    require(plan is not None, "missing CUDA memory plan")
+    shared = plan["shared_bytes"]
+    private = plan["per_worker_bytes"]
+    usable = plan["usable_bytes"]
+    require(
+        plan["budget_bytes"] == budget * 2**20
+        and 0 < usable <= min(plan["budget_bytes"], plan["free_after_context_bytes"])
+        and shared >= 0
+        and private > 0
+        and plan["requested_workers"] == requested,
+        "incorrect memory budget",
+    )
+    require(
+        0 < workers == plan["workers"] == min(requested, (usable - shared) // private)
+        and plan["estimated_bytes"] == shared + workers * private,
+        "incorrect worker limit",
+    )
+    return workers
+
+
+def replay(args, binary, label, cases, expected, requested, budget=None, *, compact=False):
     folder = args.out / label
     samples = sample_process(
         [
@@ -72,7 +101,8 @@ def replay(args, binary, label, cases, expected):
             "--backend",
             "cuda",
             "--threads",
-            str(args.workers),
+            str(requested),
+            *(["--cuda-memory-mib", str(budget)] if budget is not None else []),
             "--model",
             args.experiment / "model.json",
             "--suite",
@@ -82,14 +112,31 @@ def replay(args, binary, label, cases, expected):
         ],
         label,
     )
-    records = list(read_cases(folder, cases, args.workers, "cuda"))
+    manifest = json.loads((folder / "manifest.json").read_text())
+    workers = admission(manifest, requested, budget)
+    records = list(read_cases(folder, cases, workers, "cuda"))
     require([response_hash(r) for r in records] == expected, f"response differs for {label}")
+    reuse = sum(r["gpu"]["workspace_reused"] for r in records)
+    require(reuse >= len(records) - workers, "unexpected workspace reallocation")
     report = sharing(records, "cuda_sparse")
     report.update(
         build=label,
+        workers=workers,
+        workspace_reuses=reuse,
+        workspace=manifest.get("cuda_workspace", "unreported"),
         max_observed_mib=max(mib for _, mib in samples),
         samples_s_mib=samples,
-        cases=[
+    )
+    if budget is not None:
+        report["cuda_memory"] = manifest["cuda_memory"]
+    if compact:
+        report["median_profile_s"] = {
+            key: statistics.median(r["profile"][key] for r in records)
+            for key in records[0]["profile"]
+            if key.endswith("_s")
+        }
+    else:
+        report["cases"] = [
             {
                 "id": case["id"],
                 "gravity_reused": r.get("gravity_reused", False),
@@ -97,11 +144,10 @@ def replay(args, binary, label, cases, expected):
                 "gpu": r["gpu"],
             }
             for case, r in zip(cases, records, strict=True)
-        ],
-    )
+        ]
     # With one worker per motion all end-of-record workspaces are distinct
     # only if none of the workers took a second record.
-    if len(records) == args.workers and not any(r["gpu"]["workspace_reused"] for r in records):
+    if len(records) == workers and not reuse:
         report["retained_bytes"] = sum(
             r["gpu"]["allocated_bytes"] + r["gpu"].get("cache_bytes_added", 0) for r in records
         )
@@ -114,6 +160,16 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/fast-fea")
     parser.add_argument("--baseline-binary", type=Path, required=True)
     parser.add_argument("--workers", type=int, required=True)
+    parser.add_argument(
+        "--sweep", nargs="+", type=int, default=[], help="Additional worker counts to replay"
+    )
+    parser.add_argument(
+        "--budgets-mib",
+        nargs="+",
+        type=int,
+        default=[],
+        help="Limit the current build at --workers",
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     source = args.experiment / "results.json"
@@ -130,6 +186,16 @@ def main():
     suite = json.loads(suite_path.read_text())
     cases = suite["cases"]
     require(len(cases) == data["motions"], "wrong suite size")
+    counts = [args.workers, *args.sweep]
+    require(
+        len(set(counts)) == len(counts) and all(0 < w <= len(cases) for w in counts),
+        "invalid worker counts",
+    )
+    require(
+        len(set(args.budgets_mib)) == len(args.budgets_mib)
+        and all(mib > 0 for mib in args.budgets_mib),
+        "invalid memory budgets",
+    )
     trials = {
         backend: verify_trials(args.experiment, data, cases, args.workers, backend)
         for backend in sorted({r["backend"] for r in data["runs"]})
@@ -138,13 +204,27 @@ def main():
     for case in cases:
         case["input"]["profile"] = True
     (args.out / "profile.json").write_text(json.dumps(suite))
+    expected = trials["cuda"]["response_sha256"]
+    builds = [("baseline", args.baseline_binary), ("current", args.binary)]
     profiles = [
-        replay(args, binary, label, cases, trials["cuda"]["response_sha256"])
-        for label, binary in [("baseline", args.baseline_binary), ("current", args.binary)]
+        replay(args, binary, label, cases, expected, args.workers) for label, binary in builds
     ]
+    sweep = [
+        replay(args, binary, f"{label}-{w}", cases, expected, w, compact=True)
+        for w in args.sweep
+        for label, binary in builds
+    ]
+    for mib in args.budgets_mib:
+        sweep.append(
+            replay(
+                args, args.binary, f"budget-{mib}", cases, expected, args.workers, mib, compact=True
+            )
+        )
     result = {
         "experiment_sha256": digest(source),
         "workers": args.workers,
+        "inherited_workspace": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+        "sweep": sweep,
         "trials": trials,
         "profiles": profiles,
     }

@@ -27,7 +27,7 @@ const FIRST_DEPTH: usize = 32;
 const TAIL_DEPTH: usize = 192;
 const SMALL_DEPTH: usize = 128;
 const TILE: u32 = 4;
-const MAX_ENTRIES: usize = 16_000_000;
+pub(super) const MAX_ENTRIES: usize = 16_000_000;
 
 #[derive(Default)]
 struct Plan {

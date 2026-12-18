@@ -1,5 +1,7 @@
 # Reusing GPU setup across earthquake records
 
+The [worker memory study](MEMORY.md) follows this experiment with smaller library workspaces, an optional concurrency limit and faster P–Δ assembly.
+
 On four distinct paired motions on the 48-story frame, median checked GPU time fell **12.6% and 20.8%** in two sets of seven alternating pairs. Sampled process GPU memory fell from **1,318 to 902 MiB**. On eleven longer motions on a smaller frame the median savings were **3.0% and 3.5%**, small relative to run-to-run variation. Sharing helped most when setup accounted for a large part of the run.
 
 These structures and paired pulses are synthetic. The checks establish numerical agreement for the tested models, time steps and outputs. The [pilot target](../../docs/seismic/roadmap.md) still requires two representative project models, appropriate records and engineering review.

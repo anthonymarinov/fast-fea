@@ -27,22 +27,22 @@ impl Run {
         fs::write(dir.join("suite.json"), suite.to_string()).unwrap();
         Self(dir)
     }
+    fn command(&self) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_fast-fea"));
+        cmd.current_dir(&self.0).args([
+            "--analysis",
+            "structure",
+            "--model",
+            "model.json",
+            "--suite",
+            "suite.json",
+            "--out",
+            "out",
+        ]);
+        cmd
+    }
     fn run(&self, extra: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_fast-fea"))
-            .current_dir(&self.0)
-            .args([
-                "--analysis",
-                "structure",
-                "--model",
-                "model.json",
-                "--suite",
-                "suite.json",
-                "--out",
-                "out",
-            ])
-            .args(extra)
-            .output()
-            .unwrap()
+        self.command().args(extra).output().unwrap()
     }
     fn read(&self, file: &str) -> Value {
         serde_json::from_slice(&fs::read(self.0.join("out").join(file)).unwrap()).unwrap()
@@ -781,6 +781,103 @@ fn modified_newton_refreshes_on_reversal_and_matches_reference() {
 }
 
 #[test]
+fn cuda_memory_controls_require_the_structural_cuda_backend() {
+    let (model, suite) = fixture("d1");
+    for args in [
+        &["--cuda-library-defaults"][..],
+        &["--cuda-memory-mib", "256"],
+    ] {
+        let run = Run::new(&model, &suite);
+        run.error(args, "requires --analysis structure --backend cuda");
+        assert!(!run.0.join("out").exists());
+    }
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn impossible_cuda_budget_fails_before_publishing_a_run() {
+    let (model, suite) = fixture("s1-nonlinear");
+    let run = Run::new(&model, &suite);
+    run.error(
+        &["--backend", "cuda", "--cuda-memory-mib", "1"],
+        "cannot admit one worker",
+    );
+    assert!(!run.0.join("out").exists());
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn budgeted_cuda_queues_records_in_order_and_isolates_failures() {
+    let (model, mut suite) = fixture("d1");
+    let mut pulse = suite["cases"][0].clone();
+    pulse["input"]["linear_solver"] = json!("sparse");
+    let cases: Vec<_> = (0..40)
+        .map(|i| {
+            let mut case = pulse.clone();
+            case["id"] = json!(format!("pulse-{i}"));
+            if i == 34 {
+                case["input"]["watch"] = json!(["nonexistent"]);
+            }
+            case
+        })
+        .collect();
+    suite["cases"] = json!(cases);
+    let run = Run::new(&model, &suite);
+    let output = run
+        .command()
+        .env_remove("CUBLAS_WORKSPACE_CONFIG")
+        .args([
+            "--backend",
+            "cuda",
+            "--threads",
+            "40",
+            "--cuda-memory-mib",
+            "512",
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("1 structural cases failed"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let manifest = run.read("manifest.json");
+    let memory = &manifest["cuda_memory"];
+    assert_eq!(memory["requested_workers"], 40);
+    let workers = manifest["workers"].as_u64().unwrap();
+    assert_eq!(memory["workers"], workers);
+    assert!((1..40).contains(&workers));
+    let bytes = |key: &str| memory[key].as_u64().unwrap();
+    assert_eq!(bytes("budget_bytes"), 512 << 20);
+    assert_eq!(
+        bytes("estimated_bytes"),
+        bytes("shared_bytes") + workers * bytes("per_worker_bytes")
+    );
+    assert!(bytes("estimated_bytes") <= bytes("usable_bytes"));
+    assert!(bytes("estimated_bytes") + bytes("per_worker_bytes") > bytes("usable_bytes"));
+    let first = run.read("case-0000.json");
+    check_record(
+        &first["history"],
+        &reference("d1")["pulse"],
+        &pulse["input"],
+    );
+    for i in 0..40 {
+        let case = &manifest["cases"][i];
+        assert_eq!(case["id"], format!("pulse-{i}"));
+        if i == 34 {
+            assert_eq!(case["status"], "failed");
+            assert!(case["error"].as_str().unwrap().contains("nonexistent"));
+        } else {
+            assert_eq!(case["status"], "ok");
+            let result = run.read(case["file"].as_str().unwrap());
+            assert_eq!(result["history"], first["history"]);
+            assert_eq!(result["accepted"], first["accepted"]);
+        }
+    }
+}
+
+#[test]
 fn concurrent_suite_preserves_order_and_isolates_failed_records() {
     let (model, mut suite) = fixture("d1");
     let single = Run::new(&model, &suite).ok();
@@ -1162,6 +1259,44 @@ fn condensed_gravity_matches_independent_records_after_changes_and_failure() {
 #[test]
 fn sparse_gravity_matches_independent_records_after_changes_and_failure() {
     verify_gravity_isolation("cuda", "sparse");
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn structural_workspace_policy_is_local_to_the_cli_and_respects_overrides() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let input = &mut suite["cases"][0]["input"];
+    input["linear_solver"] = json!("sparse");
+    let target = reference("s1-nonlinear");
+    for (external, library, expected) in [
+        (false, false, ":4096:1"),
+        (false, true, "library"),
+        (true, false, "environment"),
+        (true, true, "environment"),
+    ] {
+        let run = Run::new(&model, &suite);
+        let mut cmd = run.command();
+        cmd.args(["--backend", "cuda"])
+            .env_remove("CUBLAS_WORKSPACE_CONFIG");
+        if library {
+            cmd.arg("--cuda-library-defaults");
+        }
+        if external {
+            cmd.env("CUBLAS_WORKSPACE_CONFIG", ":4096:8");
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(run.read("manifest.json")["cuda_workspace"], expected);
+        check_record(
+            &run.read("case-0000.json")["history"],
+            &target["pulse"],
+            &suite["cases"][0]["input"],
+        );
+    }
 }
 
 #[cfg(feature = "cuda")]

@@ -72,6 +72,12 @@ struct Args {
     steps: Option<usize>,
     #[arg(long)]
     threads: Option<usize>,
+    /// Keep the library's workspace policy for structural CUDA runs.
+    #[arg(long)]
+    cuda_library_defaults: bool,
+    /// Cap structural CUDA workers by estimated solver MiB above the device context.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+    cuda_memory_mib: Option<u32>,
     #[arg(long, default_value_t = 1.)]
     mu: f64,
     #[arg(long, default_value_t = 4.)]
@@ -91,6 +97,15 @@ struct Args {
 fn main() -> Result<()> {
     let matches = Args::command().get_matches();
     let a = Args::from_arg_matches(&matches)?;
+    let structural_cuda = matches!((a.analysis, a.backend), (Analysis::Structure, Mode::Cuda));
+    ensure!(
+        structural_cuda || !a.cuda_library_defaults,
+        "--cuda-library-defaults requires --analysis structure --backend cuda"
+    );
+    ensure!(
+        structural_cuda || a.cuda_memory_mib.is_none(),
+        "--cuda-memory-mib requires --analysis structure --backend cuda"
+    );
     if matches!(a.analysis, Analysis::Structure) {
         for id in matches.ids() {
             if matches.value_source(id.as_str()) == Some(ValueSource::CommandLine) {
@@ -103,6 +118,8 @@ fn main() -> Result<()> {
                             | "suite"
                             | "out"
                             | "threads"
+                            | "cuda_library_defaults"
+                            | "cuda_memory_mib"
                             | "checkpoint_every"
                             | "resume_from"
                     ),
@@ -114,6 +131,27 @@ fn main() -> Result<()> {
         let (Some(model), Some(suite), Some(out)) = (&a.model, &a.suite, &a.out) else {
             anyhow::bail!("--analysis structure requires --model, --suite and --out");
         };
+        let cuda = structural_cuda.then(|| {
+            // cuBLAS creates a workspace pool per handle, including the
+            // handle internal to cuSOLVER. One stream uses each handle.
+            let key = "CUBLAS_WORKSPACE_CONFIG";
+            let workspace = if std::env::var_os(key).is_some() {
+                "environment"
+            } else if a.cuda_library_defaults {
+                "library"
+            } else {
+                // SAFETY: this is single-threaded CLI startup, before any
+                // CUDA, Rayon or other worker initialization. Never change
+                // the process environment from a library or a suite worker.
+                unsafe { std::env::set_var(key, ":4096:1") };
+                ":4096:1"
+            };
+            structure::CudaOptions {
+                workspace,
+                #[cfg(feature = "cuda")]
+                memory_mib: a.cuda_memory_mib,
+            }
+        });
         return structure::run(
             model,
             suite,
@@ -121,7 +159,7 @@ fn main() -> Result<()> {
             a.threads,
             a.checkpoint_every,
             a.resume_from.as_deref(),
-            matches!(a.backend, Mode::Cuda),
+            cuda,
         );
     }
     ensure!(
