@@ -30,21 +30,24 @@ def write(name, data):
     (HERE / f"{name}.json").write_text("{\n" + ",\n".join(rows) + "\n}\n")
 
 
-def frame():
+def frame(stories=3, bays=2):
+    if stories < 1 or bays not in (2, 4, 6, 8):
+        raise ValueError("Use positive story counts and 2, 4, 6 or 8 bays")
+    middle = bays // 2
     nodes, members, constraints = [], [], []
-    for floor in range(4):
+    for floor in range(stories + 1):
         ids = []
-        for i in range(3):
-            for j in range(3):
+        for i in range(bays + 1):
+            for j in range(bays + 1):
                 name = f"{floor}{i}{j}"
                 node = {"id": name, "xyz": [6 * i, 6 * j, round(3.6 * floor, 2)]}
                 nodes.append(node)
                 if floor == 0:
                     node["fixed"] = DOFS
                     continue
-                mass = 12000 + i * 3000
+                mass = 12000 + i * (6000 // bays)
                 node["mass"] = [mass, mass, 0, 0, 0, 0]
-                if (i, j) != (1, 1):
+                if (i, j) != (middle, middle):
                     ids.append(name)
                 col = {
                     "kind": "beam",
@@ -76,7 +79,9 @@ def frame():
                             {"id": f"{other}-{name}", "nodes": [other, name], "section": section}
                         )
         if floor:
-            constraints.append({"kind": "diaphragm", "master": f"{floor}11", "slaves": ids})
+            constraints.append(
+                {"kind": "diaphragm", "master": f"{floor}{middle}{middle}", "slaves": ids}
+            )
     return {
         "version": 1,
         "units": "SI",
@@ -86,19 +91,20 @@ def frame():
     }
 
 
-def nonlinear():
-    model = frame()
+def nonlinear(stories=3, bays=2):
+    model = frame(stories, bays)
+    middle = str(bays // 2) * 2
     model["springs"] = []
     xyz = {node["id"]: node["xyz"] for node in model["nodes"]}
     for member in model["members"]:
         a, b = member["nodes"]
-        if a[0] != b[0]:
+        if a[:-2] != b[:-2]:
             member["p_delta"] = True
             continue
         # Add flexibility at the ends framing into each floor's middle column.
         # Those column joints are retained nodes in both constraint handlers.
         for i, end in enumerate([a, b]):
-            if end[1:] != "11":
+            if end[-2:] != middle:
                 continue
             axis = "ry" if xyz[a][0] != xyz[b][0] else "rx"
             duplicate = f"end-{member['id']}"

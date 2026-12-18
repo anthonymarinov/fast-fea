@@ -44,6 +44,8 @@ enum LinearSolver {
 pub struct Input {
     #[serde(default)]
     linear_solver: LinearSolver,
+    #[serde(default = "default_rtol")]
+    equilibrium_rtol: f64,
     dt_s: f64,
     ground_xy_m_s2: Vec<[f64; 2]>,
     #[serde(default = "unit_scale")]
@@ -73,6 +75,9 @@ pub struct Input {
     story_cuts: BTreeMap<String, Vec<String>>,
 }
 
+fn default_rtol() -> f64 {
+    1e-10
+}
 fn default_limit() -> u32 {
     20
 }
@@ -103,6 +108,7 @@ struct Integrator<'a> {
     cache: Option<Factors>,
     linear_solver: LinearSolver,
     factorizations: usize,
+    equilibrium_rtol: f64,
     newton: Newton,
     profile: Option<Profile>,
 }
@@ -150,6 +156,7 @@ impl<'a> Integrator<'a> {
             cache: None,
             linear_solver: input.linear_solver,
             factorizations: 0,
+            equilibrium_rtol: input.equilibrium_rtol,
             newton: input.newton,
             profile: input.profile.then(Profile::default),
         })
@@ -295,7 +302,7 @@ impl<'a> Integrator<'a> {
                     r.is_finite() && scale.is_finite(),
                     "nonfinite residual at equation {i}"
                 );
-                let ratio = r.abs() / (1e-7 + 1e-10 * scale);
+                let ratio = r.abs() / (1e-7 + self.equilibrium_rtol * scale);
                 if ratio > worst.0 {
                     worst = (ratio, i);
                 }
@@ -650,6 +657,10 @@ impl Input {
         ensure!(
             (1..=100).contains(&self.max_iterations) && self.max_cutbacks <= 12,
             "invalid Newton or cutback limits"
+        );
+        ensure!(
+            self.equilibrium_rtol > 0. && self.equilibrium_rtol <= default_rtol(),
+            "equilibrium_rtol must be positive and at most 1e-10"
         );
         if matches!(self.linear_solver, LinearSolver::Dense) {
             ensure!(

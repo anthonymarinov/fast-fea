@@ -1,0 +1,126 @@
+"""Generate a larger frame, check signed histories and time fresh processes."""
+
+import argparse
+import json
+import subprocess
+import time
+from pathlib import Path
+
+from cases import motion, nonlinear
+from measure import ROOT, check, require
+
+
+def generate(stories, bays):
+    model = nonlinear(stories, bays)
+    center = str(bays // 2) * 2
+    corner = str(bays) * 2
+    floors = range(1, stories + 1)
+    drifts = [[f"{f - 1}{center}", f"{f}{center}"] for f in floors]
+    drifts.append([f"{stories - 1}{corner}", f"{stories}{corner}"])
+    suite = motion(model, [f"{stories}{center}", f"{stories}{corner}"], drifts)
+    data = suite["cases"][0]["input"]
+    data["story_cuts"] = {
+        f"story-{f}": [f"{f - 1}{i}{j}-{f}{i}{j}" for i in range(bays + 1) for j in range(bays + 1)]
+        for f in floors
+    }
+    return model, suite
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--stories", type=int, default=3)
+    parser.add_argument("--bays", type=int, default=2)
+    parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/fast-fea")
+    parser.add_argument(
+        "--reference", type=Path, help="Existing OpenSees output for this exact input"
+    )
+    parser.add_argument("--dense", action="store_true")
+    args = parser.parse_args()
+    require(args.repeat >= 1, "repeat must be positive")
+    model, suite = generate(args.stories, args.bays)
+    out = args.out
+    out.mkdir(parents=True, exist_ok=False)
+    model_path = out / "model.json"
+    model_path.write_text(json.dumps(model))
+    case = suite["cases"][0]
+    if args.reference:
+        reference = json.loads(args.reference.read_text())
+        require(
+            reference["model"] == model and reference["case"] == case, "reference input mismatch"
+        )
+    else:
+        from reference import evaluate, ops
+
+        reference = {
+            "model": model,
+            "case": case,
+            "opensees": ops.version(),
+            "response": evaluate(model, case),
+        }
+        (out / "reference.json").write_text(json.dumps(reference, allow_nan=False))
+        ops.wipe()
+    target = reference["response"]
+    data = case["input"]
+    method = "dense" if args.dense else "sparse"
+    results = {
+        "stories": args.stories,
+        "bays": args.bays,
+        "opensees": reference["opensees"],
+        "runs": [],
+    }
+    data.update(newton="modified", linear_solver=method, equilibrium_rtol=1e-12)
+    for k in range(args.repeat + 1):
+        profile = k == args.repeat
+        data["profile"] = profile
+        folder = out / ("profile" if profile else f"run-{k}")
+        path = folder.with_suffix(".json")
+        path.write_text(json.dumps(suite))
+        start = time.perf_counter()
+        subprocess.run(
+            [
+                args.binary,
+                "--analysis",
+                "structure",
+                "--model",
+                model_path,
+                "--suite",
+                path,
+                "--out",
+                folder,
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        wall = time.perf_counter() - start
+        m = json.loads((folder / "manifest.json").read_text())
+        case_result = json.loads((folder / m["cases"][0]["file"]).read_text())
+        require(
+            m["failed"] == 0 and case_result["linear_solver"] == method,
+            "backend or status mismatch",
+        )
+        error = check(case_result, target, len(data["ground_xy_m_s2"]), data["dt_s"])
+        row = {
+            "solver_wall_s": wall,
+            "checked_wall_s": time.perf_counter() - start,
+            "factors": case_result["dynamic_factorizations"],
+            "error": error,
+        }
+        if profile:
+            results.update(
+                profile=case_result["profile"],
+                solver=method,
+                equations=m["equations"],
+                entries=m["entries"],
+                members=m["members"],
+                springs=len(model["springs"]),
+            )
+        else:
+            results["runs"].append(row)
+    (out / "results.json").write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
+    print(out / "results.json")
+
+
+if __name__ == "__main__":
+    main()
