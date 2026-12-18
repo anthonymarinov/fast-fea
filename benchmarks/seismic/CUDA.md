@@ -1,10 +1,10 @@
-# Hybrid CUDA frame experiment
+# Hybrid CUDA frame solves
 
-**The CPU was faster on all four short records.** Every run passed the OpenSees checks. The GPU experiment establishes a working path for pivoted linear solves during nonlinear response histories. The frame state, element evaluation, Newton controller and verification remain on the CPU.
+**Record length matters.** On a synthetic 3,000-equation frame with 270 steps, checked wall time fell from 3.116 s on CPU to 2.116 s on GPU, a **1.47× speedup** with the same row-update algorithm. On a 984-equation frame with 90 steps the CPU finished in 156 ms and CUDA took 685 ms. The nonlinear state, force evaluation, Newton controller and verification still run on the CPU. These are numerical benchmarks, with no project calibration or comparison to a commercial workflow.
 
 ## Try it
 
-Use the [CUDA build prerequisites](../../README.md#run-a-solve) and install the CUDA runtime libraries including [NVIDIA cuSOLVER](https://docs.nvidia.com/cuda/cusolver/index.html). From the repository root, use a fresh output directory.
+Follow the [CUDA build instructions](../../README.md#run-a-solve) and install the CUDA runtime libraries including [NVIDIA cuSOLVER](https://docs.nvidia.com/cuda/cusolver/index.html). Use a fresh output directory.
 
 ```sh
 cargo build --release --locked --features cuda
@@ -13,41 +13,102 @@ target/release/fast-fea --analysis structure --backend cuda \
   --suite benchmarks/seismic/s1-nonlinear-suite.json --out runs/s1-cuda
 ```
 
-The manifest must identify `cuda` and `hybrid-cusolver-lu`. A case that performed device work reports `linear_solver` as `cuda_dense` and includes a `gpu` object with the device name, explicit buffer allocation, transfer bytes, factorization and solve calls and status reads. Counters cover the current process including gravity. A completed checkpoint can be restored without new GPU work. Inspect counters before claiming GPU execution.
+The manifest identifies `cuda` and `hybrid-cusolver-lu`. Only history cases run on CUDA. Use `linear_solver` in each case's `input` to select the method.
 
-- The [CUDA wrapper](../../src/structure/cuda.rs) sends a fixed array of column-major offsets once per workspace. Each factorization uploads the stored sparse values. A [Rust PTX kernel](../../kernels/src/lib.rs) scatters them into a zeroed dense device matrix.
-- cuSOLVER computes a double-precision LU with partial pivoting and solves each correction on the same stream. The factor and workspace remain on the device between compatible solves. The host checks library status, pivot failures, the linear residual and the updated nonlinear equilibrium. Device errors never select a CPU fallback.
-- Only history cases are supported. Omit `linear_solver` or specify `dense`. CPU sparse LU remains the default for CPU jobs. The CUDA experiment limits the dense buffer to 4,096 equations. Each worker checks available memory for its explicit buffers and owns a stream and solver handle. CUDA defaults to one worker. Concurrent workers can still compete for memory.
-- The device allocation count excludes driver and library overhead. Status reads count explicit host checks. Transfer counters cover the application arrays and status values. They exclude internal library traffic. No complete device-resident nonlinear path has been measured.
+| Setting | CPU | CUDA |
+|---|---|---|
+| Omitted | Sparse pivoted LU | Condensed where eligible, otherwise dense |
+| `sparse` | Sparse pivoted LU | Unsupported |
+| `dense` | Full pivoted LU up to 512 equations | Full pivoted cuSOLVER LU |
+| `condensed` | Sparse anchor and dense update | Dense anchor and dense update on GPU |
+
+CUDA and explicit condensation are limited to 4,096 independent equations. Condensation requires at least one changing row and fewer than half the equations potentially affected. This threshold limits the size of the reduced system. It does not guarantee faster execution. The dense GPU method can still win on small frames. For the 102-equation fixture, prefer CPU for short records.
+
+## How the update works
+
+At a fixed time increment and fixed damping, only [hinge and geometric stiffness entries](../../src/structure/nonlinear.rs) can vary between tangent refreshes. The compiled model stores their unique positions, grouped by reduced equation. Changes in axial force make some couplings nonsymmetric.
+
+1. Factor the first tangent `A₀` with partial pivoting. Let `E` select the changing rows and `B` contain the sparse differences from those rows of `A₀`. The new tangent is `A = A₀ + E B`.
+2. On the first nonzero change, solve `A₀ H = E` for all selected columns together. Keep `H` and the factors on the device. Each further refresh uploads only the entries of `B` and factors `I + B H`.
+3. For each correction solve `A₀ y = b`, then `(I + B H) z = B y`. Recover `x = y − H z`. Substitution gives `A x = b` without forming an inverse. When the tangent equals the anchor, skip the reduced solve.
+4. Check the full original sparse equations on the host. A singular reduced pivot or failed recovery check on CUDA triggers a full pivoted GPU factorization for the current and remaining refreshes of the record. A failed full solve propagates to the step controller. CUDA errors never switch a record to CPU.
+
+Gravity, a changed step size including a cutback, a fresh motion and a checkpoint restore all require fresh numerical factors. Each suite worker keeps one stream, cuSOLVER handle and compatible allocations between successful records. A failed analysis drops its workspace. The default is one CUDA worker. Each allocation is checked against available memory, but simultaneous workers can compete for resources. A device-wide memory scheduler remains open.
+
+[GPU wrapper](../../src/structure/cuda.rs) · [Row updates](../../src/structure/cuda/update.rs) · [Rust PTX kernels](../../kernels/src/structure.rs) · [CPU comparison](../../src/structure/condensed.rs) · [Recovery and isolation tests](../../tests/structure.rs)
+
+## Reading device counters
+
+- A history that uses the GPU reports `cuda_condensed` or `cuda_dense` and a `gpu` object. A completed checkpoint can restore without any device work. Check the counters before counting an analysis as GPU execution.
+- Counters cover the current record in this process, including gravity. `factorizations` counts cuSOLVER LU calls. Subtract `reduced_factorizations` to count full factors. `solves` counts full correction solves. `influence_solves` counts multiple-RHS setup calls and `reduced_solves` counts update solves. `full_retry` records the reason for a full-system retry when present. The integrator's `dynamic_factorizations` counts requested tangent refreshes after gravity, including updates with an exactly zero difference.
+- `update_rows` and `update_entries` describe the structural support of changes. `workspace_reused` indicates buffer reuse from an earlier record. `allocated_bytes` counts explicit device buffers, excluding driver and library allocations. Transfer bytes include application arrays and status values, excluding internal library traffic.
+- `status_reads` counts checked library results and `status_batches` counts host reads of those results. Full and reduced correction solves share a status transfer. Neither count includes all implicit synchronizations.
 
 ## End-to-end results
 
-Measured on 17 December 2026 using the solver at `7d40053` with an AMD Ryzen 7 3700X, an RTX 5060 Ti, driver 620.85.02, Linux x86-64 and OpenSees 3.8.0. Each cell is the median checked wall time in milliseconds over three fresh processes. The file links contain the samples, hashes and separate profiling runs. The CPU dense path is capped at 512 equations.
+Measured on 17 December 2026 at `f48b939` using an AMD Ryzen 7 3700X, an RTX 5060 Ti, driver 620.85.02, Linux x86-64 and OpenSees 3.8.0. All methods used one CUDA-enabled binary and modified Newton. Each cell is the median checked wall time in **milliseconds** over three fresh processes. Method order rotates. Time includes process startup and teardown, device initialization, setup, gravity, transfers, output and Python verification. Generating the independent OpenSees histories is outside the timer. Device and filesystem caches were uncontrolled. Each linked file includes individual timings, hashes, errors and a separate profile per method.
 
-| Stories | Bays in each direction | Equations | Sparse CPU | Dense CPU | Hybrid CUDA |
-|---:|---:|---:|---:|---:|---:|
-| [3](results/scale-3-2.json) | 2 | 102 | 61.54 | 25.63 | 459.74 |
-| [8](results/scale-8-2.json) | 2 | 272 | 233.39 | 137.42 | 623.22 |
-| [6](results/scale-6-4.json) | 4 | 492 | 237.01 | 441.76 | 740.85 |
-| [12](results/scale-12-4.json) | 4 | 984 | 508.48 | — | 1,526.61 |
+| Stories × bays per direction | Equations | Steps | CPU sparse | CPU dense | CPU condensed | CUDA dense | CUDA condensed |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [3 × 2](results/condensed-3-2.json) | 102 | 90 | 58.77 | 24.12 | 15.15 | 442.91 | 490.15 |
+| [8 × 2](results/condensed-8-2.json) | 272 | 90 | 221.34 | 134.56 | 45.77 | 571.43 | 529.00 |
+| [6 × 4](results/condensed-6-4.json) | 492 | 90 | 231.81 | 435.60 | 64.93 | 729.40 | 563.43 |
+| [12 × 4](results/condensed-12-4.json) | 984 | 90 | 508.45 | — | 156.33 | 1,512.78 | 684.72 |
+| [20 × 4](results/condensed-20-4.json) | 1,640 | 90 | 857.71 | — | 352.85 | 3,540.75 | 873.55 |
+| [12 × 6](results/condensed-12-6.json) | 1,848 | 90 | 5,145.65 | — | 542.01 | 4,309.97 | 856.41 |
+| [12 × 8](results/condensed-12-8.json) | 3,000 | 90 | — | — | 1,265.27 | — | 1,170.69 |
+| [12 × 8](results/condensed-12-8-long.json) | 3,000 | 270 | — | — | 3,115.54 | — | 2,115.70 |
 
-Each configuration ran the same 90-step paired synthetic pulse with modified Newton. The runner rotates method order and uses the same CUDA-enabled binary for all methods. Time includes process launch, setup, gravity, input and output, device initialization, transfers and Python verification. Preparing the independent OpenSees reference is outside the timer. Device and filesystem caches were uncontrolled. The geometry and sparsity change with the story and bay counts. These measurements do not predict throughput for a real earthquake suite.
+The 90-step histories use a 1.8 s paired synthetic pulse at 0.02 s intervals. The 270-step history repeats the acceleration three times without resetting displacement, velocity, hinge state or work. The two 3,000-equation runs compare only the matched update methods. Dashes indicate unmeasured cases. Changing the bay count changes the sparsity pattern, so these measurements do not establish a general equation-count threshold.
 
-The slowest phase varied by model. For the 102-equation GPU profile, setup through gravity took 283 ms, including device initialization. At 984 equations, the dynamic factorization phase alone took 791 ms on GPU and 345 ms with sparse CPU LU. Only 20,132 entries of that 968,256-entry dense matrix belong to the original graph. The GPU profile recorded 30,017,808 bytes sent to the device, 2,237,472 bytes returned and 456 status reads. Keeping the sparsity pattern and amortizing initialization across many records are the next experiments. A crossover was not observed.
+**Where the time went.** In the 984-equation CUDA profiles, the update used 108 rows and 2,922 potentially changing entries. Dynamic factor time fell from 791 to 40 ms and host-to-device traffic fell from 30.02 to 6.59 MB. Solve and residual-check time grew from 74 to 99 ms. Explicit GPU memory grew from 8.01 to 8.99 MB. Full-frame LU still requires quadratic storage.
 
-### Accuracy and reproducibility
+On the 270-step GPU profile, cuSOLVER performed two full and 513 reduced factorizations. Full and reduced backsolves with host verification took 805 ms after gravity, compared with 233 ms for dynamic factorization. Gravity including setup of the GPU took 491 ms. Reducing full-frame solve cost is the next priority.
 
-The original 12-story modified-Newton run missed one absolute shear comparison by about 0.000006 N. Tightening the OpenSees reference convergence test did not explain it. Full Newton passed. The scaling runs use `equilibrium_rtol = 1e-12` for all methods, retaining the original [verification limits](MEASUREMENTS.md#numerical-evidence-and-limits). The largest measured normalized channel error was below 4 × 10⁻¹³. The prior [S1 CPU measurements](MEASUREMENTS.md) used the default criterion and a different binary. Compare methods within each experiment.
+## Eleven-motion suite
 
-With the [OpenSees environment](README.md#verification-and-timing) available, run the following from the repository root.
+The [suite runner](throughput.py) varies the two pulse frequencies across eleven independent analyses on the 12-story, six-bay frame. Each motion includes gravity and its own material history. All 11 OpenSees references are computed separately. The [initial trials](results/condensed-suite.json) and [additional worker counts](results/condensed-tuning.json) include startup, all outputs, the slowest case, verification, workspace reuse counts and the largest normalized error. Times below are medians over three fresh processes using the same condensed method and the same worker count on each backend.
+
+| Workers | CPU checked seconds | CUDA checked seconds |
+|---:|---:|---:|
+| 1 | 5.383 | 4.266 |
+| 2 | 3.480 | 2.936 |
+| 4 | 2.362 | 2.070 |
+| 6 | 2.014 | 1.801 |
+| 8 | 2.127 | 1.808 |
+| 11 | 2.180 | 1.661 |
+
+The fastest tested CUDA run used eleven workers and the fastest CPU run used six. Comparing those medians gives **1.21×** for the complete suite. The roadmap's 3× pilot target remains open. These short synthetic motions share one model. They do not represent the duration, damage distribution or cutbacks of a partner suite.
+
+## Numerical checks
+
+All published trials and profiles passed the [existing numerical limits](MEASUREMENTS.md#numerical-evidence-and-limits) at every reporting time. They required no cutbacks or full GPU retries. The largest normalized channel error was below 4 × 10⁻¹². The verifier checks signed displacements, accelerations, drifts, shears, hinge rotations and moments, the time grid and the work ledger. All scaling trials use `equilibrium_rtol = 1e-12`. Different floating-point orders can change the number of Newton corrections and tangent refreshes. For example, the 270-step run used 502 CPU and 495 GPU dynamic refreshes. Compare the per-run counts with the histories.
+
+The regression tests separately exercise a singular update, a residual-triggered full retry, workspace isolation after a failed motion and an off-grid restart during hinge reversal. The restored S1 case reproduced the uninterrupted history and accepted grid exactly on the test GPU. NVIDIA Compute Sanitizer memcheck reported zero errors for the `frame_` kernels on nonlinear S1.
+
+## Reproduce
+
+With the [OpenSees environment](README.md#verification-and-timing) available, run from the repository root. Each command expects a new output directory. Use `--reference <path>/reference.json` to reuse saved reference data for the exact same inputs.
 
 ```sh
 cargo build --release --locked --features cuda
-for size in 3-2 8-2 6-4 12-4; do
+for size in 3-2 8-2 6-4 12-4 20-4 12-6; do
   .venv-seismic/bin/python benchmarks/seismic/scale.py \
     --stories "${size%-*}" --bays "${size#*-}" --repeat 3 --compare-cuda \
-    --out "runs/scale-$size"
+    --out "runs/update-$size"
 done
+for pulses in 1 3; do
+  .venv-seismic/bin/python benchmarks/seismic/scale.py \
+    --stories 12 --bays 8 --pulses "$pulses" --repeat 3 --compare-condensed \
+    --out "runs/update-12-8-$pulses"
+done
+.venv-seismic/bin/python benchmarks/seismic/throughput.py \
+  --workers 1 2 4 8 --repeat 3 --out runs/update-suite
+.venv-seismic/bin/python benchmarks/seismic/throughput.py \
+  --workers 6 11 --repeat 3 --reference runs/update-suite/reference.json \
+  --out runs/update-tuning
 ```
 
-[The runner](scale.py) saves each generated model, reference, input suite, output and timing summary. Pass `--reference runs/scale-12-4/reference.json` with the same dimensions and a new output directory to reuse an independent result. The runner checks the model and case before reuse. Omit `--compare-cuda` for sparse CPU only. Use `--dense` to run the bounded CPU dense solver alone.
+## Original dense experiment
+
+The initial cuSOLVER experiment at `7d40053` found no GPU crossover for the four original short records. The archived [102](results/scale-3-2.json), [272](results/scale-8-2.json), [492](results/scale-6-4.json) and [984](results/scale-12-4.json) equation runs preserve the original binary hashes and profiles. Use the matched runs above for current ratios.

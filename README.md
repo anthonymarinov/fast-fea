@@ -19,7 +19,7 @@ target/release/fast-fea --analysis structure --backend cpu \
 
 [Model and suite format](benchmarks/seismic/README.md) · [Checked CPU measurements](benchmarks/seismic/MEASUREMENTS.md)
 
-Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resume interrupted histories. The [experimental hybrid CUDA path](benchmarks/seismic/CUDA.md) offloads pivoted LU and backsolves to cuSOLVER. CPU was faster on all four measured short records and remains the default. The synthetic fixtures check numerical agreement with OpenSees. Project validation remains open.
+Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resume interrupted histories. The [hybrid CUDA solver](benchmarks/seismic/CUDA.md) reuses a pivoted frame factorization and solves smaller systems for the nonlinear rows. Set `linear_solver` to `"condensed"` for the same update on CPU or GPU. CPU remains the default. Startup and record length affect which backend wins. The synthetic fixtures check numerical agreement with OpenSees. Project validation remains open.
 
 [Technical design](docs/seismic/design.md) · [Implementation roadmap](docs/seismic/roadmap.md) · [Industry research and CPU profiles](research/seismic/README.md)
 
