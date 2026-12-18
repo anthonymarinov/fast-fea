@@ -677,3 +677,46 @@ fn restart_by_case_id_rejects_corruption_and_changes_to_physics() {
     assert_eq!(m["cases"][1]["status"], "ok");
     Run::new(&model, &suite).error(&["--checkpoint-every", "0"], "must be positive");
 }
+
+#[test]
+fn residual_window_uses_quiet_samples_and_reports_remaining_oscillation() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    suite["cases"][0]["input"]["residual_window_s"] = json!([1.4, 1.8]);
+    let result = Run::new(&model, &suite).ok();
+    let expected = reference("s1-nonlinear");
+    for (i, r) in result["history"]["drifts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let residual = &r["residual"];
+        compare_vectors(&residual["window_s"], &json!([1.4, 1.8]), 1e-12);
+        for d in 0..2 {
+            let xs: Vec<_> = (70..=90)
+                .map(|j| expected["pulse"]["drifts"][i][j][d].as_f64().unwrap())
+                .collect();
+            let avg = (xs.iter().sum::<f64>() - 0.5 * (xs[0] + xs[20])) / 20.;
+            check(&residual["mean_xy"][d], avg, 1e-10);
+            check(
+                &residual["min_xy"][d],
+                xs.iter().copied().fold(f64::INFINITY, f64::min),
+                1e-10,
+            );
+            check(
+                &residual["max_xy"][d],
+                xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                1e-10,
+            );
+        }
+    }
+    for invalid in [[0., 1.8], [1.4, 1.4], [1.41, 1.8], [1.4, 2.]] {
+        suite["cases"][0]["input"]["residual_window_s"] = json!(invalid);
+        let bad = Run::new(&model, &suite);
+        bad.error(&[], "1 structural cases failed");
+        assert!(bad.read("manifest.json")["cases"][0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("residual"));
+    }
+}

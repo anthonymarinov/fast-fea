@@ -68,6 +68,8 @@ pub struct Input {
     #[serde(default)]
     drifts: Vec<[String; 2]>,
     #[serde(default)]
+    residual_window_s: Option<[f64; 2]>,
+    #[serde(default)]
     story_cuts: BTreeMap<String, Vec<String>>,
 }
 
@@ -409,6 +411,45 @@ struct Drift {
     height: f64,
     xy: Vec<[f64; 2]>,
     peak: [Peak; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    residual: Option<Residual>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Residual {
+    window_s: [f64; 2],
+    mean_xy: [f64; 2],
+    min_xy: [f64; 2],
+    max_xy: [f64; 2],
+}
+
+impl Drift {
+    fn summarize(&mut self, times: &[f64], [start, end]: [usize; 2]) {
+        let samples = &self.xy[start..=end];
+        // Integrate the same piecewise-linear reporting history for every
+        // stepping strategy. Include the oscillation range in the window.
+        let mean_xy = std::array::from_fn(|d| {
+            samples
+                .windows(2)
+                .map(|a| 0.5 * a[0][d] + 0.5 * a[1][d])
+                .sum::<f64>()
+                / (end - start) as f64
+        });
+        let min_xy =
+            std::array::from_fn(|d| samples.iter().map(|a| a[d]).fold(f64::INFINITY, f64::min));
+        let max_xy = std::array::from_fn(|d| {
+            samples
+                .iter()
+                .map(|a| a[d])
+                .fold(f64::NEG_INFINITY, f64::max)
+        });
+        self.residual = Some(Residual {
+            window_s: [times[start], times[end]],
+            mean_xy,
+            min_xy,
+            max_xy,
+        });
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -467,6 +508,7 @@ impl Report {
                 height,
                 xy: vec![],
                 peak: Default::default(),
+                residual: None,
             });
         }
         let member_ids: BTreeMap<_, _> = model
@@ -567,6 +609,29 @@ impl Report {
 }
 
 impl Input {
+    fn residual_window(&self) -> Result<Option<[usize; 2]>> {
+        let Some(times) = self.residual_window_s else {
+            return Ok(None);
+        };
+        let samples = times.map(|t| t / self.dt_s);
+        ensure!(
+            !self.drifts.is_empty()
+                && samples.iter().all(|&x| x >= 0.
+                    && x.round() < self.ground_xy_m_s2.len() as f64
+                    && (x - x.round()).abs() < 1e-8),
+            "residual_window_s requires drift channels and times on the reporting grid"
+        );
+        let [start, end] = samples.map(|x| x.round() as usize);
+        ensure!(start < end, "residual window must have positive duration");
+        ensure!(
+            self.ground_xy_m_s2[start..]
+                .iter()
+                .all(|pair| (0..2).all(|d| pair[d] == 0. || self.scale_xy[d] == 0.)),
+            "residual window must follow the final nonzero ground acceleration"
+        );
+        Ok(Some([start, end]))
+    }
+
     pub fn run(&self, model: &Model, checkpoint: Option<&Checkpoint>) -> Result<Value> {
         ensure!(
             self.ground_xy_m_s2.len() >= 2 && self.ground_xy_m_s2[0] == [0.; 2],
@@ -592,6 +657,7 @@ impl Input {
                 "dense history solver limited to 512 equations"
             );
         }
+        let window = self.residual_window()?;
         let layout = Report::new(model, self)?;
         let saved = checkpoint
             .map(Checkpoint::load::<Progress>)
@@ -694,6 +760,11 @@ impl Input {
         }
         if let Some(file) = checkpoint {
             file.save(&progress)?;
+        }
+        if let Some(window) = window {
+            for drift in &mut progress.report.drifts {
+                drift.summarize(&progress.report.time_s, window);
+            }
         }
         Ok(
             json!({"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
