@@ -98,11 +98,8 @@ impl Update {
             unsafe {
                 call.launch(LaunchConfig::for_num_elems(self.rank))?;
             }
-            d.solve(full, &mut self.influence, 0)?;
-            ensure!(
-                d.status("getrs", 1)? == 0,
-                "cuSOLVER influence solve failed"
-            );
+            d.solve(full, &mut self.influence)?;
+            ensure!(d.status("getrs")? == 0, "cuSOLVER influence solve failed");
             d.stats.influence_solves += 1;
             self.initialized = true;
         }
@@ -140,7 +137,7 @@ impl Update {
         unsafe {
             call.launch(LaunchConfig::for_num_elems(self.rank))?;
         }
-        d.solve(&self.reduced, &mut self.rhs, 1)?;
+        d.solve(&self.reduced, &mut self.rhs)?;
         d.stats.reduced_solves += 1;
         let mut call = d.handle.stream().launch_builder(&self.recover);
         call.arg(&self.n)

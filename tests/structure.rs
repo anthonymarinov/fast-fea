@@ -776,8 +776,13 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
         assert!(calls >= 90 && solves >= calls);
         let reduced = gpu["reduced_solves"].as_u64().unwrap();
         let influence = gpu["influence_solves"].as_u64().unwrap();
-        assert_eq!(gpu["status_reads"], calls + solves + reduced + influence);
-        assert_eq!(gpu["status_batches"], calls + solves + influence);
+        assert_eq!(gpu["status_reads"], calls + reduced + influence);
+        assert_eq!(gpu["triangular_solves"], 2 * solves);
+        assert_eq!(
+            gpu["permutation_builds"],
+            calls - gpu["reduced_factorizations"].as_u64().unwrap()
+        );
+        assert_eq!(gpu["status_batches"], calls + reduced + influence);
         assert!(gpu.get("full_retry").is_none());
         if i == 1 {
             assert_eq!(gpu["update_rows"], 27);

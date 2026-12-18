@@ -5,6 +5,7 @@ use super::condensed::Rows;
 use super::linear::System;
 use anyhow::{ensure, Context, Result};
 use cudarc::{
+    cublas::{sys as blas, CudaBlas},
     cusolver::{sys, DnHandle},
     driver::{
         CudaContext, CudaFunction, CudaSlice, DevicePtr, DevicePtrMut, LaunchConfig, PushKernelArg,
@@ -27,6 +28,8 @@ pub struct Stats {
     solves: u64,
     status_reads: u64,
     status_batches: u64,
+    permutation_builds: u64,
+    triangular_solves: u64,
     workspace_reused: bool,
     update_rows: usize,
     update_entries: usize,
@@ -39,6 +42,7 @@ pub struct Stats {
 
 struct Device {
     handle: DnHandle,
+    blas: CudaBlas,
     info: CudaSlice<i32>,
     stats: Stats,
 }
@@ -57,6 +61,8 @@ pub struct Lu {
     entries: CudaSlice<f64>,
     full: Dense,
     rhs: CudaSlice<f64>,
+    permutation: Vec<usize>,
+    permuted: Vec<f64>,
     update: Option<Update>,
 }
 
@@ -77,24 +83,20 @@ fn budget(bytes: usize, free: usize) -> Result<()> {
 }
 
 impl Device {
-    // Separate slots allow the full and reduced solves to run back to
-    // back. Check both statuses in one read before exposing the result.
-    fn status(&mut self, operation: &str, count: usize) -> Result<i32> {
-        let mut info = [0i32; 2];
+    fn status(&mut self, operation: &str) -> Result<i32> {
+        let mut info = [0i32];
         let stream = self.handle.stream();
-        stream.memcpy_dtoh(&self.info.slice(..count), &mut info[..count])?;
+        stream.memcpy_dtoh(&self.info, &mut info)?;
         stream.synchronize()?;
-        self.stats.device_to_host_bytes += 4 * count as u64;
-        self.stats.status_reads += count as u64;
+        self.stats.device_to_host_bytes += 4;
+        self.stats.status_reads += 1;
         self.stats.status_batches += 1;
-        for &value in &info[..count] {
-            ensure!(
-                value >= 0,
-                "cuSOLVER {operation} rejected argument {}",
-                -value
-            );
-        }
-        Ok(info[0].max(info[1]))
+        ensure!(
+            info[0] >= 0,
+            "cuSOLVER {operation} rejected argument {}",
+            -info[0]
+        );
+        Ok(info[0])
     }
 
     fn factor(&mut self, lu: &mut Dense) -> Result<i32> {
@@ -121,10 +123,10 @@ impl Device {
             .context("cuSOLVER LU")?;
         }
         self.stats.factorizations += 1;
-        self.status("getrf", 1)
+        self.status("getrf")
     }
 
-    fn solve(&mut self, lu: &Dense, rhs: &mut CudaSlice<f64>, slot: usize) -> Result<()> {
+    fn solve(&mut self, lu: &Dense, rhs: &mut CudaSlice<f64>) -> Result<()> {
         let s = self.handle.stream();
         let columns = rhs.len() / lu.n as usize;
         ensure!(
@@ -135,8 +137,7 @@ impl Device {
             let (a, _a) = lu.matrix.device_ptr(s);
             let (p, _p) = lu.pivots.device_ptr(s);
             let (b, _b) = rhs.device_ptr_mut(s);
-            let mut status = self.info.slice_mut(slot..slot + 1);
-            let (i, _i) = status.device_ptr_mut(s);
+            let (i, _i) = self.info.device_ptr_mut(s);
             // RHS is a column-major n by columns array, solved in place.
             unsafe {
                 sys::cusolverDnDgetrs(
@@ -157,6 +158,20 @@ impl Device {
         }
         Ok(())
     }
+}
+
+/// Compose the ordered, one-based GETRF row swaps once. Each RHS is then
+/// gathered directly into the host transfer buffer in the pivoted order.
+fn permutation(pivots: &[i32]) -> Result<Vec<usize>> {
+    let mut order: Vec<_> = (0..pivots.len()).collect();
+    for (i, &pivot) in pivots.iter().enumerate() {
+        ensure!(
+            pivot > i as i32 && pivot <= pivots.len() as i32,
+            "invalid CUDA pivot {pivot} at row {i}"
+        );
+        order.swap(i, pivot as usize - 1);
+    }
+    Ok(order)
 }
 
 impl Dense {
@@ -206,18 +221,21 @@ impl Lu {
         static AVAILABLE: OnceLock<bool> = OnceLock::new();
         ensure!(
             *AVAILABLE.get_or_init(|| unsafe {
-                cudarc::driver::sys::is_culib_present() && sys::is_culib_present()
+                cudarc::driver::sys::is_culib_present()
+                    && sys::is_culib_present()
+                    && blas::is_culib_present()
             }),
-            "CUDA driver and cuSOLVER shared library are required"
+            "CUDA driver, cuBLAS and cuSOLVER shared libraries are required"
         );
         let ctx = CudaContext::new(0)?;
         let stream = ctx.new_stream()?;
         let module = ctx.load_module(Ptx::from_src(include_str!(env!("FEA_PTX"))))?;
-        let bytes = 12 * count + 8 * n + 8;
+        let bytes = 12 * count + 8 * n + 4;
         budget(bytes, ctx.mem_get_info()?.0)?;
         let mut device = Device {
             handle: DnHandle::new(stream.clone())?,
-            info: stream.alloc_zeros(2)?,
+            blas: CudaBlas::new(stream.clone())?,
+            info: stream.alloc_zeros(1)?,
             stats: Stats {
                 device: ctx.name()?,
                 allocated_bytes: bytes,
@@ -245,6 +263,8 @@ impl Lu {
             entries,
             full,
             rhs,
+            permutation: Vec::new(),
+            permuted: vec![0.; n],
             update,
         })
     }
@@ -293,6 +313,12 @@ impl Lu {
         }
         let pivot = self.device.factor(&mut self.full)?;
         ensure!(pivot == 0, "cuSOLVER getrf singular pivot {pivot}");
+        let stream = self.device.handle.stream();
+        let pivots = stream.clone_dtoh(&self.full.pivots)?;
+        stream.synchronize()?;
+        self.permutation = permutation(&pivots)?;
+        self.device.stats.permutation_builds += 1;
+        self.device.stats.device_to_host_bytes += (4 * pivots.len()) as u64;
         Ok(())
     }
 
@@ -322,25 +348,56 @@ impl Lu {
             rhs.len() == self.rhs.len() && rhs.iter().all(|v| v.is_finite()),
             "invalid CUDA right-hand side"
         );
-        self.device
-            .handle
-            .stream()
-            .memcpy_htod(rhs, &mut self.rhs)?;
+        for (dst, &index) in self.permuted.iter_mut().zip(&self.permutation) {
+            *dst = rhs[index];
+        }
+        let stream = self.device.handle.stream();
+        stream.memcpy_htod(&self.permuted, &mut self.rhs)?;
         self.device.stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
-        self.device.solve(&self.full, &mut self.rhs, 0)?;
-        let mut statuses = 1;
-        if let Some(u) = &mut self.update {
-            if u.active && self.device.stats.full_retry.is_none() {
-                u.correct(&mut self.device, &mut self.rhs)?;
-                statuses += 1;
+        {
+            use blas::{cublasDiagType_t::*, cublasFillMode_t::*, cublasOperation_t::CUBLAS_OP_N};
+            let (a, _a) = self.full.matrix.device_ptr(stream);
+            let (x, _x) = self.rhs.device_ptr_mut(stream);
+            let n = self.full.n;
+            // PA = LU. The lower triangle has implicit unit diagonal, the
+            // upper triangle owns the diagonal. Both solves run in place.
+            for (triangle, diagonal) in [
+                (CUBLAS_FILL_MODE_LOWER, CUBLAS_DIAG_UNIT),
+                (CUBLAS_FILL_MODE_UPPER, CUBLAS_DIAG_NON_UNIT),
+            ] {
+                unsafe {
+                    blas::cublasDtrsv_v2(
+                        *self.device.blas.handle(),
+                        triangle,
+                        CUBLAS_OP_N,
+                        diagonal,
+                        n,
+                        a as *const f64,
+                        n,
+                        x as *mut f64,
+                        1,
+                    )
+                }
+                .result()
+                .context("cuBLAS triangular solve")?;
+                self.device.stats.triangular_solves += 1;
             }
+        }
+        let reduced = self
+            .update
+            .as_mut()
+            .filter(|u| u.active && self.device.stats.full_retry.is_none());
+        let check_status = reduced.is_some();
+        if let Some(u) = reduced {
+            u.correct(&mut self.device, &mut self.rhs)?;
         }
         let stream = self.device.handle.stream();
         let answer = stream.clone_dtoh(&self.rhs)?;
-        ensure!(
-            self.device.status("getrs", statuses)? == 0,
-            "cuSOLVER solve failed"
-        );
+        if check_status {
+            ensure!(self.device.status("getrs")? == 0, "cuSOLVER solve failed");
+        } else {
+            stream.synchronize()?;
+        }
         self.device.stats.device_to_host_bytes += std::mem::size_of_val(rhs) as u64;
         self.device.stats.solves += 1;
         Ok(answer)
@@ -364,6 +421,14 @@ impl Lu {
 mod tests {
     use super::*;
     use crate::structure::linear::Assembly;
+    #[test]
+    fn repeated_pivot_positions_are_composed_in_order() {
+        assert_eq!(permutation(&[3, 3, 4, 4]).unwrap(), [2, 0, 3, 1]);
+        for bad in [[1, 1], [0, 2], [3, 2]] {
+            assert!(permutation(&bad).is_err());
+        }
+    }
+
     #[test]
     fn device_lu_pivots_reuses_factors_and_detects_singularity() {
         assert!(budget(100, 64).is_err());
