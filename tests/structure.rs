@@ -27,22 +27,22 @@ impl Run {
         fs::write(dir.join("suite.json"), suite.to_string()).unwrap();
         Self(dir)
     }
+    fn command(&self) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_fast-fea"));
+        cmd.current_dir(&self.0).args([
+            "--analysis",
+            "structure",
+            "--model",
+            "model.json",
+            "--suite",
+            "suite.json",
+            "--out",
+            "out",
+        ]);
+        cmd
+    }
     fn run(&self, extra: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_fast-fea"))
-            .current_dir(&self.0)
-            .args([
-                "--analysis",
-                "structure",
-                "--model",
-                "model.json",
-                "--suite",
-                "suite.json",
-                "--out",
-                "out",
-            ])
-            .args(extra)
-            .output()
-            .unwrap()
+        self.command().args(extra).output().unwrap()
     }
     fn read(&self, file: &str) -> Value {
         serde_json::from_slice(&fs::read(self.0.join("out").join(file)).unwrap()).unwrap()
@@ -1162,6 +1162,44 @@ fn condensed_gravity_matches_independent_records_after_changes_and_failure() {
 #[test]
 fn sparse_gravity_matches_independent_records_after_changes_and_failure() {
     verify_gravity_isolation("cuda", "sparse");
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn structural_workspace_policy_is_local_to_the_cli_and_respects_overrides() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let input = &mut suite["cases"][0]["input"];
+    input["linear_solver"] = json!("sparse");
+    let target = reference("s1-nonlinear");
+    for (external, library, expected) in [
+        (false, false, ":4096:1"),
+        (false, true, "library"),
+        (true, false, "environment"),
+        (true, true, "environment"),
+    ] {
+        let run = Run::new(&model, &suite);
+        let mut cmd = run.command();
+        cmd.args(["--backend", "cuda"])
+            .env_remove("CUBLAS_WORKSPACE_CONFIG");
+        if library {
+            cmd.arg("--cuda-library-defaults");
+        }
+        if external {
+            cmd.env("CUBLAS_WORKSPACE_CONFIG", ":4096:8");
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(run.read("manifest.json")["cuda_workspace"], expected);
+        check_record(
+            &run.read("case-0000.json")["history"],
+            &target["pulse"],
+            &suite["cases"][0]["input"],
+        );
+    }
 }
 
 #[cfg(feature = "cuda")]

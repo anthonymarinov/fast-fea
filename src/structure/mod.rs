@@ -76,6 +76,10 @@ fn write(path: &Path, data: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
+pub struct CudaOptions {
+    pub workspace: &'static str,
+}
+
 pub fn run(
     model_path: &Path,
     suite_path: &Path,
@@ -83,9 +87,10 @@ pub fn run(
     threads: Option<usize>,
     checkpoint_every: Option<usize>,
     resume_from: Option<&Path>,
-    cuda: bool,
+    cuda_options: Option<CudaOptions>,
 ) -> Result<()> {
     let start = Instant::now();
+    let cuda = cuda_options.is_some();
     let model_bytes =
         fs::read(model_path).with_context(|| format!("read {}", model_path.display()))?;
     let mut model = serde_json::from_slice::<Input>(&model_bytes)
@@ -177,10 +182,13 @@ pub fn run(
     } else {
         ("cpu", "faer-lu")
     };
-    let report = json!({"version":1,"backend":backend,"solver":solver,"workers":workers,
+    let mut report = json!({"version":1,"backend":backend,"solver":solver,"workers":workers,
         "joints":model.nodes.len(),"members":model.members.len(),"equations":model.system.graph.ncols(),
         "entries":model.system.k.len(),"setup_s":setup,"elapsed_s":start.elapsed().as_secs_f64(),
         "cases":cases,"failed":failed});
+    if let Some(options) = cuda_options {
+        report["cuda_workspace"] = json!(options.workspace);
+    }
     write(&manifest, &report)?;
     println!(
         "{}",
