@@ -35,7 +35,7 @@ struct Profile {
     recover_s: f64,
 }
 
-#[derive(Default, Copy, Clone, Deserialize, Serialize)]
+#[derive(Default, Copy, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum LinearSolver {
     #[default]
@@ -102,7 +102,17 @@ fn unit_scale() -> [f64; 2] {
     [1.; 2]
 }
 
-#[derive(Serialize, Deserialize)]
+/// One verified starting point per model. Its state is never advanced in
+/// place. Every record owns a deep copy, including the entire hinge history.
+pub(super) struct Gravity {
+    load: Vec<f64>,
+    rayleigh: [f64; 2],
+    rtol: f64,
+    solver: LinearSolver,
+    state: State,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 struct State {
     q: Vec<f64>,
     v: Vec<f64>,
@@ -129,6 +139,7 @@ struct Integrator<'a> {
     forces: Forces,
     elastic: Vec<f64>,
     gravity: Vec<f64>,
+    gravity_reused: bool,
     influence: [Vec<f64>; 2],
     cache: Option<Factors>,
     linear_solver: LinearSolver,
@@ -201,6 +212,7 @@ impl<'a> Integrator<'a> {
             damping,
             elastic: Vec::new(),
             gravity,
+            gravity_reused: false,
             influence,
             cache: None,
             linear_solver: input.linear_solver.unwrap_or_default(),
@@ -211,12 +223,57 @@ impl<'a> Integrator<'a> {
         })
     }
 
-    fn new(model: &'a Model, input: &Input, worker: Worker) -> Result<(Self, State)> {
-        let start = Instant::now();
-        let mut solver = Self::setup(model, input, worker)?;
-        solver.newton = Newton::Full;
-        solver.profile = None;
-        let n = model.system.graph.ncols();
+    fn gravity_state(&mut self, input: &Input) -> Result<State> {
+        // Gravity always uses full Newton, a fixed load ramp and a fixed
+        // correction limit. The motion and its integration grid enter later.
+        let eligible = match self.linear_solver {
+            LinearSolver::Condensed => true,
+            #[cfg(feature = "cuda")]
+            LinearSolver::CudaSparse => true,
+            _ => false,
+        };
+        let Some(cache) = self.model.gravity_cache.as_ref().filter(|_| eligible) else {
+            return self.solve_gravity();
+        };
+        let mut slot = cache
+            .lock()
+            .map_err(|_| anyhow::anyhow!("gravity cache poisoned"))?;
+        if let Some(entry) = &*slot {
+            if entry.solver == self.linear_solver
+                && entry.rtol == self.equilibrium_rtol
+                && entry.rayleigh == input.rayleigh
+                && entry.load == self.gravity
+            {
+                self.gravity_reused = true;
+                return Ok(entry.state.clone());
+            }
+            drop(slot);
+            return self.solve_gravity();
+        }
+        let state = self.solve_gravity()?;
+        // A full GPU retry changes the strategy for the rest of that record.
+        // Each subsequent record must exercise that decision independently.
+        #[cfg(feature = "cuda")]
+        if self
+            .worker
+            .gpu
+            .as_ref()
+            .is_some_and(|lu| lu.stats().full_retry.is_some())
+        {
+            return Ok(state);
+        }
+        *slot = Some(Gravity {
+            load: self.gravity.clone(),
+            rayleigh: input.rayleigh,
+            rtol: self.equilibrium_rtol,
+            solver: self.linear_solver,
+            state: state.clone(),
+        });
+        Ok(state)
+    }
+
+    fn solve_gravity(&mut self) -> Result<State> {
+        let n = self.model.system.graph.ncols();
         let mut state = State {
             internal: vec![0.; n],
             q: vec![0.; n],
@@ -224,17 +281,26 @@ impl<'a> Integrator<'a> {
             a: vec![0.; n],
             load: vec![0.; n],
             viscous: vec![0.; n],
-            springs: vec![SpringTrial::default(); model.effects.springs.len()],
+            springs: vec![SpringTrial::default(); self.model.effects.springs.len()],
         };
-        let increments = if model.effects.active() { 10 } else { 1 };
+        let increments = if self.model.effects.active() { 10 } else { 1 };
         for j in 1..=increments {
-            let p = solver
+            let p = self
                 .gravity
                 .iter()
                 .map(|f| f * f64::from(j) / f64::from(increments))
                 .collect();
-            state = solver.equilibrate(&state, p, 0., 30)?.0;
+            state = self.equilibrate(&state, p, 0., 30)?.0;
         }
+        Ok(state)
+    }
+
+    fn new(model: &'a Model, input: &Input, worker: Worker) -> Result<(Self, State)> {
+        let start = Instant::now();
+        let mut solver = Self::setup(model, input, worker)?;
+        solver.newton = Newton::Full;
+        solver.profile = None;
+        let state = solver.gravity_state(input)?;
         solver.factorizations = 0;
         // h changes from zero to the dynamic step. Keep the workspace,
         // invalidate the numeric factor through that change of h.
@@ -955,7 +1021,7 @@ impl Input {
         let gpu = Value::Null;
         *worker = solver.worker;
         Ok(
-            json!({"gpu":gpu,"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
+            json!({"gpu":gpu,"gravity_reused":solver.gravity_reused,"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
             "cutbacks":progress.rejected,"restored_steps":restored_steps,
             "dynamic_factorizations":solver.factorizations,"newton":self.newton,"linear_solver":solver.linear_solver,"profile":solver.profile}),
         )

@@ -1043,6 +1043,68 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
     }
 }
 
+fn verify_gravity_isolation(backend: &str, solver: &str) {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let mut pulse = suite["cases"][0].clone();
+    pulse["input"]["linear_solver"] = json!(solver);
+    let mut cases = vec![pulse; 8];
+    for (i, case) in cases.iter_mut().enumerate() {
+        case["id"] = json!(format!("motion-{i}"));
+    }
+    cases[1]["input"]["scale_xy"] = json!([-0.7, 0.6]);
+    cases[2]["input"]["rayleigh"] = json!([0.12, 0.002]);
+    cases[3]["input"]["gravity"] = json!({});
+    cases[4]["input"]["equilibrium_rtol"] = json!(1e-12);
+    cases[5]["input"]["subdivisions"] = json!(2);
+    cases[6]["input"]["max_iterations"] = json!(1);
+    suite["cases"] = json!(cases);
+    // A serial queue fixes the cache owner. The last record starts after
+    // a failed Newton iteration has discarded the previous workspace.
+    let run = Run::new(&model, &suite);
+    run.error(
+        &["--backend", backend, "--threads", "1"],
+        "1 structural cases failed",
+    );
+    assert_eq!(run.read("manifest.json")["cases"][6]["status"], "failed");
+    let first = run.read("case-0000.json");
+    for (i, case) in cases.iter().enumerate() {
+        if i == 6 {
+            continue;
+        }
+        let got = run.read(&format!("case-{i:04}.json"));
+        assert_eq!(got["gravity_reused"], matches!(i, 1 | 5 | 7));
+        let single =
+            Run::new(&model, &json!({"version":1,"cases":[case]})).ok_with(&["--backend", backend]);
+        assert_eq!(single["gravity_reused"], false);
+        for key in ["history", "accepted", "cutbacks", "dynamic_factorizations"] {
+            assert_eq!(got[key], single[key], "{backend} case {i} {key}");
+        }
+        if i == 1 {
+            assert_ne!(first["history"], got["history"]);
+        }
+        if i == 7 {
+            assert_eq!(first["history"], got["history"]);
+            if backend == "cuda" {
+                assert_eq!(got["gpu"]["workspace_reused"], false);
+                assert_eq!(got["gpu"]["influence_solves"], 0);
+                assert_eq!(got["gpu"]["influence_cache_hits"], 1);
+                assert_eq!(got["gpu"]["block_upload_bytes"], 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn condensed_gravity_matches_independent_records_after_changes_and_failure() {
+    verify_gravity_isolation("cpu", "condensed");
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn sparse_gravity_matches_independent_records_after_changes_and_failure() {
+    verify_gravity_isolation("cuda", "sparse");
+}
+
 #[cfg(feature = "cuda")]
 #[test]
 fn sparse_cuda_matches_elastic_and_nonlinear_records_and_shares_only_matching_plans() {
@@ -1079,7 +1141,23 @@ fn sparse_cuda_matches_elastic_and_nonlinear_records_and_shares_only_matching_pl
             );
             hits += gpu["plan_cache_hits"].as_u64().unwrap();
         }
-        assert_eq!(hits, a["gpu"]["sparse_anchors"].as_u64().unwrap());
+        assert_ne!(a["gravity_reused"], b["gravity_reused"]);
+        let total = |key: &str| {
+            [&a, &b]
+                .iter()
+                .map(|r| r["gpu"][key].as_u64().unwrap())
+                .sum::<u64>()
+        };
+        assert_eq!(hits, 1);
+        if name == "s1-nonlinear" {
+            assert_eq!(total("sparse_anchors"), 3);
+            assert_eq!(total("influence_solves"), 2);
+            assert_eq!(total("influence_cache_hits"), 1);
+            assert_eq!(
+                total("cache_bytes_added"),
+                total("block_upload_bytes") + 2 * 8 * 102 * 27
+            );
+        }
     }
 }
 

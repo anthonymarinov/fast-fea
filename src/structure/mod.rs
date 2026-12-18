@@ -88,7 +88,7 @@ pub fn run(
     let start = Instant::now();
     let model_bytes =
         fs::read(model_path).with_context(|| format!("read {}", model_path.display()))?;
-    let model = serde_json::from_slice::<Input>(&model_bytes)
+    let mut model = serde_json::from_slice::<Input>(&model_bytes)
         .with_context(|| format!("invalid {}", model_path.display()))?
         .compile()?;
     let mut suite = read::<Suite>(suite_path)?;
@@ -96,6 +96,9 @@ pub fn run(
         suite.version == 1 && !suite.cases.is_empty(),
         "expected nonempty structural suite version 1"
     );
+    if suite.cases.len() > 1 {
+        model.gravity_cache = Some(Mutex::default());
+    }
     #[cfg(feature = "cuda")]
     if cuda && suite.cases.len() > 1 {
         model.system.plans.get_or_init(Default::default);
