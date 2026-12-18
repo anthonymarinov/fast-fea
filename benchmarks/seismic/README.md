@@ -1,6 +1,6 @@
 # Structural response histories
 
-The quickest check is a three-story steel frame shaken in two directions at once. Its 27 columns include P–Δ effects. Twelve beam-end springs yield and unload. All inputs are synthetic and use SI units. The examples test numerical agreement with OpenSees. They have no project calibration or design approval.
+The quickest check is a three-story steel frame shaken in two directions at once. Its 27 columns include P–Δ effects. Twelve beam-end springs yield and unload. The frames are synthetic and use SI units. A separate five-story frame uses a [recorded Ridgecrest ground motion](ACTIVE_ROWS.md#recorded-motion-and-independent-checks). The examples test numerical agreement with OpenSees. They have no project calibration or design approval.
 
 From the repository root, run the following commands. Choose a fresh output directory each time.
 
@@ -34,6 +34,7 @@ CPU is the default. The [hybrid CUDA solver](CUDA.md) runs the linear solves on 
 | [D1](d1.json) | [Two-story response](d1-suite.json) | Two lateral coordinates under a pulse and free vibration. A separate analytic B0 oscillator test halves the step twice. |
 | [S1](s1.json) | [Roof load and nine modes](s1-suite.json) · [Elastic motion](s1-motion-suite.json) | Three rigid floors with eccentric mass, center and corner motion, drift and floor shear. |
 | [Nonlinear S1](s1-nonlinear.json) | [Same paired motion](s1-nonlinear-suite.json) | 48 joints, 63 beams and columns, 12 hinges and 102 independent equations. Compare first yielding, reversal, plastic work and shear on all three stories. |
+| [Irregular five-story frame](ridgecrest.json) | [China Lake east and north](ridgecrest-suite.json) | 2,202 samples, 20 hinges, 16 yielding. Check signed responses, dissipation, final drift range and [time-step sensitivity](ACTIVE_ROWS.md#time-step-sensitivity). |
 
 The S1 pulse uses a 1.2 s sine-squared envelope, frequencies of 1.75 and 2.25 Hz and a 0.6 s zero-acceleration tail. The sampling interval is 0.02 s. The last drift sample is the response at 1.8 s. Free vibration can still be present at that time.
 
@@ -101,11 +102,12 @@ The [restart regression](../../tests/structure.rs) exhausts retries during rever
 
 ```sh
 cargo test --release --locked --workspace
+python3 -m unittest discover -s benchmarks/seismic
 python3 benchmarks/seismic/measure.py --out runs/s1-single
 python3 benchmarks/seismic/measure.py --out runs/s1-repeat --copies 11 --threads 8 --repeat 3
 ```
 
-The ordinary tests use [checked-in references](../../tests/reference/seismic) and require no Python. [The measurement script](measure.py) uses Python 3.10 or later and the release binary. It rotates the order of four CPU configurations and runs profiling separately. Each timed process must produce a complete result inventory, match the reporting grid and pass the per-channel checks. See the [local CPU measurements](MEASUREMENTS.md).
+For the [CPU and CUDA performance trials and recorded-motion checks](ACTIVE_ROWS.md#reproduce), use the commands there. The ordinary Rust tests use [checked-in references](../../tests/reference/seismic) and require no Python. [The measurement script](measure.py) uses Python 3.10 or later and the release binary. It rotates the order of four CPU configurations and runs profiling separately. Each timed process must produce a complete result inventory, match the reporting grid and pass the per-channel checks. See the [local CPU measurements](MEASUREMENTS.md).
 
 To regenerate the inputs and independent OpenSees outputs on Linux, use an isolated environment. The generator constructs OpenSees elements, transformations and load patterns directly from the fixtures. It reads no fast-fea results.
 

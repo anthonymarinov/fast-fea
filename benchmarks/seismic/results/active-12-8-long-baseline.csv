@@ -1,0 +1,17 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+36.6,75234121,518,145239.6,145248.0,144320,146144,300.9,"void getrf_pivot<getrf_params_<double, (int)128, (int)1, (int)128, (int)128, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+35.4,72682312,19848,3661.9,2112.0,1152,775712,14493.9,frame_rows
+11.7,24134544,1342,17984.0,1952.0,1888,45344,20233.9,frame_project
+5.6,11592380,824,14068.4,14080.0,13920,14144,30.3,"void trsv_ln_exec_up<double, (unsigned int)32, (unsigned int)32, (unsigned int)4, (bool)0>(int, const T1 *, long, T1 *, long, int *)"
+3.8,7788537,824,9452.1,9472.0,9376,9696,36.2,"void laswp_kernel2<double, (bool)0, int>(int, T1 *, unsigned long, int, int, const T3 *, int)"
+3.6,7414747,824,8998.5,8992.0,8896,9152,75.1,"void trsv_ln_exec<double, (unsigned int)32, (unsigned int)32, (unsigned int)4, (bool)1>(int, const T1 *, long, T1 *, long, int *)"
+1.6,3359933,824,4077.6,4064.0,3968,4224,30.5,"std::enable_if<!T7, void>::type internal::gemvx::kernel<int, int, double, double, double, double, (bool)0, (bool)1, (bool)0, (bool)0, (int)6, (bool)0, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<double>, double>>(T13)"
+0.5,1055454,518,2037.6,2048.0,1952,2112,30.3,"void ipiv_lower_small<double, (int)128>(int, void *, int, long *, int, int)"
+0.3,551967,518,1065.6,1056.0,1024,1088,14.8,"void create_pivot_v2<(int)128>(int, int *, long *, int)"
+0.2,329087,824,399.4,416.0,352,576,19.2,dtrsv_init(int *)
+0.2,323360,824,392.4,384.0,352,448,17.6,"dtrsv_init_up(int *, int)"
+0.2,323040,824,392.0,384.0,352,416,19.6,"copy_info_kernel(int, int *)"
+0.1,290464,518,560.7,576.0,544,576,16.0,"void ipiv_64_to_32_ker<(int)128>(long, const long *, int *)"
+0.1,209632,518,404.7,416.0,384,416,15.3,"xxtrf4_set_info_ker(int, int *)"
+0.1,190240,518,367.3,352.0,352,384,16.0,"void ipiv_lower_diag<double, (int)128>(int, void *, int, int *, int)"
+0.0,1536,2,768.0,768.0,736,800,45.3,frame_select
