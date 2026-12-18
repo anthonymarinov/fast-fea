@@ -61,6 +61,19 @@ def generate(stories, bays, pulses=1):
     return model, suite
 
 
+def recorded_frame(stories, bays):
+    """Use the original two channels and time grid with a generated frame."""
+    require(stories is not None and bays is not None, "specify both --stories and --bays")
+    _, source, _ = recorded()
+    model, suite = generate(stories, bays)
+    case = suite["cases"][0]
+    motion = source["cases"][0]
+    case["id"] = f"{motion['id']}-{stories}-{bays}"
+    for key in ("ground_xy_m_s2", "scale_xy", "dt_s", "residual_window_s"):
+        case["input"][key] = motion["input"][key]
+    return model, suite
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
@@ -81,7 +94,11 @@ def main():
         action="store_true",
         help="Compare CPU condensed and sparse CUDA on each supplied build",
     )
-    parser.add_argument("--recorded", action="store_true", help="Use the bundled Ridgecrest case")
+    parser.add_argument(
+        "--recorded",
+        action="store_true",
+        help="Use Ridgecrest on the bundled irregular frame or specify both dimensions for a regular frame",
+    )
     config.add_argument(
         "--compare-cuda",
         action="store_true",
@@ -104,13 +121,15 @@ def main():
     )
     args = parser.parse_args()
     require(min(args.repeat, args.pulses) >= 1, "repeat and pulses must be positive")
+    reference = None
     if args.recorded:
-        require(
-            args.stories is None and args.bays is None and args.pulses == 1 and not args.reference,
-            "recorded motion has a fixed frame, excitation and reference",
-        )
+        require(args.pulses == 1, "recorded motion cannot be repeated with --pulses")
+    if args.recorded and args.stories is None and args.bays is None:
+        require(not args.reference, "the irregular frame uses its bundled reference")
         args.stories, args.bays = 5, 2
         model, suite, reference = recorded()
+    elif args.recorded:
+        model, suite = recorded_frame(args.stories, args.bays)
     else:
         args.stories = 3 if args.stories is None else args.stories
         args.bays = 2 if args.bays is None else args.bays
@@ -126,7 +145,7 @@ def main():
             reference["model"] == model and reference["case"] == case,
             "reference input mismatch",
         )
-    elif not args.recorded:
+    elif reference is None:
         from reference import evaluate, ops
 
         reference = {

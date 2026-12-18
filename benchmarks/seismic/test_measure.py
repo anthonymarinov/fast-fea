@@ -5,11 +5,29 @@ import math
 import unittest
 
 from measure import ROOT, check
-from scale import generate, read_reference, single_reference
+from scale import generate, read_reference, recorded, recorded_frame, single_reference
 from throughput import motions
 
 
 class ArchivedFrame(unittest.TestCase):
+    def test_recorded_frame_keeps_the_original_channels_and_its_own_loads(self):
+        _, original, _ = recorded()
+        model, suite = recorded_frame(12, 6)
+        expected, synthetic = generate(12, 6)
+        self.assertEqual(model, expected)
+        case = suite["cases"][0]
+        for key in ("dt_s", "ground_xy_m_s2", "scale_xy", "residual_window_s"):
+            self.assertEqual(case["input"][key], original["cases"][0]["input"][key])
+        for key in ("watch", "drifts", "story_cuts", "gravity", "rayleigh"):
+            self.assertEqual(case["input"][key], synthetic["cases"][0]["input"][key])
+        self.assertRaisesRegex(ValueError, "specify both", recorded_frame, None, 6)
+        self.assertRaisesRegex(ValueError, "specify both", recorded_frame, 12, None)
+        path = ROOT / "tests/reference/seismic/frame-12-6-ridgecrest.json.gz"
+        ref = read_reference(path)
+        self.assertEqual(ref["opensees"], "3.8.0")
+        self.assertEqual(ref["model"], model)
+        self.assertEqual(ref["case"], case)
+
     def test_wide_frame_matches_the_generator(self):
         path = ROOT / "tests/reference/seismic/frame-48-8.json.gz"
         reference = read_reference(path)

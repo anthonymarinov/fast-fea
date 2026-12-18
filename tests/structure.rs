@@ -512,6 +512,14 @@ fn archived_history(name: &str) -> Value {
     reference
 }
 
+fn frame_solver() -> (&'static str, &'static str, &'static str) {
+    if cfg!(feature = "cuda") {
+        ("cuda", "sparse", "cuda_sparse")
+    } else {
+        ("cpu", "condensed", "condensed")
+    }
+}
+
 #[test]
 #[cfg_attr(
     debug_assertions,
@@ -521,11 +529,7 @@ fn large_frame_matches_opensees_beyond_the_dense_cuda_limit() {
     let reference = archived_history("frame-48-8");
     let model = &reference["model"];
     let mut suite = json!({"version":1, "cases":[reference["cases"][0]]});
-    let (backend, solver, reported) = if cfg!(feature = "cuda") {
-        ("cuda", "sparse", "cuda_sparse")
-    } else {
-        ("cpu", "condensed", "condensed")
-    };
+    let (backend, solver, reported) = frame_solver();
     let input = &mut suite["cases"][0]["input"];
     input["newton"] = json!("modified");
     input["linear_solver"] = json!(solver);
@@ -578,7 +582,6 @@ fn check_large(reference: &Value, case: &Value, result: &Value, events: (usize, 
     assert_eq!((yielded, reversals), events);
 }
 
-#[cfg(feature = "cuda")]
 #[test]
 #[cfg_attr(
     debug_assertions,
@@ -586,18 +589,19 @@ fn check_large(reference: &Value, case: &Value, result: &Value, events: (usize, 
 )]
 fn concurrent_wide_frame_motions_match_independent_opensees_histories() {
     let reference = archived_history("frame-48-8");
+    let (backend, solver, reported) = frame_solver();
     let mut suite = json!({"version":1, "cases":reference["cases"]});
     let cases = suite["cases"].as_array_mut().unwrap();
     assert_eq!(cases.len(), 4);
     for case in cases {
         let input = &mut case["input"];
         input["newton"] = json!("modified");
-        input["linear_solver"] = json!("sparse");
+        input["linear_solver"] = json!(solver);
         input["equilibrium_rtol"] = json!(1e-12);
         input["profile"] = json!(true);
     }
     let run = Run::new(&reference["model"], &suite);
-    run.ok_with(&["--backend", "cuda", "--threads", "4"]);
+    run.ok_with(&["--backend", backend, "--threads", "4"]);
     let manifest = run.read("manifest.json");
     assert_eq!(manifest["workers"], 4);
     let mut totals = [0u64; 5];
@@ -609,29 +613,16 @@ fn concurrent_wide_frame_motions_match_independent_opensees_histories() {
         let case = &suite["cases"][i];
         assert_eq!(status["id"], case["id"]);
         let r = run.read(status["file"].as_str().unwrap());
-        assert_eq!(r["linear_solver"], "cuda_sparse");
+        assert_eq!(r["linear_solver"], reported);
         check_large(&reference, case, &r, events);
-        let gpu = &r["gpu"];
         let reused = u64::from(r["gravity_reused"].as_bool().unwrap());
-        assert_eq!(gpu["sparse_anchors"], 2 - reused);
-        let corrections: u64 = r["accepted"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|step| step["corrections"].as_u64().unwrap())
-            .sum();
-        assert_eq!(gpu["graph_builds"], 1);
-        assert_eq!(gpu["graph_launches"], corrections);
-        assert_eq!(
-            gpu["early_solves"],
-            r["dynamic_factorizations"].as_u64().unwrap() - 1
-        );
-        assert_eq!(
-            gpu["triangular_solves"],
-            2 * gpu["solves"].as_u64().unwrap()
-        );
-        assert!(r["profile"]["early_launch_s"].as_f64().unwrap() > 0.);
         totals[0] += reused;
+        if backend == "cpu" {
+            continue;
+        }
+        let gpu = &r["gpu"];
+        assert_eq!(gpu["sparse_anchors"], 2 - reused);
+        check_dynamic_graph(&r);
         for (j, key) in [
             "sparse_anchors",
             "plan_cache_hits",
@@ -644,7 +635,72 @@ fn concurrent_wide_frame_motions_match_independent_opensees_histories() {
             totals[j + 1] += gpu[key].as_u64().unwrap();
         }
     }
-    assert_eq!(totals, [3, 5, 3, 2, 3]);
+    assert_eq!(totals[0], 3);
+    if backend == "cuda" {
+        assert_eq!(totals[1..], [5, 3, 2, 3]);
+    }
+}
+
+// Both archived frames use a fixed time step and have no rejected steps.
+// Every dynamic correction replays the graph. Only the first tangent
+// needs a new elastic anchor instead of an early submission.
+fn check_dynamic_graph(r: &Value) {
+    let gpu = &r["gpu"];
+    assert!(gpu.get("full_retry").is_none());
+    let corrections: u64 = r["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| step["corrections"].as_u64().unwrap())
+        .sum();
+    assert_eq!(gpu["graph_builds"], 1);
+    assert_eq!(gpu["graph_launches"], corrections);
+    assert_eq!(
+        gpu["early_solves"],
+        r["dynamic_factorizations"].as_u64().unwrap() - 1
+    );
+    assert_eq!(
+        gpu["triangular_solves"],
+        2 * gpu["solves"].as_u64().unwrap()
+    );
+    assert!(r["profile"]["early_launch_s"].as_f64().unwrap() > 0.);
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "large numerical regression, run in release mode"
+)]
+fn twelve_story_ridgecrest_history_matches_opensees() {
+    let reference = archived_history("frame-12-6-ridgecrest");
+    let (backend, solver, reported) = frame_solver();
+    let mut suite = json!({"version":1, "cases":[reference["case"]]});
+    let input = &mut suite["cases"][0]["input"];
+    input["newton"] = json!("modified");
+    input["linear_solver"] = json!(solver);
+    input["equilibrium_rtol"] = json!(1e-12);
+    input["profile"] = json!(true);
+    let run = Run::new(&reference["model"], &suite);
+    let r = run.ok_with(&["--backend", backend]);
+    assert_eq!(run.read("manifest.json")["equations"], 1848);
+    assert_eq!(r["linear_solver"], reported);
+    assert_eq!(r["steps"], 2201);
+    assert_eq!(r["accepted"].as_array().unwrap().len(), 2201);
+    assert_eq!(r["cutbacks"], json!([]));
+    if backend == "cuda" {
+        check_dynamic_graph(&r);
+    }
+    let h = &r["history"];
+    let target = &reference["response"];
+    check_record(h, target, &suite["cases"][0]["input"]);
+    let reversals = check_hinges(&reference["model"], h, target);
+    let yielded = h["springs"]
+        .as_object()
+        .unwrap()
+        .values()
+        .filter(|spring| !spring["first_yield_s"].is_null())
+        .count();
+    assert_eq!((yielded, reversals), (44, 42));
 }
 
 fn check_ridgecrest(backend: &str, method: &str) {
