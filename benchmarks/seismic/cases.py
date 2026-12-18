@@ -170,5 +170,9 @@ if __name__ == "__main__":
         ["311", "322"],
         [["011", "111"], ["111", "211"], ["211", "311"], ["222", "322"]],
     )
+    record["cases"][0]["input"]["story_cuts"] = {
+        f"story-{f}": [f"{f - 1}{i}{j}-{f}{i}{j}" for i in range(3) for j in range(3)]
+        for f in range(1, 4)
+    }
     write("s1-motion-suite", record)
     write("s1-nonlinear-suite", record)

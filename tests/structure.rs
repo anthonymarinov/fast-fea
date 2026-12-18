@@ -382,6 +382,11 @@ fn check_record(result: &Value, target: &Value, input: &Value) {
             compare(&result["joints"][id][key], &series[key], tol);
         }
     }
+    if let Some(stories) = target["story_shears"].as_object() {
+        for (id, shear) in stories {
+            compare(&result["story_shears"][id]["xy_n"], shear, 1e-4);
+        }
+    }
     for (i, drifts) in target["drifts"].as_array().unwrap().iter().enumerate() {
         let got = &result["drifts"][i];
         compare(&got["xy"], drifts, 1e-10);

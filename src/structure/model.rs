@@ -200,9 +200,28 @@ impl Member {
         }
     }
 
-    fn forces(&self, u: &[f64], total: &mut [f64]) -> Ends {
+    fn local_actions(&self, u: &[f64]) -> Ends {
         let ends = std::array::from_fn(|i| u[self.index(i)]);
-        let f = action(&self.local, &action(&self.transform, &ends));
+        let local = action(&self.transform, &ends);
+        let mut f = action(&self.local, &local);
+        if let Some(stiffness) = self.geometric {
+            for d in 1..3 {
+                let shear = stiffness * (local[6] - local[0]) * (local[6 + d] - local[d]);
+                f[d] -= shear;
+                f[6 + d] += shear;
+            }
+        }
+        f
+    }
+
+    /// Net horizontal force exerted on the lower joint by this member.
+    pub fn base_shear(&self, u: &[f64]) -> [f64; 2] {
+        let f = self.local_actions(u);
+        std::array::from_fn(|d| -(0..12).map(|i| self.transform[i][d] * f[i]).sum::<f64>())
+    }
+
+    fn forces(&self, u: &[f64], total: &mut [f64]) -> Ends {
+        let f = self.local_actions(u);
         for (r, &force) in f.iter().enumerate() {
             for i in 0..12 {
                 total[self.index(i)] += self.transform[r][i] * force;

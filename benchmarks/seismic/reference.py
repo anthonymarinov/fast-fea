@@ -93,6 +93,8 @@ def transient(model, tags, data):
     ops.analysis("Transient")
     joints = {n: dict(u=[], absolute_xy_m_s2=[]) for n in data["watch"]}
     drifts = [[] for _ in data["drifts"]]
+    members = {m["id"]: i for i, m in enumerate(model["members"], 1)}
+    shears = {name: [] for name in data.get("story_cuts", {})}
     hinges = {s["id"]: [] for s in model.get("springs", [])}
     for i, ground in enumerate(record):
         if i and ops.analyze(1, dt):
@@ -105,11 +107,16 @@ def transient(model, tags, data):
         for row, (a, b) in zip(drifts, data["drifts"]):
             h = ops.nodeCoord(tags[b], 3) - ops.nodeCoord(tags[a], 3)
             row.append([(ops.nodeDisp(tags[b], d) - ops.nodeDisp(tags[a], d)) / h for d in (1, 2)])
+        for name, row in shears.items():
+            cut = data["story_cuts"][name]
+            row.append([-sum(ops.eleForce(members[m], d) for m in cut) for d in [1, 2]])
         for tag, spring in enumerate(model.get("springs", []), len(model["members"]) + 1):
             rotation = ops.eleResponse(tag, "deformation")[0]
             moment = ops.eleResponse(tag, "material", 1, "stress")[0]
             hinges[spring["id"]].append([rotation, moment])
     result = dict(joints=joints, drifts=drifts)
+    if shears:
+        result["story_shears"] = shears
     if hinges:
         result["springs"] = hinges
     return result

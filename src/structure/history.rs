@@ -31,6 +31,8 @@ pub struct Input {
     watch: Vec<String>,
     #[serde(default)]
     drifts: Vec<[String; 2]>,
+    #[serde(default)]
+    story_cuts: BTreeMap<String, Vec<String>>,
 }
 
 fn default_limit() -> u32 {
@@ -318,7 +320,15 @@ struct SpringHistory {
 }
 
 #[derive(Default, Serialize)]
+struct Shear {
+    #[serde(skip)]
+    indices: Vec<usize>,
+    xy_n: Vec<[f64; 2]>,
+}
+
+#[derive(Default, Serialize)]
 struct Report {
+    story_shears: BTreeMap<String, Shear>,
     springs: BTreeMap<String, SpringHistory>,
     time_s: Vec<f64>,
     joints: BTreeMap<String, Joint>,
@@ -358,6 +368,32 @@ impl Report {
                 xy: vec![],
                 peak: Default::default(),
             });
+        }
+        let member_ids: BTreeMap<_, _> = model
+            .members
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.id.as_str(), i))
+            .collect();
+        for (name, members) in &input.story_cuts {
+            ensure!(
+                !name.trim().is_empty() && !members.is_empty(),
+                "empty story cut {name}"
+            );
+            let mut shear = Shear::default();
+            let mut bounds = None;
+            for id in members {
+                let index = *member_ids
+                    .get(id.as_str())
+                    .with_context(|| format!("unknown story member {id}"))?;
+                let z = model.members[index].nodes.map(|i| model.nodes[i].xyz[2]);
+                ensure!(
+                    z[1] > z[0] && z == *bounds.get_or_insert(z) && !shear.indices.contains(&index),
+                    "inconsistent or duplicate member {id} at story cut {name}"
+                );
+                shear.indices.push(index);
+            }
+            out.story_shears.insert(name.clone(), shear);
         }
         for spring in &model.effects.springs {
             out.springs
@@ -401,6 +437,19 @@ impl Report {
         }
         if emit {
             self.time_s.push(t);
+            if !self.story_shears.is_empty() {
+                let disp = model.expand(&state.q);
+                for cut in self.story_shears.values_mut() {
+                    let mut shear = [0.; 2];
+                    for &i in &cut.indices {
+                        let f = model.members[i].base_shear(&disp);
+                        shear[0] += f[0];
+                        shear[1] += f[1];
+                    }
+                    ensure!(shear.iter().all(|x| x.is_finite()), "nonfinite story shear");
+                    cut.xy_n.push(shear);
+                }
+            }
             for j in self.joints.values_mut() {
                 let disp: Six = std::array::from_fn(|d| u(j.index, d));
                 let acc: [f64; 2] =
