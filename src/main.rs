@@ -75,6 +75,9 @@ struct Args {
     /// Keep the library's workspace policy for structural CUDA runs.
     #[arg(long)]
     cuda_library_defaults: bool,
+    /// Cap structural CUDA workers by estimated solver MiB above the device context.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+    cuda_memory_mib: Option<u32>,
     #[arg(long, default_value_t = 1.)]
     mu: f64,
     #[arg(long, default_value_t = 4.)]
@@ -99,6 +102,10 @@ fn main() -> Result<()> {
         structural_cuda || !a.cuda_library_defaults,
         "--cuda-library-defaults requires --analysis structure --backend cuda"
     );
+    ensure!(
+        structural_cuda || a.cuda_memory_mib.is_none(),
+        "--cuda-memory-mib requires --analysis structure --backend cuda"
+    );
     if matches!(a.analysis, Analysis::Structure) {
         for id in matches.ids() {
             if matches.value_source(id.as_str()) == Some(ValueSource::CommandLine) {
@@ -112,6 +119,7 @@ fn main() -> Result<()> {
                             | "out"
                             | "threads"
                             | "cuda_library_defaults"
+                            | "cuda_memory_mib"
                             | "checkpoint_every"
                             | "resume_from"
                     ),
@@ -138,7 +146,11 @@ fn main() -> Result<()> {
                 unsafe { std::env::set_var(key, ":4096:1") };
                 ":4096:1"
             };
-            structure::CudaOptions { workspace }
+            structure::CudaOptions {
+                workspace,
+                #[cfg(feature = "cuda")]
+                memory_mib: a.cuda_memory_mib,
+            }
         });
         return structure::run(
             model,

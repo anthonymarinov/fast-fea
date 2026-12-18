@@ -1,9 +1,11 @@
 //! Hybrid CUDA history solver. Factor a full anchor tangent, then update
 //! only the nonlinear rows. The original CSC equations check every solution.
+mod admission;
 mod blocks;
 mod update;
 use super::condensed::Rows;
 use super::linear::System;
+pub(super) use admission::Admission;
 use anyhow::{ensure, Context, Result};
 use blocks::Blocks;
 pub use blocks::Plans;
@@ -123,6 +125,19 @@ fn budget(bytes: usize, free: usize) -> Result<()> {
         "CUDA LU needs {bytes} bytes for its buffers, only {free} available"
     );
     Ok(())
+}
+
+fn context() -> Result<Arc<CudaContext>> {
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    ensure!(
+        *AVAILABLE.get_or_init(|| unsafe {
+            cudarc::driver::sys::is_culib_present()
+                && sys::is_culib_present()
+                && blas::is_culib_present()
+        }),
+        "CUDA driver, cuBLAS and cuSOLVER shared libraries are required"
+    );
+    Ok(CudaContext::new(0)?)
 }
 
 impl Device {
@@ -391,17 +406,8 @@ impl Lu {
         if let Some(rows) = rows {
             rows.check_storage(n)?;
         }
-        static AVAILABLE: OnceLock<bool> = OnceLock::new();
-        ensure!(
-            *AVAILABLE.get_or_init(|| unsafe {
-                cudarc::driver::sys::is_culib_present()
-                    && sys::is_culib_present()
-                    && blas::is_culib_present()
-            }),
-            "CUDA driver, cuBLAS and cuSOLVER shared libraries are required"
-        );
         let start = Instant::now();
-        let ctx = CudaContext::new(0)?;
+        let ctx = context()?;
         // Mutable buffers use one stream per worker. The only cross-stream
         // reads are immutable sparse operators and influence columns. Blocks
         // synchronizes before publication and on release, even on errors.

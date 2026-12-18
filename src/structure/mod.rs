@@ -10,7 +10,6 @@ mod model;
 mod nonlinear;
 use anyhow::{ensure, Context, Result};
 use model::{Input, Model, Nodal};
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -18,7 +17,10 @@ use std::{
     fs::{self, File},
     io::{BufWriter, Write},
     path::Path,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
     time::Instant,
 };
 
@@ -78,6 +80,8 @@ fn write(path: &Path, data: &impl Serialize) -> Result<()> {
 
 pub struct CudaOptions {
     pub workspace: &'static str,
+    #[cfg(feature = "cuda")]
+    pub memory_mib: Option<u32>,
 }
 
 pub fn run(
@@ -139,6 +143,14 @@ pub fn run(
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
         .min(suite.cases.len());
     ensure!(workers > 0, "threads must be positive");
+    #[cfg(feature = "cuda")]
+    let admission = cuda_options
+        .as_ref()
+        .and_then(|o| o.memory_mib)
+        .map(|mib| cuda::Admission::plan(&model, &suite, workers, mib))
+        .transpose()?;
+    #[cfg(feature = "cuda")]
+    let workers = admission.as_ref().map_or(workers, |plan| plan.workers);
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
         .build()?;
@@ -150,22 +162,15 @@ pub fn run(
     if let Some(r) = &recovery {
         r.publish(out)?;
     }
-    // Lease the workspace without holding a lock across the solver. Rayon
-    // can execute another task on this thread during a nested join.
-    let slots: Vec<_> = (0..workers)
-        .map(|_| Mutex::new(history::Worker::default()))
-        .collect();
     let setup = start.elapsed().as_secs_f64();
-    let execute = |(i, case): (usize, &Case)| {
+    let execute = |i: usize, worker: &mut history::Worker| {
+        let case = &suite.cases[i];
         let file = format!("case-{i:04}.json");
         let t = Instant::now();
         let checkpoint = recovery.as_ref().and_then(|r| r.case(case.id(), out));
-        let slot = &slots[rayon::current_thread_index().unwrap()];
-        let mut worker = std::mem::take(&mut *slot.lock().unwrap());
         let result = case
-            .solve(&model, checkpoint.as_ref(), &mut worker)
+            .solve(&model, checkpoint.as_ref(), worker)
             .and_then(|data| write(&out.join(&file), &data));
-        *slot.lock().unwrap() = worker;
         let elapsed = t.elapsed().as_secs_f64();
         match result {
             Ok(()) => json!({"id":case.id(), "status":"ok", "file":file, "elapsed_s":elapsed}),
@@ -174,7 +179,24 @@ pub fn run(
             }
         }
     };
-    let cases: Vec<_> = pool.install(|| suite.cases.par_iter().enumerate().map(execute).collect());
+    // Exactly one workspace per admitted worker, even if a nested Rayon
+    // join helps other tasks. Start one case on each, then take the next
+    // queued motion as soon as a worker is free. Preserve input order.
+    let next = AtomicUsize::new(workers);
+    let completed = pool.broadcast(|thread| {
+        let mut worker = history::Worker::default();
+        let mut results = vec![];
+        let mut i = thread.index();
+        while i < suite.cases.len() {
+            results.push((i, execute(i, &mut worker)));
+            i = next.fetch_add(1, Ordering::Relaxed);
+        }
+        results
+    });
+    let mut cases = vec![Value::Null; suite.cases.len()];
+    for (i, status) in completed.into_iter().flatten() {
+        cases[i] = status;
+    }
     let failed = cases.iter().filter(|c| c["status"] != "ok").count();
     let manifest = out.join("manifest.json");
     let (backend, solver) = if cuda {
@@ -188,6 +210,10 @@ pub fn run(
         "cases":cases,"failed":failed});
     if let Some(options) = cuda_options {
         report["cuda_workspace"] = json!(options.workspace);
+    }
+    #[cfg(feature = "cuda")]
+    if let Some(plan) = admission {
+        report["cuda_memory"] = json!(plan);
     }
     write(&manifest, &report)?;
     println!(

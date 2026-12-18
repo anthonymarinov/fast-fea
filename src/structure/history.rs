@@ -42,7 +42,7 @@ struct Profile {
 
 #[derive(Default, Copy, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum LinearSolver {
+pub(super) enum LinearSolver {
     #[default]
     Sparse,
     Dense,
@@ -62,7 +62,7 @@ enum LinearSolver {
 #[serde(deny_unknown_fields)]
 pub struct Input {
     #[serde(default)]
-    linear_solver: Option<LinearSolver>,
+    pub(super) linear_solver: Option<LinearSolver>,
     #[serde(default = "default_rtol")]
     equilibrium_rtol: f64,
     dt_s: f64,
@@ -829,6 +829,15 @@ impl Report {
 }
 
 impl Input {
+    #[cfg(feature = "cuda")]
+    pub(super) fn same_fixed_operator(&self, other: &Self) -> bool {
+        self.max_cutbacks == 0
+            && other.max_cutbacks == 0
+            && self.dt_s == other.dt_s
+            && self.subdivisions == other.subdivisions
+            && self.rayleigh == other.rayleigh
+    }
+
     #[cfg(feature = "cuda")]
     pub(super) fn same_gravity(&self, other: &Self) -> bool {
         self.linear_solver == other.linear_solver
