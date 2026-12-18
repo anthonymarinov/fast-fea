@@ -2,7 +2,25 @@
 
 On the RTX 5060 Ti, the 1,053,696-tetrahedron twist took **2.03 seconds end to end**. The eight-core Ryzen took **26.92 seconds** for the same displacement field. CUDA startup accounts for a larger share of wall time on the smaller specimens.
 
-## Process wall time
+## Explicit transient dynamics
+
+On December 16, 2026, the 1,053,696-element compression case took **1.419 s on CUDA** and **6.911 s on eight CPU threads** for 400 time steps. The 4.87× speedup includes process startup and exporting displacement and velocity. With setup and file output excluded, median integration and final field transfer took 0.967 s and 6.712 s, respectively.
+
+| Transient case | Tetrahedra | Steps | CPU 1 thread (s) | CPU 8 threads (s) | CUDA (s) | Maximum sampled energy imbalance / peak energy |
+|---|---:|---:|---:|---:|---:|---:|
+| Simple shear | 48,000 | 256 | 1.202 | 0.251 | 0.275 | 1.69e-14 |
+| Guided bar | 82,944 | 256 | 1.954 | 0.391 | 0.349 | 2.00e-4 |
+| Compression | 131,712 | 256 | 3.078 | 0.598 | 0.391 | 1.23e-4 |
+| Twist | 196,608 | 256 | 4.560 | 0.875 | 0.454 | 9.21e-5 |
+| Compression, large mesh | 1,053,696 | 400 | — | 6.911 | 1.419 | 5.05e-5 |
+
+The times are medians of three fresh processes on the Ryzen 7 3700X and RTX 5060 Ti. All 42 samples passed the independent terminal energy, reaction and torque checks. The exported CPU and CUDA displacements and velocities agreed to the precision of the files on this machine. CPU execution was faster on the smallest mesh. The largest case spanned 6.888–6.959 s on CPU and 1.379–1.449 s on CUDA. [Four-case samples](results/transient.json) · [Million-element samples](results/transient-million.json)
+
+Each case used density 1, shear modulus 1, bulk modulus 4 and a duration of 1. Shear reached 0.25 at constant rate. The guided bar started at rest with amplitude 0.0001. Compression and twist reached 6% shortening and 0.25 radians, respectively, at time 0.5 and then held the grips fixed.
+
+On both CPU and CUDA, halving the time step on the large mesh from 400 to 800 steps changed the terminal displacement by 6.31e-5 in relative Euclidean norm. The change from 800 to 1,600 steps was 1.58e-5. The corresponding velocity changes were 5.63e-4 and 1.55e-4. The sampled energy imbalance divided by peak energy fell from 5.05e-5 to 1.26e-5 to 3.16e-6. The [optional refinement test](../README.md#test-accuracy) reproduces this check on either backend. The [transient run commands](../README.md#run-the-benchmarks) describe the setup.
+
+## Equilibrium process wall time
 
 Measurements were taken on December 12, 2026, local time. Times are seconds per fresh process. Three-run entries give the median with the minimum and maximum in parentheses. All exercised fields passed the accuracy gates. The large twist measures CPU/GPU scaling. The two external solvers each ran once at that size, with a separate eight-thread Rust solution as their field reference.
 

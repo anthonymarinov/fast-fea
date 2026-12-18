@@ -133,12 +133,10 @@ pub fn solve<B: Backend>(
     let mut left = V::default();
     let mut torque = 0.;
     for (i, &force) in forces.iter().enumerate() {
-        let [x, y, z] = g.coord(i);
+        let x = g.coord(i)[0];
         if x == g.n as usize {
             reaction = reaction + force;
-            let ry = y as f64 / g.n as f64 - 0.5 + u[i].0[1];
-            let rz = z as f64 / g.n as f64 - 0.5 + u[i].0[2];
-            torque += ry * force.0[2] - rz * force.0[1];
+            torque += g.torque_x(i, u[i], force);
         } else if x == 0 {
             left = left + force;
         }

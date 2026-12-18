@@ -1,0 +1,2560 @@
+{
+  "analysis": "transient",
+  "host": {
+    "cpu": "AMD Ryzen 7 3700X 8-Core Processor",
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "os": "Linux-7.3.8-arch1-1-x86_64-with-glibc2.44",
+    "gpu": "NVIDIA GeForce RTX 5060 Ti, 620.85.02, 16311 MiB",
+    "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "device_rust": "rustc 1.102.0-nightly (cb1dc3302 2026-12-11)",
+    "binary_sha256": "bab0fdce1b2021f706b7f2886bf82e29a0760ed1742b03c50b28ae5568970b80",
+    "ccx": null,
+    "numpy": "2.5.5",
+    "python": "3.12.12"
+  },
+  "threads": 8,
+  "repeats": 3,
+  "solvers": [
+    "cpu",
+    "cuda",
+    "cpu1"
+  ],
+  "increments": 256,
+  "tol": 1e-11,
+  "mu": 1.0,
+  "bulk": 4.0,
+  "timing": "fresh process wall, with field output; no build, deck generation, or postprocessing",
+  "case_order": [
+    "vibration",
+    "patch",
+    "compression",
+    "twist"
+  ],
+  "cases": {
+    "vibration": {
+      "n": 24,
+      "elements": 82944,
+      "dofs": 46875,
+      "load": 0.0001,
+      "samples": [
+        {
+          "solver": "cpu",
+          "repeat": 1,
+          "wall_s": 0.3881441299454309,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.001970362,
+            "solve_s": 0.370749051,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.235163861294125e-08,
+              "kinetic_energy": 8.903743581451508e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546054322334e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786991,
+                -1.3493234849761004e-18,
+                1.2553028278308731e-18
+              ],
+              "torque_x": -3.9705992891525413e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.0002002003313589761
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 1,
+          "wall_s": 0.30710545502370223,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.141218643,
+            "solve_s": 0.109694968,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.2351638612941256e-08,
+              "kinetic_energy": 8.903743581451507e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546054375273e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786992,
+                -1.3493764245353038e-18,
+                1.2548263717980426e-18
+              ],
+              "torque_x": -3.970996335846567e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.0002002003313595803
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 1,
+          "wall_s": 2.0273611990269274,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.00222121,
+            "solve_s": 1.995251087,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.235163861294129e-08,
+              "kinetic_energy": 8.903743581451511e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546053872348e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786992,
+                -1.349535243212914e-18,
+                1.2569968937253817e-18
+              ],
+              "torque_x": -3.9793343164211013e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.00020020033135575375
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 2,
+          "wall_s": 0.34940295899286866,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.188045442,
+            "solve_s": 0.10766911,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.2351638612941256e-08,
+              "kinetic_energy": 8.903743581451507e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546054375273e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786992,
+                -1.3493764245353038e-18,
+                1.2548263717980426e-18
+              ],
+              "torque_x": -3.970996335846567e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.0002002003313595803
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 2,
+          "wall_s": 1.9538638449739665,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.002306823,
+            "solve_s": 1.9219717379999999,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.235163861294129e-08,
+              "kinetic_energy": 8.903743581451511e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546053872348e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786992,
+                -1.349535243212914e-18,
+                1.2569968937253817e-18
+              ],
+              "torque_x": -3.9793343164211013e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.00020020033135575375
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 2,
+          "wall_s": 0.5139623529976234,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.002054092,
+            "solve_s": 0.4958716,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.235163861294125e-08,
+              "kinetic_energy": 8.903743581451508e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546054322334e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786991,
+                -1.3494293640945072e-18,
+                1.2569968937253817e-18
+              ],
+              "torque_x": -3.97073163805055e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.0002002003313589761
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 3,
+          "wall_s": 1.930531436984893,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.001509885,
+            "solve_s": 1.913441891,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.235163861294129e-08,
+              "kinetic_energy": 8.903743581451511e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546053872348e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786992,
+                -1.349535243212914e-18,
+                1.2569968937253817e-18
+              ],
+              "torque_x": -3.9793343164211013e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.00020020033135575375
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 3,
+          "wall_s": 0.39135254902066663,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.002120439,
+            "solve_s": 0.373237539,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.235163861294125e-08,
+              "kinetic_energy": 8.903743581451508e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546054322334e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786991,
+                -1.34900584762088e-18,
+                1.2569968937253817e-18
+              ],
+              "torque_x": -3.9708639869485583e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.0002002003313589761
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 3,
+          "wall_s": 0.40399877197341993,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "vibration",
+            "n": 24,
+            "dofs": 46875,
+            "elements": 82944,
+            "load": 0.0001,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.006314768569261532,
+            "ramp": null,
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 7812,
+            "setup_s": 0.228732998,
+            "solve_s": 0.115013336,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 4.2351638612941256e-08,
+              "kinetic_energy": 8.903743581451507e-08,
+              "external_work": 0.0,
+              "energy_balance": -1.7856546054375273e-11,
+              "min_j": 0.9996867371386718,
+              "reaction": [
+                -0.0009482323981786992,
+                -1.3493764245353038e-18,
+                1.2548263717980426e-18
+              ],
+              "torque_x": -3.970996335846567e-19,
+              "probe_u": [
+                5.67709220852422e-05,
+                3.9315251211336915e-18,
+                3.799173967421067e-18
+              ],
+              "probe_v": [
+                -0.0005967828616735103,
+                5.554730515710171e-16,
+                -1.278992919577964e-16
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 4.2351638625979104e-08,
+            "min_j": 0.9998222156460809,
+            "reaction": [
+              -0.0009482323981817835,
+              -2.5905443900588708e-18,
+              -7.05716087916761e-18
+            ],
+            "torque_x": 2.8084436157400396e-19,
+            "kinetic_energy": 8.903743581451508e-08,
+            "max_balance_over_peak": 0.0002002003313595803
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        }
+      ]
+    },
+    "patch": {
+      "n": 20,
+      "elements": 48000,
+      "dofs": 27783,
+      "load": 0.25,
+      "samples": [
+        {
+          "solver": "cpu",
+          "repeat": 1,
+          "wall_s": 0.2412080760113895,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.001615878,
+            "solve_s": 0.23021431,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000056,
+              "kinetic_energy": 0.010429687500000007,
+              "external_work": 0.03125,
+              "energy_balance": 6.245004513516506e-17,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.020833333333333568,
+                0.24999999999999994,
+                -3.144186300207963e-18
+              ],
+              "torque_x": -6.938893903907228e-18,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.914536424845628e-15
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 1,
+          "wall_s": 0.26560411701211706,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.141464551,
+            "solve_s": 0.084916298,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000076,
+              "kinetic_energy": 0.010429687500000007,
+              "external_work": 0.03125,
+              "energy_balance": 8.326672684688674e-17,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.02083333333333357,
+                0.24999999999999994,
+                -2.8944447582549547e-18
+              ],
+              "torque_x": -1.1221492485224971e-17,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.9977771389693497e-15
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 1,
+          "wall_s": 1.20243109902367,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.001417249,
+            "solve_s": 1.184136138,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000125,
+              "kinetic_energy": 0.010429687499999993,
+              "external_work": 0.031250000000000014,
+              "energy_balance": 1.3877787807814457e-16,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.020833333333333565,
+                0.24999999999999994,
+                -3.144186300207963e-18
+              ],
+              "torque_x": -1.3877787807814457e-17,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.6897864967115736e-14
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 2,
+          "wall_s": 0.27457078400766477,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.142980478,
+            "solve_s": 0.086017375,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000076,
+              "kinetic_energy": 0.010429687500000007,
+              "external_work": 0.03125,
+              "energy_balance": 8.326672684688674e-17,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.02083333333333357,
+                0.24999999999999994,
+                -2.8944447582549547e-18
+              ],
+              "torque_x": -1.1221492485224971e-17,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.9977771389693497e-15
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 2,
+          "wall_s": 1.2438191290129907,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.001414975,
+            "solve_s": 1.225634077,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000125,
+              "kinetic_energy": 0.010429687499999993,
+              "external_work": 0.031250000000000014,
+              "energy_balance": 1.3877787807814457e-16,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.020833333333333565,
+                0.24999999999999994,
+                -3.144186300207963e-18
+              ],
+              "torque_x": -1.3877787807814457e-17,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.6897864967115736e-14
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 2,
+          "wall_s": 0.2510383680346422,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.001317068,
+            "solve_s": 0.240398655,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000056,
+              "kinetic_energy": 0.010429687500000005,
+              "external_work": 0.03125,
+              "energy_balance": 5.551115123125783e-17,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.020833333333333565,
+                0.24999999999999994,
+                -3.144186300207963e-18
+              ],
+              "torque_x": -6.938893903907228e-18,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.914536424845628e-15
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 3,
+          "wall_s": 1.1725456829881296,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.001388204,
+            "solve_s": 1.154478084,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000125,
+              "kinetic_energy": 0.010429687499999993,
+              "external_work": 0.031250000000000014,
+              "energy_balance": 1.3877787807814457e-16,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.020833333333333565,
+                0.24999999999999994,
+                -3.144186300207963e-18
+              ],
+              "torque_x": -1.3877787807814457e-17,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.6897864967115736e-14
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 3,
+          "wall_s": 0.31794666999485344,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.001409785,
+            "solve_s": 0.307389124,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000056,
+              "kinetic_energy": 0.010429687500000007,
+              "external_work": 0.03125,
+              "energy_balance": 6.245004513516506e-17,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.020833333333333568,
+                0.24999999999999994,
+                -3.144186300207963e-18
+              ],
+              "torque_x": -1.3877787807814457e-17,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.997777138969351e-15
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 3,
+          "wall_s": 0.31479396601207554,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "patch",
+            "n": 20,
+            "dofs": 27783,
+            "elements": 48000,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.007577722283113838,
+            "ramp": "linear",
+            "ramp_time": 1.0,
+            "sample_every": 3,
+            "probe_node": 4630,
+            "setup_s": 0.193436458,
+            "solve_s": 0.085057487,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.031250000000000076,
+              "kinetic_energy": 0.010429687500000007,
+              "external_work": 0.03125,
+              "energy_balance": 8.326672684688674e-17,
+              "min_j": 0.999999999999995,
+              "reaction": [
+                -0.02083333333333357,
+                0.24999999999999994,
+                -2.8944447582549547e-18
+              ],
+              "torque_x": -1.1221492485224971e-17,
+              "probe_u": [
+                1.6986539896395163e-18,
+                0.12500000000000003,
+                -2.2964246896779316e-17
+              ],
+              "probe_v": [
+                1.6679546921879079e-15,
+                0.12499999999999736,
+                -1.5883631971098074e-15
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.03125000000000003,
+            "min_j": 0.9999999999999922,
+            "reaction": [
+              -0.02083333333333328,
+              0.24999999999999942,
+              2.3469588902522154e-17
+            ],
+            "torque_x": -1.3877787807814457e-17,
+            "kinetic_energy": 0.010429687500000005,
+            "max_balance_over_peak": 1.9977771389693497e-15
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        }
+      ]
+    },
+    "compression": {
+      "n": 28,
+      "elements": 131712,
+      "dofs": 73167,
+      "load": 0.06,
+      "samples": [
+        {
+          "solver": "cpu",
+          "repeat": 1,
+          "wall_s": 0.8123226989991963,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.002384631,
+            "solve_s": 0.786281926,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024587,
+              "kinetic_energy": 0.009446567241127813,
+              "external_work": 0.020558007813608718,
+              "energy_balance": 1.4521015436821938e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.22249323335146454,
+                0.00019400278998564415,
+                0.00019400278998564502
+              ],
+              "torque_x": 3.821812658011403e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.00012255223791172862
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 1,
+          "wall_s": 0.3745405800291337,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.182705822,
+            "solve_s": 0.135183368,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024587,
+              "kinetic_energy": 0.009446567241127815,
+              "external_work": 0.020558007813608715,
+              "energy_balance": 1.4521015436856632e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.22249323335146456,
+                0.00019400278998564431,
+                0.0001940027899856447
+              ],
+              "torque_x": 3.923456611681919e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.00012255223791172862
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 1,
+          "wall_s": 3.0527883939794265,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.002260355,
+            "solve_s": 3.004918008,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024584,
+              "kinetic_energy": 0.009446567241127812,
+              "external_work": 0.020558007813608718,
+              "energy_balance": 1.452101543675255e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.2224932333514646,
+                0.00019400278998564437,
+                0.00019400278998565022
+              ],
+              "torque_x": 4.025100565352435e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.00012255223791088717
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 2,
+          "wall_s": 0.3913827529759146,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.193016447,
+            "solve_s": 0.137181052,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024587,
+              "kinetic_energy": 0.009446567241127815,
+              "external_work": 0.020558007813608715,
+              "energy_balance": 1.4521015436856632e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.22249323335146456,
+                0.00019400278998564431,
+                0.0001940027899856447
+              ],
+              "torque_x": 3.923456611681919e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.00012255223791172862
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 2,
+          "wall_s": 3.0924502720008604,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.002320338,
+            "solve_s": 3.045044471,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024584,
+              "kinetic_energy": 0.009446567241127812,
+              "external_work": 0.020558007813608718,
+              "energy_balance": 1.452101543675255e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.2224932333514646,
+                0.00019400278998564437,
+                0.00019400278998565022
+              ],
+              "torque_x": 4.025100565352435e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.00012255223791088717
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 2,
+          "wall_s": 0.596799215010833,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.002114567,
+            "solve_s": 0.571639841,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024587,
+              "kinetic_energy": 0.009446567241127813,
+              "external_work": 0.020558007813608718,
+              "energy_balance": 1.4521015436821938e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.22249323335146454,
+                0.00019400278998564415,
+                0.00019400278998564502
+              ],
+              "torque_x": 3.916680348103885e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.0001225522379115603
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 3,
+          "wall_s": 3.0777462430414744,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.003021334,
+            "solve_s": 3.028162575,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024584,
+              "kinetic_energy": 0.009446567241127812,
+              "external_work": 0.020558007813608718,
+              "energy_balance": 1.452101543675255e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.2224932333514646,
+                0.00019400278998564437,
+                0.00019400278998565022
+              ],
+              "torque_x": 4.025100565352435e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.00012255223791088717
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 3,
+          "wall_s": 0.5978733689989895,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.002596875,
+            "solve_s": 0.571531974,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024589,
+              "kinetic_energy": 0.009446567241127815,
+              "external_work": 0.020558007813608718,
+              "energy_balance": 1.4521015436856632e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.22249323335146454,
+                0.00019400278998564426,
+                0.00019400278998564502
+              ],
+              "torque_x": 3.957337929572091e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.00012255223791172862
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 3,
+          "wall_s": 0.4245838110218756,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "compression",
+            "n": 28,
+            "dofs": 73167,
+            "elements": 131712,
+            "load": 0.06,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.0054126587736527424,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 12194,
+            "setup_s": 0.232330097,
+            "solve_s": 0.135481345,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.011112892674024587,
+              "kinetic_energy": 0.009446567241127815,
+              "external_work": 0.020558007813608715,
+              "energy_balance": 1.4521015436856632e-06,
+              "min_j": 0.6104587332144196,
+              "reaction": [
+                -0.22249323335146456,
+                0.00019400278998564431,
+                0.0001940027899856447
+              ],
+              "torque_x": 3.923456611681919e-18,
+              "probe_u": [
+                -0.06489180744474816,
+                -0.0008745381223356401,
+                -0.0008745381223356494
+              ],
+              "probe_v": [
+                0.03280363581308435,
+                -0.005704650331955727,
+                -0.005704650331960554
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.011112892674024594,
+            "min_j": 0.8606060875861619,
+            "reaction": [
+              -0.22249323335147259,
+              0.00019400278998566033,
+              0.00019400278998564065
+            ],
+            "torque_x": 1.8973538018496328e-19,
+            "kinetic_energy": 0.009446567241127815,
+            "max_balance_over_peak": 0.00012255223791172862
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        }
+      ]
+    },
+    "twist": {
+      "n": 32,
+      "elements": 196608,
+      "dofs": 107811,
+      "load": 0.25,
+      "samples": [
+        {
+          "solver": "cpu",
+          "repeat": 1,
+          "wall_s": 0.8698711600154638,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.002835671,
+            "solve_s": 0.833081958,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205789,
+              "kinetic_energy": 0.014342430427107852,
+              "external_work": 0.028610108559204955,
+              "energy_balance": 2.5975381086860982e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697427,
+                1.4484128247663837e-05,
+                -2.3301660628140177e-05
+              ],
+              "torque_x": -0.00031408885654246057,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.210986365469345e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 1,
+          "wall_s": 0.3826891150092706,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.140592819,
+            "solve_s": 0.171543933,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205789,
+              "kinetic_energy": 0.014342430427107854,
+              "external_work": 0.028610108559204962,
+              "energy_balance": 2.597538108682629e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697427,
+                1.4484128247663785e-05,
+                -2.330166062813986e-05
+              ],
+              "torque_x": -0.00031408885654246057,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.210986365457221e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 1,
+          "wall_s": 4.559671676019207,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.003379205,
+            "solve_s": 4.491687895,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205793,
+              "kinetic_energy": 0.01434243042710785,
+              "external_work": 0.02861010855920496,
+              "energy_balance": 2.5975381086860982e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697429,
+                1.448412824766362e-05,
+                -2.3301660628139527e-05
+              ],
+              "torque_x": -0.0003140888565424608,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.210986365517847e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 2,
+          "wall_s": 0.45418686600169167,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.212007382,
+            "solve_s": 0.172493622,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205789,
+              "kinetic_energy": 0.014342430427107854,
+              "external_work": 0.028610108559204962,
+              "energy_balance": 2.597538108682629e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697427,
+                1.4484128247663785e-05,
+                -2.330166062813986e-05
+              ],
+              "torque_x": -0.00031408885654246057,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.210986365457221e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 2,
+          "wall_s": 4.5793597379815765,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.004027109,
+            "solve_s": 4.512008533,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205793,
+              "kinetic_energy": 0.01434243042710785,
+              "external_work": 0.02861010855920496,
+              "energy_balance": 2.5975381086860982e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697429,
+                1.448412824766362e-05,
+                -2.3301660628139527e-05
+              ],
+              "torque_x": -0.0003140888565424608,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.210986365517847e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 2,
+          "wall_s": 0.8745183550054207,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.003229781,
+            "solve_s": 0.83752267,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205789,
+              "kinetic_energy": 0.014342430427107852,
+              "external_work": 0.028610108559204955,
+              "energy_balance": 2.5975381086860982e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697427,
+                1.4484128247663837e-05,
+                -2.3301660628140177e-05
+              ],
+              "torque_x": -0.00031408885654246057,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.210986365469345e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu1",
+          "repeat": 3,
+          "wall_s": 4.549596963974182,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 1,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.00333929,
+            "solve_s": 4.495057818,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205793,
+              "kinetic_energy": 0.01434243042710785,
+              "external_work": 0.02861010855920496,
+              "energy_balance": 2.5975381086860982e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697429,
+                1.448412824766362e-05,
+                -2.3301660628139527e-05
+              ],
+              "torque_x": -0.0003140888565424608,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.210986365517847e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cpu",
+          "repeat": 3,
+          "wall_s": 0.875927898043301,
+          "output": {
+            "analysis": "transient",
+            "backend": "cpu",
+            "threads": 8,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.003293803,
+            "solve_s": 0.837859078,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205787,
+              "kinetic_energy": 0.014342430427107852,
+              "external_work": 0.028610108559204955,
+              "energy_balance": 2.597538108682629e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697427,
+                1.4484128247663783e-05,
+                -2.3301660628140177e-05
+              ],
+              "torque_x": -0.00031408885654246057,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.21098636548147e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        },
+        {
+          "solver": "cuda",
+          "repeat": 3,
+          "wall_s": 0.47915433201706037,
+          "output": {
+            "analysis": "transient",
+            "backend": "cuda",
+            "threads": 0,
+            "case": "twist",
+            "n": 32,
+            "dofs": 107811,
+            "elements": 196608,
+            "load": 0.25,
+            "mu": 1.0,
+            "bulk": 4.0,
+            "density": 1.0,
+            "steps": 256,
+            "duration": 1.0,
+            "dt": 0.00390625,
+            "reference_dt_limit": 0.004736076426946149,
+            "ramp": "smooth",
+            "ramp_time": 0.5,
+            "sample_every": 3,
+            "probe_node": 17968,
+            "setup_s": 0.232924477,
+            "solve_s": 0.179347895,
+            "final": {
+              "step": 256,
+              "time": 1.0,
+              "strain_energy": 0.014270275670205789,
+              "kinetic_energy": 0.014342430427107854,
+              "external_work": 0.028610108559204962,
+              "energy_balance": 2.597538108682629e-06,
+              "min_j": 0.8031913103238206,
+              "reaction": [
+                -0.009063522710697427,
+                1.4484128247663785e-05,
+                -2.330166062813986e-05
+              ],
+              "torque_x": -0.00031408885654246057,
+              "probe_u": [
+                0.0007823130749841433,
+                0.00010095571706821635,
+                -1.3592525856378683e-05
+              ],
+              "probe_v": [
+                0.02951698710524692,
+                0.002576769922715172,
+                0.0035777241750545017
+              ]
+            }
+          },
+          "independently_integrated": {
+            "energy": 0.014270275670205794,
+            "min_j": 0.9347921138982536,
+            "reaction": [
+              -0.00906352271069729,
+              1.4484128247633449e-05,
+              -2.3301660628175644e-05
+            ],
+            "torque_x": -0.00031408885654246507,
+            "kinetic_energy": 0.014342430427107852,
+            "max_balance_over_peak": 9.210986365457221e-05
+          },
+          "error": {
+            "field_rel_l2": 0.0,
+            "velocity_rel_l2": 0.0
+          }
+        }
+      ]
+    }
+  }
+}

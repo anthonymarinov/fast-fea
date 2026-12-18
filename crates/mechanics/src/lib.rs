@@ -2,6 +2,8 @@
 //! P1 total-Lagrangian mechanics on a Freudenthal triangulation of the unit cube.
 use core::ops::{Add, Mul, Sub};
 
+pub mod dynamics;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct V(pub [f64; 3]);
@@ -137,6 +139,7 @@ pub enum Case {
     Compression,
     Patch,
     Manufactured,
+    Vibration,
 }
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -166,6 +169,13 @@ impl Grid {
         let s = self.side();
         [i % s, (i / s) % s, i / (s * s)]
     }
+    /// Moment about the x axis through the reference end-face center.
+    pub fn torque_x(self, i: usize, u: V, force: V) -> f64 {
+        let [_, y, z] = self.coord(i);
+        let ry = y as f64 / self.n as f64 - 0.5 + u.0[1];
+        let rz = z as f64 / self.n as f64 - 0.5 + u.0[2];
+        ry * force.0[2] - rz * force.0[1]
+    }
     pub fn fixed(self, i: usize) -> bool {
         let [x, y, z] = self.coord(i);
         let n = self.n as usize;
@@ -183,6 +193,7 @@ impl Grid {
                 x * (self.sin * (y - 0.5) + self.cos_minus_one * (z - 0.5)),
             ]),
             Case::Compression => V([-self.load * x, 0., 0.]),
+            Case::Vibration => ZERO,
             Case::Patch | Case::Manufactured => {
                 // Match every prescribed face and start the interior away from equilibrium.
                 // This makes both verification cases exercise the nonlinear solve.
@@ -209,19 +220,12 @@ impl Grid {
         }
         Material::new(f, self.mu, self.bulk)
     }
-    // Each worker owns one nodal row. Every tetra is a chain of three unit grid
-    // edges. Its four prefix masks identify both its nodes and its stencil slots.
+    // Every tetrahedron is a chain of three unit grid edges. Its four prefix
+    // masks identify both its nodes and its stencil slots.
     #[inline(always)]
-    pub fn assemble<const TANGENT: bool>(
-        self,
-        i: usize,
-        states: &[Material],
-        load_fraction: f64,
-        row: &mut Row,
-    ) -> V {
+    fn incident(self, i: usize, mut visit: impl FnMut(usize, usize, [usize; 4], [V; 4], usize)) {
         let n = self.n as usize;
         let [x, y, z] = self.coord(i);
-        let mut force = ZERO;
         for (p, &[a, b, c]) in PERMS.iter().enumerate() {
             let masks = [0, 1 << a, (1 << a) | (1 << b), 7];
             let gs = [AXES[a] * -1., AXES[a] - AXES[b], AXES[b] - AXES[c], AXES[c]];
@@ -233,37 +237,53 @@ impl Grid {
                 }
                 let ox = x - mx;
                 let cell = ox + n * (y - my + n * (z - mz));
-                let m = &states[6 * cell + p];
-                let ga = gs[local];
-                if TANGENT {
-                    let a = m.projected(ga);
-                    for next in local..4 {
-                        let gb = gs[next];
-                        let b = m.projected(gb);
-                        let block = &mut row[masks[next] ^ mask];
-                        for (r, v) in block.iter_mut().enumerate() {
-                            for (k, value) in v.0.iter_mut().enumerate() {
-                                *value += m.entry(ga.dot(gb), a, b, r, k) / (6. * n as f64);
-                            }
-                        }
-                    }
-                } else {
-                    force = force + m.stress(ga) * (1. / (6. * (n * n) as f64));
-                    if matches!(self.case, Case::Manufactured) {
-                        // Exact integral of N_i times the affine body force for u_y=A*x^2.
-                        let amp = self.load * load_fraction;
-                        let sum_x = 4 * ox + masks.iter().map(|m| m & 1).sum::<usize>();
-                        let weighted_x = (sum_x + x) as f64 / (5. * n as f64);
-                        let body = V([
-                            8. / 3. * self.mu * amp * amp * weighted_x,
-                            -2. * self.mu * amp,
-                            0.,
-                        ]);
-                        force = force - body * (1. / (24. * (n * n * n) as f64));
-                    }
-                }
+                visit(6 * cell + p, local, masks, gs, ox);
             }
         }
+    }
+    // Each worker owns one nodal row.
+    #[inline(always)]
+    pub fn assemble<const TANGENT: bool>(
+        self,
+        i: usize,
+        states: &[Material],
+        load_fraction: f64,
+        row: &mut Row,
+    ) -> V {
+        let n = self.n as usize;
+        let x = self.coord(i)[0];
+        let mut force = ZERO;
+        self.incident(i, |e, local, masks, gs, ox| {
+            let m = &states[e];
+            let ga = gs[local];
+            if TANGENT {
+                let a = m.projected(ga);
+                for next in local..4 {
+                    let gb = gs[next];
+                    let b = m.projected(gb);
+                    let block = &mut row[masks[next] ^ masks[local]];
+                    for (r, v) in block.iter_mut().enumerate() {
+                        for (k, value) in v.0.iter_mut().enumerate() {
+                            *value += m.entry(ga.dot(gb), a, b, r, k) / (6. * n as f64);
+                        }
+                    }
+                }
+            } else {
+                force = force + m.stress(ga) * (1. / (6. * (n * n) as f64));
+                if matches!(self.case, Case::Manufactured) {
+                    // Exact integral of N_i times the affine body force for u_y=A*x^2.
+                    let amp = self.load * load_fraction;
+                    let sum_x = 4 * ox + masks.iter().map(|m| m & 1).sum::<usize>();
+                    let weighted_x = (sum_x + x) as f64 / (5. * n as f64);
+                    let body = V([
+                        8. / 3. * self.mu * amp * amp * weighted_x,
+                        -2. * self.mu * amp,
+                        0.,
+                    ]);
+                    force = force - body * (1. / (24. * (n * n * n) as f64));
+                }
+            }
+        });
         force
     }
     #[inline(always)]

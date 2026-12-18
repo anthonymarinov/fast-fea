@@ -1,6 +1,8 @@
 use crate::solver::Backend;
+use crate::transient::{Dynamics, Plan};
 use anyhow::{Context, Result};
 use cudarc::{driver::*, nvrtc::Ptx};
+use mechanics::dynamics::{Element, Node, Step, Totals};
 use mechanics::{Block, Grid, Material, V};
 use std::{collections::HashMap, sync::Arc};
 
@@ -19,11 +21,17 @@ device_type!(Grid);
 device_type!(V);
 device_type!(Block);
 device_type!(Material);
+device_type!(Element);
+device_type!(Node);
+device_type!(Step);
+device_type!(Totals);
+
+type Functions = HashMap<&'static str, CudaFunction>;
 
 pub struct Gpu {
     g: Dev<Grid>,
     s: Arc<CudaStream>,
-    funcs: HashMap<&'static str, CudaFunction>,
+    funcs: Functions,
     u: CudaSlice<Dev<V>>,
     base: CudaSlice<Dev<V>>,
     force: CudaSlice<Dev<V>>,
@@ -54,14 +62,21 @@ macro_rules! launch {
         unsafe { launch.launch(launch_config($n)) }.context($name)?;
     }};
 }
+fn load_kernels(names: &[&'static str]) -> Result<(Arc<CudaStream>, Functions)> {
+    let ctx = CudaContext::new(0).context("opening NVIDIA device 0")?;
+    let module = ctx
+        .load_module(Ptx::from_src(include_str!(env!("FEA_PTX"))))
+        .context("loading Rust PTX")?;
+    let mut funcs = HashMap::new();
+    for &name in names {
+        funcs.insert(name, module.load_function(name)?);
+    }
+    Ok((ctx.default_stream(), funcs))
+}
+
 impl Gpu {
     pub fn new(g: Grid) -> Result<Self> {
-        let ctx = CudaContext::new(0).context("opening NVIDIA device 0")?;
-        let module = ctx
-            .load_module(Ptx::from_src(include_str!(env!("FEA_PTX"))))
-            .context("loading Rust PTX")?;
-        let mut funcs = HashMap::new();
-        for name in [
+        let (s, funcs) = load_kernels(&[
             "lift",
             "state",
             "residual",
@@ -73,10 +88,7 @@ impl Gpu {
             "trial",
             "energy",
             "reduce",
-        ] {
-            funcs.insert(name, module.load_function(name)?);
-        }
-        let s = ctx.default_stream();
+        ])?;
         let n = g.nodes();
         let e = g.elements();
         let vecs = || s.alloc_zeros::<Dev<V>>(n);
@@ -273,5 +285,138 @@ impl Backend for Gpu {
                 .collect())
         };
         Ok((field(&self.u)?, field(&self.force)?, energy))
+    }
+}
+
+pub struct TransientGpu {
+    g: Dev<Grid>,
+    s: Arc<CudaStream>,
+    funcs: Functions,
+    u: CudaSlice<Dev<V>>,
+    nodes: CudaSlice<Dev<Node>>,
+    elements: CudaSlice<Dev<Element>>,
+    samples: CudaSlice<Dev<Totals>>,
+    partial: CudaSlice<Dev<Totals>>,
+}
+
+impl TransientGpu {
+    pub fn new(g: Grid, plan: &Plan) -> Result<Self> {
+        let (s, funcs) = load_kernels(&[
+            "dynamic_init",
+            "dynamic_stress",
+            "dynamic_advance",
+            "dynamic_reduce",
+        ])?;
+        let n = g.nodes();
+        let mut backend = Self {
+            g: Dev(g),
+            funcs,
+            u: s.alloc_zeros(n)?,
+            nodes: s.alloc_zeros(n)?,
+            elements: s.alloc_zeros(g.elements())?,
+            samples: s.alloc_zeros(n)?,
+            partial: s.alloc_zeros(n.div_ceil(64))?,
+            s,
+        };
+        let rate = plan.initial_rate();
+        launch!(
+            backend,
+            "dynamic_init",
+            n,
+            &backend.g,
+            &plan.density,
+            &rate,
+            &mut backend.u,
+            &mut backend.nodes
+        );
+        backend.s.synchronize()?;
+        Ok(backend)
+    }
+
+    fn totals(&mut self) -> Result<Totals> {
+        let mut count = self.g.0.nodes() as u32;
+        let mut in_samples = true;
+        while count > 32 {
+            let groups = count.div_ceil(64);
+            if in_samples {
+                launch!(
+                    self,
+                    "dynamic_reduce",
+                    groups as usize,
+                    &count,
+                    &groups,
+                    &self.samples,
+                    &mut self.partial
+                );
+            } else {
+                launch!(
+                    self,
+                    "dynamic_reduce",
+                    groups as usize,
+                    &count,
+                    &groups,
+                    &self.partial,
+                    &mut self.samples
+                );
+            }
+            count = groups;
+            in_samples = !in_samples;
+        }
+        let src = if in_samples {
+            &self.samples
+        } else {
+            &self.partial
+        };
+        let values = self.s.clone_dtoh(&src.slice(..count as usize))?;
+        Ok(values
+            .into_iter()
+            .fold(Totals::EMPTY, |total, b| total.combine(b.0)))
+    }
+}
+
+impl Dynamics for TransientGpu {
+    fn advance(&mut self, step: Step) -> Result<Option<Totals>> {
+        let parameters = Dev(step);
+        launch!(
+            self,
+            "dynamic_stress",
+            self.g.0.elements(),
+            &self.g,
+            &step.first,
+            &self.u,
+            &mut self.elements
+        );
+        launch!(
+            self,
+            "dynamic_advance",
+            self.g.0.nodes(),
+            &self.g,
+            &parameters,
+            &self.elements,
+            &mut self.u,
+            &mut self.nodes,
+            &mut self.samples
+        );
+        if step.sample != 0 {
+            Ok(Some(self.totals()?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn fields(self) -> Result<(Vec<V>, Vec<V>)> {
+        let u = self
+            .s
+            .clone_dtoh(&self.u)?
+            .into_iter()
+            .map(|v| v.0)
+            .collect();
+        let v = self
+            .s
+            .clone_dtoh(&self.nodes)?
+            .into_iter()
+            .map(|n| n.0.velocity)
+            .collect();
+        Ok((u, v))
     }
 }

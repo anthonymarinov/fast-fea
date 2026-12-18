@@ -5,6 +5,7 @@ import numpy as np
 from problem import BULK, MU, cube
 from run import independent_physics
 from summary import compatible, grouped
+from transient import transient_checks
 
 
 class FieldChecks(unittest.TestCase):
@@ -30,6 +31,37 @@ class FieldChecks(unittest.TestCase):
             independent_physics(points, tets, u)
 
 
+class TransientChecks(unittest.TestCase):
+    def setUp(self):
+        self.points, self.tets = cube(2)
+        self.u = np.zeros_like(self.points)
+        self.u[:, 1] = 0.2*self.points[:, 0]
+        self.obs = independent_physics(self.points, self.tets, self.u)
+        self.raw = dict(analysis='transient', case='patch', n=2, steps=20, sample_every=10,
+                        probe_node=13, history=[])
+        for i in (0, 10, 20):
+            t = i/20
+            self.raw['history'].append(dict(step=i, time=t, min_j=1, strain_energy=.02*t*t,
+                kinetic_energy=.0075, external_work=.02*t*t, energy_balance=0,
+                reaction=self.obs['reaction'], torque_x=self.obs['torque_x'], probe_u=t*self.u[13], probe_v=self.u[13]))
+
+    def check(self, v):
+        return transient_checks('patch', self.points, self.tets, self.u, v, self.raw, self.obs, 20, .2)
+
+    def test_checks_velocity_and_intermediate_work(self):
+        self.assertAlmostEqual(self.check(self.u)['kinetic_energy'], .0075)
+        with self.assertRaises(AssertionError):
+            self.check(self.u * .99)
+        self.raw['history'][1].update(external_work=.004, energy_balance=.001)
+        with self.assertRaisesRegex(ValueError, 'work/energy'):
+            self.check(self.u)
+
+    def test_rejects_missing_sample(self):
+        self.raw['history'].pop(1)
+        with self.assertRaises(AssertionError):
+            self.check(self.u)
+
+
 class TimingChecks(unittest.TestCase):
     def setUp(self):
         self.report = dict(threads=8, increments=2, tol=1e-8, mu=MU, bulk=BULK,
@@ -43,6 +75,11 @@ class TimingChecks(unittest.TestCase):
         self.report['cases']['twist']['samples'].pop()
         with self.assertRaisesRegex(ValueError, 'incomplete'):
             grouped(self.report, 'twist')
+
+    def test_old_equilibrium_baseline_is_incompatible_with_transient(self):
+        compatible(self.report, dict(self.report, analysis='static'))
+        with self.assertRaisesRegex(ValueError, 'incompatible analysis'):
+            compatible(self.report, dict(self.report, analysis='transient'))
 
     def test_catches_material_and_geometry_changes(self):
         for field in ['bulk','n']:
