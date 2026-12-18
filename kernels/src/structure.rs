@@ -18,6 +18,7 @@ pub unsafe extern "ptx-kernel" fn frame_project(
     n: u32,
     rank: u32,
     matrix: u32,
+    active: *const u32,
     ptr: *const u32,
     col: *const u32,
     values: *const f64,
@@ -29,10 +30,30 @@ pub unsafe extern "ptx-kernel" fn frame_project(
     if p < if matrix != 0 { r * r } else { r } {
         let i = p % r;
         let j = p / r;
-        let sum = warp_dot(i, ptr, col, values, x.add(j * n as usize));
+        let row = *active.add(i) as usize;
+        let column = if matrix != 0 {
+            *active.add(j) as usize
+        } else {
+            0
+        };
+        let sum = warp_dot(row, ptr, col, values, x.add(column * n as usize));
         if thread() % 32 == 0 {
             *out.add(p) = if matrix != 0 && i == j { 1. + sum } else { sum };
         }
+    }
+}
+
+/// Expand the compact solution into a zeroed vector of influence weights.
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn frame_expand(
+    count: u32,
+    active: *const u32,
+    z: *const f64,
+    out: *mut f64,
+) {
+    let i = thread();
+    if i < count as usize {
+        *out.add(*active.add(i) as usize) = *z.add(i);
     }
 }
 

@@ -11,7 +11,11 @@ use std::sync::Arc;
 pub(super) struct Update {
     n: u32,
     rank: u32,
-    positions: Vec<usize>,
+    rows: Rows,
+    changed: Vec<u32>,
+    indices: CudaSlice<u32>,
+    expanded: CudaSlice<f64>,
+    expand: CudaFunction,
     base: Vec<f64>,
     delta: Vec<f64>,
     ids: CudaSlice<u32>,
@@ -48,7 +52,7 @@ impl Update {
         let reduced = Dense::new(device, rank)?;
         let s = device.handle.stream();
         let graph_bytes = 4 * (rank + rows.ptr.len() + entries);
-        let bytes = graph_bytes + 8 * (entries + n * rank + rank);
+        let bytes = graph_bytes + 4 * rank + 8 * (entries + n * rank + 2 * rank);
         budget(bytes, s.context().mem_get_info()?.0)?;
         device.stats.allocated_bytes += bytes;
         device.stats.host_to_device_bytes += graph_bytes as u64;
@@ -57,7 +61,11 @@ impl Update {
         Ok(Self {
             n: n as u32,
             rank: rank as u32,
-            positions: rows.positions.clone(),
+            rows: rows.clone(),
+            changed: Vec::with_capacity(rank),
+            indices: s.alloc_zeros(rank)?,
+            expanded: s.alloc_zeros(rank)?,
+            expand: module.load_function("frame_expand")?,
             base: vec![0.; entries],
             delta: vec![0.; entries],
             ids: s.clone_htod(&rows.ids)?,
@@ -79,17 +87,16 @@ impl Update {
         self.step = Some(h);
         self.active = false;
         self.initialized = false;
-        for (v, &p) in self.base.iter_mut().zip(&self.positions) {
+        for (v, &p) in self.base.iter_mut().zip(&self.rows.positions) {
             *v = values[p];
         }
     }
 
     pub fn factor(&mut self, d: &mut Device, full: &mut Anchor, values: &[f64]) -> Result<i32> {
-        self.active = false;
-        for ((v, &base), &p) in self.delta.iter_mut().zip(&self.base).zip(&self.positions) {
-            *v = values[p] - base;
-            self.active |= *v != 0.;
-        }
+        self.rows
+            .differences(&self.base, values, &mut self.delta, &mut self.changed);
+        let size = self.changed.len();
+        self.active = size != 0;
         if !self.active {
             return Ok(0);
         }
@@ -109,41 +116,70 @@ impl Update {
             d.stats.influence_solves += 1;
             self.initialized = true;
         }
+        self.reduced.resize(d, size)?;
+        let count = size as u32;
         let s = d.handle.stream();
+        s.memcpy_htod(&self.changed, &mut self.indices.slice_mut(..size))?;
+        d.stats.host_to_device_bytes += (4 * size) as u64;
         s.memcpy_htod(&self.delta, &mut self.values)?;
         d.stats.host_to_device_bytes += (8 * self.delta.len()) as u64;
         let mut call = s.launch_builder(&self.project);
         call.arg(&self.n)
-            .arg(&self.rank)
+            .arg(&count)
             .arg(&1u32)
+            .arg(&self.indices)
             .arg(&self.ptr)
             .arg(&self.col)
             .arg(&self.values)
             .arg(&self.influence)
             .arg(&mut self.reduced.matrix);
-        // CSR columns index the n rows of H. Write rank^2 column-major entries.
+        // CSR columns index the n rows of H. Write count^2 column-major entries.
         unsafe {
-            call.launch(projection(self.rank * self.rank))?;
+            call.launch(projection(count * count))?;
         }
+        if d.stats.reduced_factorizations == 0 {
+            d.stats.reduced_rows_min = size;
+        }
+        d.stats.reduced_rows_min = d.stats.reduced_rows_min.min(size);
+        d.stats.reduced_rows_max = d.stats.reduced_rows_max.max(size);
+        d.stats.reduced_rows_total += size as u64;
         d.stats.reduced_factorizations += 1;
         d.factor(&mut self.reduced)
     }
 
     pub fn correct(&mut self, d: &mut Device, y: &mut CudaSlice<f64>) -> Result<()> {
+        let count = self.changed.len() as u32;
         let mut call = d.handle.stream().launch_builder(&self.project);
         call.arg(&self.n)
-            .arg(&self.rank)
+            .arg(&count)
             .arg(&0u32)
+            .arg(&self.indices)
             .arg(&self.ptr)
             .arg(&self.col)
             .arg(&self.values)
             .arg(&*y)
             .arg(&mut self.rhs);
-        // One column of length n on input and length rank on output.
+        // One column of length n on input and length count on output.
         unsafe {
-            call.launch(projection(self.rank))?;
+            call.launch(projection(count))?;
         }
-        d.solve(&self.reduced, &mut self.rhs)?;
+        d.solve(&self.reduced, &mut self.rhs.slice_mut(..count as usize))?;
+        let weights = if count == self.rank {
+            &self.rhs
+        } else {
+            let s = d.handle.stream();
+            s.memset_zeros(&mut self.expanded)?;
+            let mut call = s.launch_builder(&self.expand);
+            call.arg(&count)
+                .arg(&self.indices)
+                .arg(&self.rhs)
+                .arg(&mut self.expanded);
+            // Distinct sorted indices in [0, rank), one writer per entry.
+            unsafe {
+                call.launch(LaunchConfig::for_num_elems(count))?;
+            }
+            &self.expanded
+        };
         d.stats.reduced_solves += 1;
         // y <- y - H z. H has rank contiguous columns of n entries.
         let cfg = GemvConfig {
@@ -157,7 +193,7 @@ impl Update {
             beta: 1.,
         };
         unsafe {
-            d.blas.gemv(cfg, &self.influence, &self.rhs, y)?;
+            d.blas.gemv(cfg, &self.influence, weights, y)?;
         }
         Ok(())
     }
