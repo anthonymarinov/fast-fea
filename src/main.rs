@@ -2,9 +2,10 @@ mod cpu;
 #[cfg(feature = "cuda")]
 mod gpu;
 mod solver;
+mod structure;
 mod transient;
 use anyhow::{ensure, Result};
-use clap::{Parser, ValueEnum};
+use clap::{parser::ValueSource, CommandFactory, FromArgMatches, Parser, ValueEnum};
 use mechanics::{Case, Grid, V};
 use solver::{solve, Controls};
 use std::{
@@ -26,6 +27,7 @@ enum Problem {
 enum Analysis {
     Static,
     Transient,
+    Structure,
 }
 #[derive(Clone, Copy, ValueEnum)]
 enum Mode {
@@ -33,12 +35,21 @@ enum Mode {
     Cuda,
 }
 #[derive(Parser)]
-#[command(version, about = "Finite-strain 3D tetrahedral solid mechanics")]
+#[command(version, about = "Finite-strain solids and structural frame analysis")]
 struct Args {
     #[arg(long, value_enum, default_value = "cpu")]
     backend: Mode,
     #[arg(long, value_enum, default_value = "static")]
     analysis: Analysis,
+    /// Versioned structural model in SI units.
+    #[arg(long)]
+    model: Option<PathBuf>,
+    /// Structural analysis cases.
+    #[arg(long)]
+    suite: Option<PathBuf>,
+    /// New directory for the structural manifest and case results.
+    #[arg(long)]
+    out: Option<PathBuf>,
     /// Defaults to twist for static solves and vibration for transients.
     #[arg(long, value_enum)]
     case: Option<Problem>,
@@ -72,7 +83,34 @@ struct Args {
     field: Option<PathBuf>,
 }
 fn main() -> Result<()> {
-    let a = Args::parse();
+    let matches = Args::command().get_matches();
+    let a = Args::from_arg_matches(&matches)?;
+    if matches!(a.analysis, Analysis::Structure) {
+        for id in matches.ids() {
+            if matches.value_source(id.as_str()) == Some(ValueSource::CommandLine) {
+                ensure!(
+                    matches!(
+                        id.as_str(),
+                        "analysis" | "backend" | "model" | "suite" | "out" | "threads"
+                    ),
+                    "{} is a solid mechanics option",
+                    id
+                );
+            }
+        }
+        ensure!(
+            matches!(a.backend, Mode::Cpu),
+            "structural analysis currently requires --backend cpu"
+        );
+        let (Some(model), Some(suite), Some(out)) = (&a.model, &a.suite, &a.out) else {
+            anyhow::bail!("--analysis structure requires --model, --suite and --out");
+        };
+        return structure::run(model, suite, out, a.threads);
+    }
+    ensure!(
+        a.model.is_none() && a.suite.is_none() && a.out.is_none(),
+        "--model, --suite and --out require --analysis structure"
+    );
     ensure!(a.n >= 2, "n must be at least 2");
     ensure!(
         a.n.checked_pow(3)
@@ -94,6 +132,7 @@ fn main() -> Result<()> {
     let problem = a.case.unwrap_or(match a.analysis {
         Analysis::Static => Problem::Twist,
         Analysis::Transient => Problem::Vibration,
+        Analysis::Structure => unreachable!(),
     });
     let (case, default_load) = match problem {
         Problem::Vibration => (Case::Vibration, 0.001),

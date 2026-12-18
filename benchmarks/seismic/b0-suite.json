@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "cases": [
+    {"id":"tip-load", "kind":"static", "loads":{"tip":[0,10000,0,0,0,0]}},
+    {"id":"tip-mode", "kind":"modal", "count":1}
+  ]
+}

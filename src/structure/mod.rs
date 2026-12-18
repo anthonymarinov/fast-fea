@@ -1,0 +1,122 @@
+//! Structural model and response-history driver. Independent of the cube CLI.
+mod linear;
+mod modal;
+mod model;
+use anyhow::{ensure, Context, Result};
+use model::{Input, Model, Nodal};
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::HashSet,
+    fs::{self, File},
+    io::{BufWriter, Write},
+    path::Path,
+    time::Instant,
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Suite {
+    version: u32,
+    cases: Vec<Case>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Case {
+    Static { id: String, loads: Nodal },
+    Modal { id: String, count: usize },
+}
+
+impl Case {
+    fn id(&self) -> &str {
+        match self {
+            Self::Static { id, .. } | Self::Modal { id, .. } => id,
+        }
+    }
+    fn solve(&self, model: &Model) -> Result<Value> {
+        match self {
+            Self::Static { loads, .. } => model.elastic_static(loads),
+            Self::Modal { count, .. } => model.modes(*count),
+        }
+    }
+}
+
+fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    let data = fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    serde_json::from_slice(&data).with_context(|| format!("invalid {}", path.display()))
+}
+
+fn write(path: &Path, data: &impl Serialize) -> Result<()> {
+    let scratch = path.with_extension("partial");
+    let mut out = BufWriter::new(File::create(&scratch)?);
+    serde_json::to_writer(&mut out, data)?;
+    out.flush()?;
+    drop(out);
+    fs::rename(scratch, path)?;
+    Ok(())
+}
+
+pub fn run(model_path: &Path, suite_path: &Path, out: &Path, threads: Option<usize>) -> Result<()> {
+    let start = Instant::now();
+    let model = read::<Input>(model_path)?.compile()?;
+    let suite = read::<Suite>(suite_path)?;
+    ensure!(
+        suite.version == 1 && !suite.cases.is_empty(),
+        "expected nonempty structural suite version 1"
+    );
+    let mut ids = HashSet::new();
+    for case in &suite.cases {
+        let id = case.id();
+        ensure!(
+            !id.trim().is_empty() && ids.insert(id),
+            "empty or duplicate case ID {id}"
+        );
+    }
+    let workers = threads
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+        .min(suite.cases.len());
+    ensure!(workers > 0, "threads must be positive");
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(workers)
+        .build()?;
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::create_dir(out)
+        .with_context(|| format!("expected a fresh output directory at {}", out.display()))?;
+    let setup = start.elapsed().as_secs_f64();
+    let execute = |(i, case): (usize, &Case)| {
+        let file = format!("case-{i:04}.json");
+        let t = Instant::now();
+        let result = case
+            .solve(&model)
+            .and_then(|data| write(&out.join(&file), &data));
+        let elapsed = t.elapsed().as_secs_f64();
+        match result {
+            Ok(()) => json!({"id":case.id(), "status":"ok", "file":file, "elapsed_s":elapsed}),
+            Err(err) => {
+                json!({"id":case.id(), "status":"failed", "error":format!("{err:#}"), "elapsed_s":elapsed})
+            }
+        }
+    };
+    let cases: Vec<_> = pool.install(|| suite.cases.par_iter().enumerate().map(execute).collect());
+    let failed = cases.iter().filter(|c| c["status"] != "ok").count();
+    let manifest = out.join("manifest.json");
+    let report = json!({"version":1,"backend":"cpu","solver":"faer-lu","workers":workers,
+        "joints":model.nodes.len(),"members":model.members.len(),"equations":model.system.graph.ncols(),
+        "entries":model.system.k.len(),"setup_s":setup,"elapsed_s":start.elapsed().as_secs_f64(),
+        "cases":cases,"failed":failed});
+    write(&manifest, &report)?;
+    println!(
+        "{}",
+        json!({"manifest":manifest,"cases":cases.len(),"failed":failed,"elapsed_s":start.elapsed().as_secs_f64()})
+    );
+    ensure!(
+        failed == 0,
+        "{failed} structural cases failed, see {}",
+        manifest.display()
+    );
+    Ok(())
+}
