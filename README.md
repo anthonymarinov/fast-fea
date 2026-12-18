@@ -2,9 +2,26 @@
 
 # fast-fea
 
-A Rust prototype for quasi-static equilibrium and explicit transient dynamics of finite-strain solids. The CPU backend uses Rayon. The NVIDIA backend compiles Rust kernels to PTX and keeps the nonlinear state, stiffness, and Krylov vectors on the GPU. Both use FP64 and the same element and constitutive code.
+A Rust prototype for nonlinear structural response histories on CPU and finite-strain solid mechanics on CPU and NVIDIA GPUs. The solids backends share FP64 element and material code. The CPU backend uses Rayon. The CUDA backend compiles Rust kernels to PTX and keeps nonlinear state, stiffness and Krylov vectors on the GPU.
 
 [Measured benchmarks](benchmarks/RESULTS.md) · [Benchmark runner](benchmarks/run.py) · [Assembly and material model](crates/mechanics/src/lib.rs)
+
+## Run a structural earthquake analysis
+
+This example shakes a three-story frame in two horizontal directions with gravity, rigid floors, P–Δ effects and 12 bilinear beam-end hinges. Use a fresh output directory. Inspect `manifest.json` and `case-0000.json` for convergence, drift, floor acceleration, story shear and hinge histories.
+
+```sh
+cargo build --release --locked
+target/release/fast-fea --analysis structure --backend cpu \
+  --model benchmarks/seismic/s1-nonlinear.json \
+  --suite benchmarks/seismic/s1-nonlinear-suite.json --out runs/s1
+```
+
+[Model and suite format](benchmarks/seismic/README.md) · [Checked CPU measurements](benchmarks/seismic/MEASUREMENTS.md)
+
+Structural analyses currently run on CPU. The included fixtures check numerical agreement with OpenSees on synthetic inputs. Project validation and structural GPU execution remain open.
+
+[Technical design](docs/seismic/design.md) · [Implementation roadmap](docs/seismic/roadmap.md) · [Industry research and CPU profiles](research/seismic/README.md)
 
 ## Run a solve
 
@@ -68,7 +85,7 @@ The code evaluates the first Piola stress and its consistent tangent analyticall
 - **Nonlinear solve.** Prescribed Cartesian displacements advance in equal increments. Newton corrections use block-Jacobi PCG on free degrees of freedom. Backtracking checks both the residual decrease and the positivity of every element Jacobian. The free-force stopping threshold is `tol * mu / n` for this nondimensional unit specimen. The PCG stopping threshold is relative to the initial preconditioned residual norm.
 - **Cases.** Compression shortens the cube between two bonded ends. Twist rotates the right end about the x axis and holds the left end fixed. Both have traction-free lateral faces. The load path for twist linearly ramps the final end displacements. Two additional all-face Dirichlet cases test simple shear and a manufactured quadratic displacement with its consistent body force.
 
-This prototype targets homogeneous compressible material, structured cube meshes, and stable equilibrium paths. Arbitrary mesh import, contact, history-dependent materials, mixed elements for near-incompressibility, and continuation through buckling would require additional formulations. PCG can exit on an indefinite tangent. The equilibrium CPU working arrays take approximately 184 bytes per tetrahedron plus 840 bytes per node. The transient CPU arrays use 88 bytes per tetrahedron plus 64 bytes per node before output buffers. CUDA adds reduction scratch storage.
+The solids path targets homogeneous compressible material, structured cube meshes, and stable equilibrium paths. Arbitrary mesh import, contact, history-dependent materials, mixed elements for near-incompressibility, and continuation through buckling would require additional formulations. PCG can exit on an indefinite tangent. The equilibrium CPU working arrays take approximately 184 bytes per tetrahedron plus 840 bytes per node. The transient CPU arrays use 88 bytes per tetrahedron plus 64 bytes per node before output buffers. CUDA adds reduction scratch storage.
 
 ## Test accuracy
 
@@ -83,6 +100,7 @@ The optional test runs the same 1,053,696-element compression with 400, 800 and 
 
 The fast suite checks each of the following.
 
+- Structural beam and truss mechanics, constraints, finite modes, implicit time integration, nonlinear rollback, concurrent records and [OpenSees frame histories](benchmarks/seismic/README.md#checked-examples).
 - The material response under uniform dilation and superposed rigid rotation.
 - Every stress component against the energy derivative and each tangent component against a centered stress derivative.
 - The assembled global stiffness action and internal work against finite differences of forces and energy.

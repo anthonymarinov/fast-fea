@@ -1,0 +1,594 @@
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::PathBuf,
+    process::{Command, Output},
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+struct Run(PathBuf);
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Run {
+    fn new(model: &Value, suite: &Value) -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "struct-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("model.json"), model.to_string()).unwrap();
+        fs::write(dir.join("suite.json"), suite.to_string()).unwrap();
+        Self(dir)
+    }
+    fn run(&self, extra: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_fast-fea"))
+            .current_dir(&self.0)
+            .args([
+                "--analysis",
+                "structure",
+                "--model",
+                "model.json",
+                "--suite",
+                "suite.json",
+                "--out",
+                "out",
+            ])
+            .args(extra)
+            .output()
+            .unwrap()
+    }
+    fn read(&self, file: &str) -> Value {
+        serde_json::from_slice(&fs::read(self.0.join("out").join(file)).unwrap()).unwrap()
+    }
+    fn ok(&self) -> Value {
+        let out = self.run(&[]);
+        assert!(
+            out.status.success(),
+            "{} {:?}",
+            String::from_utf8_lossy(&out.stderr),
+            fs::read_to_string(self.0.join("out/manifest.json"))
+        );
+        self.read("case-0000.json")
+    }
+    fn error(&self, extra: &[&str], why: &str) {
+        let out = self.run(extra);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && err.contains(why) && !err.contains("panicked"),
+            "{err}"
+        );
+    }
+}
+
+fn fixture(name: &str) -> (Value, Value) {
+    let load = |suffix: &str| {
+        serde_json::from_slice(
+            &fs::read(format!("benchmarks/seismic/{name}{suffix}.json")).unwrap(),
+        )
+        .unwrap()
+    };
+    (load(""), load("-suite"))
+}
+
+fn check(v: &Value, x: f64, tol: f64) {
+    let y = v.as_f64().unwrap();
+    assert!(
+        (x - y).abs() < tol,
+        "expected {x}, got {y}, tolerance {tol}"
+    );
+}
+
+#[test]
+fn b0_static_and_modal() {
+    let (m, s) = fixture("b0");
+    let run = Run::new(&m, &s);
+    let r = run.ok();
+    check(&r["displacements"]["tip"][1], 0.005625, 1e-13);
+    check(&r["displacements"]["tip"][5], 0.0028125, 1e-13);
+    check(&r["reactions"]["base"][1], -10000., 1e-7);
+    check(&r["reactions"]["base"][5], -30000., 1e-7);
+    let modal = run.read("case-0001.json");
+    let mode = &modal["modes"][0];
+    check(&mode["period_s"], 0.5162163488590927, 1e-11);
+    check(&mode["effective_mass"][1], 12000., 1e-7);
+    assert_eq!(run.read("manifest.json")["equations"], 6);
+    run.error(&[], "fresh output");
+}
+
+#[test]
+fn eccentric_end_offset_and_release() {
+    let (mut m, s) = fixture("b0");
+    m["members"][0]["offsets"] = json!([[0, 0, 0], [1, 0, 0]]);
+    let r = Run::new(&m, &s).ok();
+    check(&r["reactions"]["base"][5], -30000., 1e-7);
+    check(&r["local_actions"]["beam"][11], -10000., 1e-7);
+    let (mut m, s) = fixture("b1");
+    m["members"][2]["releases"] = json!([["rz"], []]);
+    let r = Run::new(&m, &s).ok();
+    check(&r["local_actions"]["cd"][5], 0., 1e-9);
+    assert!(r["local_actions"]["cd"][11].as_f64().unwrap().abs() > 1000.);
+}
+
+#[test]
+fn truss_with_nested_ties() {
+    let (mut m, mut s) = fixture("b0");
+    m["members"][0]["section"] = json!({"kind":"truss","e":2e11,"area":0.02});
+    m["nodes"][1]["fixed"] = json!(["y", "z", "rx", "ry", "rz"]);
+    for id in ["u", "v"] {
+        m["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":id,"xyz":[3,0,0],"fixed":["y","z","rx","ry","rz"]}));
+    }
+    m["constraints"] = json!([{"kind":"equal","slave":"v","master":"u","dofs":["x"]},
+                            {"kind":"equal","slave":"u","master":"tip","dofs":["x"]}]);
+    s["cases"].as_array_mut().unwrap().truncate(1);
+    s["cases"][0]["loads"] = json!({"v":[1000,0,0,0,0,0]});
+    let r = Run::new(&m, &s).ok();
+    for id in ["tip", "u", "v"] {
+        check(&r["displacements"][id][0], 7.5e-7, 1e-15);
+    }
+    check(&r["reactions"]["base"][0], -1000., 1e-9);
+}
+
+#[test]
+fn invalid_data_and_mechanisms_are_diagnosed() {
+    let (m, s) = fixture("b0");
+    let invalid = |path: &str, value: Value, why: &str| {
+        let mut input = m.clone();
+        *input.pointer_mut(path).unwrap() = value;
+        Run::new(&input, &s).error(&[], why);
+    };
+    invalid("/nodes/0/fixed", json!([]), "base");
+    invalid("/members/0/nodes/1", json!("nope"), "unknown joint nope");
+    invalid("/members/0/section/e", json!(-1), "member beam");
+    invalid("/members/0/section/y", json!([1, 0, 0]), "parallel");
+    invalid("/nodes/1/id", json!("base"), "duplicate joint");
+    invalid("/units", json!("US"), "SI");
+    let mut other = m.clone();
+    other["constraints"] = json!([{"kind":"equal","master":"tip","slave":"tip","dofs":["x"]}]);
+    Run::new(&other, &s).error(&[], "cyclic constraint at tip.x");
+    Run::new(&m, &s).error(&["--load", "0"], "solid mechanics option");
+    Run::new(&m, &s).error(&["--backend", "cuda"], "requires --backend cpu");
+}
+
+#[test]
+fn failed_case_does_not_hide_successful_cases() {
+    let (m, mut s) = fixture("b0");
+    s["cases"][1]["count"] = json!(2);
+    let run = Run::new(&m, &s);
+    run.error(&["--threads", "2"], "1 structural cases failed");
+    let manifest = run.read("manifest.json");
+    assert_eq!(manifest["failed"], 1);
+    assert_eq!(manifest["cases"][0]["status"], "ok");
+    assert_eq!(manifest["cases"][1]["status"], "failed");
+    assert!(!run.0.join("out/case-0001.json").exists());
+}
+
+fn reference(name: &str) -> Value {
+    let path = format!("tests/reference/seismic/{name}.json");
+    let data: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(data["opensees"], "3.8.0");
+    data["cases"].clone()
+}
+
+fn compare_vectors(actual: &Value, expected: &Value, tol: f64) {
+    let a = actual.as_array().unwrap();
+    let b = expected.as_array().unwrap();
+    assert_eq!(a.len(), b.len());
+    for (value, target) in a.iter().zip(b) {
+        check(value, target.as_f64().unwrap(), tol);
+    }
+}
+
+#[test]
+fn elastic_frames_match_opensees() {
+    for name in ["b0", "b1", "s1"] {
+        let (m, s) = fixture(name);
+        let run = Run::new(&m, &s);
+        run.ok();
+        let expected = reference(name);
+        for (i, case) in s["cases"].as_array().unwrap().iter().enumerate() {
+            let result = run.read(&format!("case-{i:04}.json"));
+            let target = &expected[case["id"].as_str().unwrap()];
+            if case["kind"] == "modal" {
+                let modes = target["modes"].as_array().unwrap();
+                assert_eq!(result["modes"].as_array().unwrap().len(), modes.len());
+                for (j, mode) in modes.iter().enumerate() {
+                    let got = &result["modes"][j];
+                    check(&got["period_s"], mode["period_s"].as_f64().unwrap(), 1e-10);
+                    compare_vectors(&got["effective_mass"], &mode["effective_mass"], 1e-6);
+                }
+                if name == "s1" {
+                    for d in 0..2 {
+                        let sum: f64 = result["modes"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|v| v["effective_mass"][d].as_f64().unwrap())
+                            .sum();
+                        assert!((sum - 405000.).abs() < 1e-6);
+                    }
+                }
+            } else {
+                for (key, entries) in target.as_object().unwrap() {
+                    let tol = if key == "displacements" { 1e-11 } else { 1e-6 };
+                    for (id, vector) in entries.as_object().unwrap() {
+                        compare_vectors(&result[key][id], vector, tol);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn portal_response_rotates_and_local_actions_are_invariant() {
+    let (mut m, mut s) = fixture("b1");
+    let mut expected = Run::new(&m, &s).ok();
+    let rotate = |v: &mut Value| {
+        for triple in v.as_array_mut().unwrap().as_chunks_mut::<3>().0 {
+            let (x, y) = (triple[0].as_f64().unwrap(), triple[1].as_f64().unwrap());
+            triple[0] = json!(0.6 * x - 0.8 * y);
+            triple[1] = json!(0.8 * x + 0.6 * y);
+        }
+    };
+    for node in m["nodes"].as_array_mut().unwrap() {
+        rotate(&mut node["xyz"]);
+    }
+    for member in m["members"].as_array_mut().unwrap() {
+        rotate(&mut member["section"]["y"]);
+    }
+    for force in s["cases"][0]["loads"].as_object_mut().unwrap().values_mut() {
+        rotate(force);
+    }
+    let result = Run::new(&m, &s).ok();
+    for key in ["reactions", "displacements", "local_actions"] {
+        for (id, v) in expected[key].as_object_mut().unwrap() {
+            if key != "local_actions" {
+                rotate(v);
+            }
+            compare_vectors(
+                &result[key][id],
+                v,
+                if key == "displacements" { 1e-11 } else { 1e-6 },
+            );
+        }
+    }
+    m["nodes"][0]["fixed"] = json!([]);
+    m["nodes"][1]["fixed"] = json!([]);
+    Run::new(&m, &s).error(&[], "mechanism");
+}
+
+fn history(input: Value) -> Value {
+    json!({"version":1,"cases":[{"id":"motion","kind":"history","input":input}]})
+}
+
+#[test]
+fn oscillator_second_order_free_decay_and_work_balance() {
+    // Sinusoidal ground acceleration for one cycle, followed by free vibration.
+    let (m, _) = fixture("b0");
+    let w = (3.0_f64 * 2e11 * 8e-5 / (27. * 12000.)).sqrt();
+    let omega = std::f64::consts::TAU;
+    let exact = |t: f64| (omega / w * (w * t).sin() - (omega * t).sin()) / (w * w - omega * omega);
+    let mut previous = None;
+    for n in [50, 100, 200] {
+        let h = 1. / n as f64;
+        let record: Vec<_> = (0..=2 * n)
+            .map(|i| {
+                [
+                    0.,
+                    if i < n {
+                        (omega * i as f64 * h).sin()
+                    } else {
+                        0.
+                    },
+                ]
+            })
+            .collect();
+        let suite = history(json!({"dt_s":h,"ground_xy_m_s2":record,"watch":["tip","base"]}));
+        let r = Run::new(&m, &suite).ok();
+        let hist = &r["history"];
+        assert_eq!(r["dynamic_factorizations"], 1);
+        let mut max_error: f64 = 0.;
+        let mut peak_energy: f64 = 0.;
+        for i in 0..=2 * n {
+            let t = i as f64 * h;
+            let u = hist["joints"]["tip"]["u"][i][1].as_f64().unwrap();
+            check(&hist["time_s"][i], t, 1e-14);
+            check(
+                &hist["joints"]["tip"]["absolute_xy_m_s2"][i][1],
+                -w * w * u,
+                1e-10,
+            );
+            let e = &hist["energy"][i];
+            let strain = 0.5 * 12000. * w * w * u * u;
+            check(&e["internal_work_j"], strain, 1e-8);
+            check(&e["balance_j"], 0., 1e-8);
+            if i <= n {
+                max_error = max_error.max((u - exact(t)).abs());
+            }
+            if i == n {
+                peak_energy = e["input_j"].as_f64().unwrap();
+                assert!(peak_energy > 0.);
+            }
+            if i >= n {
+                check(&e["kinetic_j"], peak_energy - strain, 1e-8);
+            }
+        }
+        if let Some(coarse) = previous {
+            assert!(
+                (3.8..4.2).contains(&(coarse / max_error)),
+                "{coarse} to {max_error}"
+            );
+        }
+        previous = Some(max_error);
+    }
+}
+
+#[test]
+fn unchanged_gravity_and_paired_samples() {
+    let (m, _) = fixture("b0");
+    let mut input = json!({"dt_s":0.01,"ground_xy_m_s2":[[0,0],[0,0],[0,0]],
+        "gravity":{"tip":[0,10000,0,0,0,0]},"watch":["tip","base"],
+        "subdivisions":4,"rayleigh":[0.25,0.001],"scale_xy":[-2,3]});
+    let r = Run::new(&m, &history(input.clone())).ok();
+    assert_eq!(r["steps"], 8);
+    for i in 0..3 {
+        check(&r["history"]["joints"]["tip"]["u"][i][1], 0.005625, 1e-13);
+        check(&r["history"]["energy"][i]["kinetic_j"], 0., 1e-18);
+    }
+    input["ground_xy_m_s2"][1] = json!([0.5, 1]);
+    let r = Run::new(&m, &history(input.clone())).ok();
+    assert_eq!(
+        r["history"]["joints"]["base"]["absolute_xy_m_s2"][1],
+        json!([-1., 3.])
+    );
+    assert!(r["history"]["joints"]["tip"]["u"][1][1].as_f64().unwrap() < 0.005625);
+    assert!(r["history"]["energy"][2]["damping_j"].as_f64().unwrap() > 0.);
+    input["ground_xy_m_s2"][0] = json!([0, 1]);
+    let run = Run::new(&m, &history(input));
+    run.error(&[], "1 structural cases failed");
+    assert!(run.read("manifest.json")["cases"][0]["error"]
+        .as_str()
+        .unwrap()
+        .contains("starting at zero"));
+}
+
+fn check_record(result: &Value, target: &Value, input: &Value) {
+    let steps = input["ground_xy_m_s2"].as_array().unwrap().len();
+    let times = result["time_s"].as_array().unwrap();
+    assert_eq!(times.len(), steps);
+    for (i, t) in times.iter().enumerate() {
+        check(t, i as f64 * input["dt_s"].as_f64().unwrap(), 1e-12);
+        check(&result["energy"][i]["balance_j"], 0., 1e-5);
+    }
+    let compare = |a: &Value, b: &Value, tol: f64| {
+        assert_eq!(a.as_array().unwrap().len(), steps);
+        assert_eq!(b.as_array().unwrap().len(), steps);
+        for i in 0..steps {
+            compare_vectors(&a[i], &b[i], tol);
+        }
+    };
+    for (id, series) in target["joints"].as_object().unwrap() {
+        for (key, tol) in [("u", 1e-10), ("absolute_xy_m_s2", 1e-8)] {
+            compare(&result["joints"][id][key], &series[key], tol);
+        }
+    }
+    if let Some(stories) = target["story_shears"].as_object() {
+        for (id, shear) in stories {
+            compare(&result["story_shears"][id]["xy_n"], shear, 1e-4);
+        }
+    }
+    for (i, drifts) in target["drifts"].as_array().unwrap().iter().enumerate() {
+        let got = &result["drifts"][i];
+        compare(&got["xy"], drifts, 1e-10);
+        for d in 0..2 {
+            let (pos, val) = (0..steps)
+                .map(|j| (j, drifts[j][d].as_f64().unwrap()))
+                .max_by(|(_, x), (_, y)| x.abs().total_cmp(&y.abs()))
+                .unwrap();
+            check(&got["peak"][d]["value"], val, 1e-10);
+            if val != 0. {
+                assert_eq!(got["peak"][d]["time_s"], times[pos]);
+            }
+        }
+    }
+}
+
+#[test]
+fn paired_response_matches_opensees_at_every_sample() {
+    for name in ["d1", "s1-motion"] {
+        let (m, _) = fixture(name.trim_end_matches("-motion"));
+        let suite: Value = serde_json::from_slice(
+            &fs::read(format!("benchmarks/seismic/{name}-suite.json")).unwrap(),
+        )
+        .unwrap();
+        let result = Run::new(&m, &suite).ok();
+        check_record(
+            &result["history"],
+            &reference(name)["pulse"],
+            &suite["cases"][0]["input"],
+        );
+    }
+}
+
+#[test]
+fn p_delta_and_reversing_hinges_match_opensees() {
+    let (model, suite) = fixture("s1-nonlinear");
+    let result = Run::new(&model, &suite).ok();
+    let target = &reference("s1-nonlinear")["pulse"];
+    let record = &result["history"];
+    check_record(record, target, &suite["cases"][0]["input"]);
+    assert_eq!(result["cutbacks"], json!([]));
+    assert_eq!(record["springs"].as_object().unwrap().len(), 12);
+    let mut reversals = 0;
+    for spring in model["springs"].as_array().unwrap() {
+        let id = spring["id"].as_str().unwrap();
+        let k = spring["k"].as_f64().unwrap();
+        let my = spring["yield_moment"].as_f64().unwrap();
+        let b = spring["b"].as_f64().unwrap();
+        let got = &record["springs"][id];
+        let mut first = None;
+        let mut dissipated = 0.;
+        let mut previous = 0.;
+        let mut signs = [false; 2];
+        // Infer plastic work from the independent Steel01 deformation and stress.
+        for (i, sample) in target["springs"][id].as_array().unwrap().iter().enumerate() {
+            let angle = sample[0].as_f64().unwrap();
+            let moment = sample[1].as_f64().unwrap();
+            check(&got["rotation_rad"][i], angle, 1e-10);
+            check(&got["moment_nm"][i], moment, 1e-4);
+            let plastic = (angle - moment / k) / (1. - b);
+            let dp = plastic - previous;
+            if dp.abs() > 1e-12 {
+                signs[usize::from(dp > 0.)] = true;
+                first.get_or_insert(i);
+            }
+            dissipated += (1. - b) * my * dp.abs();
+            check(&got["dissipated_j"][i], dissipated, 1e-5);
+            previous = plastic;
+        }
+        assert_eq!(got["first_yield_s"], record["time_s"][first.unwrap()]);
+        if signs == [true, true] {
+            reversals += 1;
+        }
+    }
+    assert!(reversals >= 8);
+}
+
+#[test]
+fn modified_newton_refreshes_on_reversal_and_matches_reference() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    suite["cases"][0]["input"]["newton"] = json!("modified");
+    suite["cases"][0]["input"]["profile"] = json!(true);
+    let r = Run::new(&model, &suite).ok();
+    let target = &reference("s1-nonlinear")["pulse"];
+    check_record(&r["history"], target, &suite["cases"][0]["input"]);
+    let steps = r["accepted"].as_array().unwrap();
+    let corrections: u64 = steps
+        .iter()
+        .map(|s| s["corrections"].as_u64().unwrap())
+        .sum();
+    let factors = r["dynamic_factorizations"].as_u64().unwrap();
+    assert!(factors > steps.len() as u64 && factors < corrections);
+    assert_eq!(r["newton"], "modified");
+    assert!(r["profile"]["factor_s"].as_f64().unwrap() > 0.);
+    assert_eq!(r["cutbacks"], json!([]));
+    for (id, loop_data) in target["springs"].as_object().unwrap() {
+        for (i, pair) in loop_data.as_array().unwrap().iter().enumerate() {
+            check(
+                &r["history"]["springs"][id]["moment_nm"][i],
+                pair[1].as_f64().unwrap(),
+                1e-4,
+            );
+        }
+    }
+}
+
+#[test]
+fn concurrent_suite_preserves_order_and_isolates_failed_records() {
+    let (model, mut suite) = fixture("d1");
+    let single = Run::new(&model, &suite).ok();
+    let mut cases = vec![];
+    for i in 0..11 {
+        let mut case = suite["cases"][0].clone();
+        case["id"] = json!(format!("record-{i}"));
+        if i == 4 {
+            case["input"]["watch"] = json!(["nonexistent"]);
+        }
+        cases.push(case);
+    }
+    suite["cases"] = json!(cases);
+    let run = Run::new(&model, &suite);
+    run.error(&["--threads", "4"], "1 structural cases failed");
+    let manifest = run.read("manifest.json");
+    assert_eq!(manifest["workers"], 4);
+    for i in 0..11 {
+        let c = &manifest["cases"][i];
+        assert_eq!(c["id"], format!("record-{i}"));
+        if i == 4 {
+            assert_eq!(c["status"], "failed");
+            assert!(c["error"].as_str().unwrap().contains("nonexistent"));
+        } else {
+            assert_eq!(c["status"], "ok");
+            assert_eq!(single, run.read(c["file"].as_str().unwrap()));
+        }
+    }
+}
+
+#[test]
+fn small_dense_solver_matches_reference_with_both_newton_strategies() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let mut first = suite["cases"][0].clone();
+    first["input"]["linear_solver"] = json!("dense");
+    let mut second = first.clone();
+    second["id"] = json!("modified");
+    second["input"]["newton"] = json!("modified");
+    suite["cases"] = json!([first, second]);
+    let run = Run::new(&model, &suite);
+    let results = [run.ok(), run.read("case-0001.json")];
+    let target = &reference("s1-nonlinear")["pulse"];
+    for result in results {
+        assert_eq!(result["linear_solver"], "dense");
+        assert_eq!(result["cutbacks"], json!([]));
+        check_record(&result["history"], target, &suite["cases"][0]["input"]);
+        for (id, pairs) in target["springs"].as_object().unwrap() {
+            for (i, pair) in pairs.as_array().unwrap().iter().enumerate() {
+                let joint = &result["history"]["springs"][id];
+                check(&joint["moment_nm"][i], pair[1].as_f64().unwrap(), 1e-4);
+                check(&joint["rotation_rad"][i], pair[0].as_f64().unwrap(), 1e-10);
+            }
+        }
+    }
+}
+
+#[test]
+fn symmetric_floors_translate_without_torsion() {
+    let (mut model, _) = fixture("s1");
+    for node in model["nodes"].as_array_mut().unwrap() {
+        if node.get("mass").is_some() {
+            node["mass"] = json!([15000, 15000, 0, 0, 0, 0]);
+        }
+    }
+    let suite = history(json!({"dt_s":0.02,"ground_xy_m_s2":[[0,0],[1,-2],[0,0]],
+                            "watch":["311","322"]}));
+    let h = &Run::new(&model, &suite).ok()["history"];
+    for i in 1..3 {
+        let center = &h["joints"]["311"]["u"][i];
+        let corner = &h["joints"]["322"]["u"][i];
+        check(&center[5], 0., 1e-12);
+        for d in 0..2 {
+            let v = center[d].as_f64().unwrap();
+            assert!(v.abs() > 1e-6);
+            check(&corner[d], v, 1e-12);
+        }
+    }
+}
+
+#[test]
+fn invalid_nonlinear_inputs_and_exhausted_newton_are_visible() {
+    let (mut model, mut suite) = fixture("s1-nonlinear");
+    suite["cases"][0]["input"]["max_iterations"] = json!(1);
+    let run = Run::new(&model, &suite);
+    run.error(&[], "1 structural cases failed");
+    let m = run.read("manifest.json");
+    let why = m["cases"][0]["error"].as_str().unwrap();
+    assert!(
+        why.contains("last accepted time") && why.contains("Newton limit 1"),
+        "{why}"
+    );
+    assert!(!run.0.join("out/case-0000.json").exists());
+    model["springs"][0]["b"] = json!(1);
+    Run::new(&model, &suite).error(&[], "invalid bilinear law");
+    model["springs"][0]["b"] = json!(0.02);
+    model["springs"][0]["nodes"][0] = json!("000");
+    Run::new(&model, &suite).error(&[], "distinct coincident joints");
+}

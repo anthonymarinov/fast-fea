@@ -1,0 +1,234 @@
+//! Shared compressed-column pattern for the elastic, mass and effective matrices.
+use anyhow::{ensure, Context, Result};
+use faer::{
+    linalg::solvers::{PartialPivLu, Solve},
+    sparse::{
+        linalg::solvers::{Lu, SymbolicLu},
+        SparseColMatRef, SymbolicSparseColMat,
+    },
+    Col, Side,
+};
+use std::collections::BTreeMap;
+
+pub type Row = Vec<(usize, f64)>;
+
+/// A row of the map from independent coordinates to physical coordinates.
+pub fn dot(row: &Row, x: &[f64]) -> f64 {
+    row.iter().map(|&(i, w)| x[i] * w).sum()
+}
+
+pub fn scatter(row: &Row, scale: f64, y: &mut [f64]) {
+    for &(i, w) in row {
+        y[i] += scale * w;
+    }
+}
+
+#[derive(Default)]
+pub struct Assembly(BTreeMap<(usize, usize), [f64; 2]>);
+
+impl Assembly {
+    /// Add a coefficient of T' A T. Keep the union of both graphs.
+    pub fn add(&mut self, row: &Row, col: &Row, k: f64, m: f64) {
+        if k == 0. && m == 0. {
+            return;
+        }
+        for &(j, b) in col {
+            for &(i, a) in row {
+                let entry = self.0.entry((j, i)).or_default();
+                entry[0] += k * a * b;
+                entry[1] += m * a * b;
+            }
+        }
+    }
+
+    pub fn reserve(&mut self, row: &Row, col: &Row) {
+        for &(j, _) in col {
+            for &(i, _) in row {
+                self.0.entry((j, i)).or_default();
+            }
+        }
+    }
+
+    pub fn finish(self, labels: &[String]) -> Result<System> {
+        let n = labels.len();
+        ensure!(n > 0, "no independent equations");
+        let mut ptr = vec![0; n + 1];
+        let mut rows = Vec::with_capacity(self.0.len());
+        let mut k = Vec::with_capacity(self.0.len());
+        let mut m = Vec::with_capacity(self.0.len());
+        for ((j, i), [a, b]) in self.0 {
+            ensure!(
+                a.is_finite() && b.is_finite(),
+                "nonfinite matrix at {}",
+                labels[j]
+            );
+            ptr[j + 1] += 1;
+            rows.push(i);
+            k.push(a);
+            m.push(b);
+        }
+        for i in 0..n {
+            ptr[i + 1] += ptr[i];
+        }
+        let graph = SymbolicSparseColMat::new_checked(n, n, ptr, None, rows);
+        // A free body may give a roundoff-sized positive pivot. Reject initial
+        // mechanisms even with a zero RHS. Never modify the actual solve.
+        let mut check = k.clone();
+        for (j, label) in labels.iter().enumerate() {
+            let diag = graph
+                .col_range(j)
+                .find(|&p| graph.row_idx()[p] == j)
+                .filter(|&p| k[p] > 0.)
+                .with_context(|| format!("no stiffness at {label}"))?;
+            check[diag] *= 1. - 1e-12;
+        }
+        SparseColMatRef::new(graph.as_ref(), &check)
+            .sp_cholesky(Side::Lower)
+            .with_context(|| {
+                format!(
+                    "initial mechanism or ill-conditioned frame, check restraints at {}",
+                    labels.join(", ")
+                )
+            })?;
+        let symbolic = SymbolicLu::try_new(graph.as_ref())?;
+        Ok(System {
+            graph,
+            k,
+            m,
+            symbolic,
+        })
+    }
+}
+
+pub enum Factor {
+    Sparse(Lu<usize, f64>),
+    Dense(PartialPivLu<f64>),
+}
+
+pub struct System {
+    pub graph: SymbolicSparseColMat<usize>,
+    pub k: Vec<f64>,
+    pub m: Vec<f64>,
+    symbolic: SymbolicLu<usize>,
+}
+
+impl System {
+    pub fn multiply(&self, values: &[f64], x: &[f64]) -> Vec<f64> {
+        let mut y = vec![0.; x.len()];
+        for (j, &v) in x.iter().enumerate() {
+            for p in self.graph.col_range(j) {
+                y[self.graph.row_idx()[p]] += values[p] * v;
+            }
+        }
+        y
+    }
+    pub fn dense_factor(&self, values: &[f64]) -> Result<Factor> {
+        let n = self.graph.ncols();
+        ensure!(n <= 512, "dense history solver limited to 512 equations");
+        ensure!(values.iter().all(|x| x.is_finite()), "nonfinite tangent");
+        let mut matrix = faer::Mat::<f64>::zeros(n, n);
+        for j in 0..n {
+            for p in self.graph.col_range(j) {
+                matrix[(self.graph.row_idx()[p], j)] = values[p];
+            }
+        }
+        let lu = matrix.partial_piv_lu();
+        ensure!(
+            (0..n).all(|i| lu.U()[(i, i)].is_normal()),
+            "singular dense factor"
+        );
+        Ok(Factor::Dense(lu))
+    }
+
+    pub fn factor(&self, values: &[f64]) -> Result<Factor> {
+        ensure!(values.iter().all(|x| x.is_finite()), "nonfinite tangent");
+        Lu::try_new_with_symbolic(
+            self.symbolic.clone(),
+            SparseColMatRef::new(self.graph.as_ref(), values),
+        )
+        .map(Factor::Sparse)
+        .context("sparse LU factorization failed")
+    }
+
+    pub fn solve(&self, lu: &Factor, values: &[f64], rhs: &[f64]) -> Result<Vec<f64>> {
+        let b = Col::from_fn(rhs.len(), |i| rhs[i]);
+        let x = match lu {
+            Factor::Sparse(f) => f.solve(b),
+            Factor::Dense(f) => f.solve(b),
+        };
+        let x: Vec<_> = (0..rhs.len()).map(|i| x[i]).collect();
+        ensure!(
+            x.iter().chain(rhs).all(|v| v.is_finite()),
+            "nonfinite linear solution or load"
+        );
+        let mut scale = vec![0.; rhs.len()];
+        for (j, &v) in x.iter().enumerate() {
+            for p in self.graph.col_range(j) {
+                scale[self.graph.row_idx()[p]] += (values[p] * v).abs();
+            }
+        }
+        let ax = self.multiply(values, &x);
+        // Cancellation can leave whole rows at roundoff in symmetric frames.
+        // Bound that noise by the scale of this solve, including for tiny loads.
+        let noise = 128. * f64::EPSILON * scale.iter().copied().fold(0., f64::max);
+        for (i, &b) in rhs.iter().enumerate() {
+            ensure!(
+                scale[i].is_finite() && (ax[i] - b).abs() <= 1e-9 * (scale[i] + b.abs()) + noise,
+                "linear residual check failed at equation {i}"
+            );
+        }
+        Ok(x)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn portal_matches_dense_solve() {
+        let input: crate::structure::model::Input =
+            serde_json::from_str(include_str!("../../benchmarks/seismic/b1.json")).unwrap();
+        let model = input.compile().unwrap();
+        let s = &model.system;
+        let n = s.graph.ncols();
+        let mut dense = faer::Mat::<f64>::zeros(n, n);
+        for j in 0..n {
+            for p in s.graph.col_range(j) {
+                dense[(s.graph.row_idx()[p], j)] = s.k[p];
+            }
+        }
+        let rhs: Vec<_> = (1..=n).map(|i| 1000. * i as f64).collect();
+        let expected = dense.partial_piv_lu().solve(Col::from_fn(n, |i| rhs[i]));
+        let actual = s.solve(&s.factor(&s.k).unwrap(), &s.k, &rhs).unwrap();
+        for (i, v) in actual.iter().enumerate() {
+            assert!((v - expected[i]).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn pivoted_solve_handles_indefinite_and_rejects_singular() {
+        let mut a = Assembly::default();
+        for i in 0..2 {
+            for j in 0..2 {
+                a.add(
+                    &vec![(i, 1.)],
+                    &vec![(j, 1.)],
+                    if i == j { 2. } else { 1. },
+                    0.,
+                );
+            }
+        }
+        let s = a.finish(&["x".into(), "y".into()]).unwrap();
+        let k = [0., 1., 1., 0.];
+        let lu = s.factor(&k).unwrap();
+        assert_eq!(s.solve(&lu, &k, &[2., 1.]).unwrap(), [1., 2.]);
+        let dense = s.dense_factor(&k).unwrap();
+        assert_eq!(s.solve(&dense, &k, &[2., 1.]).unwrap(), [1., 2.]);
+        let bad = [1.; 4];
+        assert!(s.dense_factor(&bad).is_err());
+        assert!(s
+            .factor(&bad)
+            .and_then(|lu| s.solve(&lu, &bad, &[1., 2.]))
+            .is_err());
+    }
+}

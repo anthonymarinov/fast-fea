@@ -1,0 +1,12 @@
+{
+  "version": 1, "units": "SI",
+  "nodes": [
+    {"id": "base", "xyz": [0,0,0], "fixed": ["x","y","z","rx","ry","rz"]},
+    {"id": "tip", "xyz": [3,0,0], "mass": [0,12000,0,0,0,0]}
+  ],
+  "members": [
+    {"id": "beam", "nodes": ["base","tip"],
+     "section": {"kind":"beam", "e":2e11, "g":7.7e10, "area":0.02,
+                 "iy":6e-5, "iz":8e-5, "j":4e-5, "y":[0,1,0]}}
+  ]
+}
