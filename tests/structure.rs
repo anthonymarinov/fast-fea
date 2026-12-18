@@ -614,6 +614,23 @@ fn concurrent_wide_frame_motions_match_independent_opensees_histories() {
         let gpu = &r["gpu"];
         let reused = u64::from(r["gravity_reused"].as_bool().unwrap());
         assert_eq!(gpu["sparse_anchors"], 2 - reused);
+        let corrections: u64 = r["accepted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|step| step["corrections"].as_u64().unwrap())
+            .sum();
+        assert_eq!(gpu["graph_builds"], 1);
+        assert_eq!(gpu["graph_launches"], corrections);
+        assert_eq!(
+            gpu["early_solves"],
+            r["dynamic_factorizations"].as_u64().unwrap() - 1
+        );
+        assert_eq!(
+            gpu["triangular_solves"],
+            2 * gpu["solves"].as_u64().unwrap()
+        );
+        assert!(r["profile"]["early_launch_s"].as_f64().unwrap() > 0.);
         totals[0] += reused;
         for (j, key) in [
             "sparse_anchors",
@@ -1328,6 +1345,9 @@ fn sparse_cuda_matches_elastic_and_nonlinear_records_and_shares_only_matching_pl
             // triangular operators run, including on the elastic path.
             assert_eq!(gpu["block_groups"], 1);
             assert_eq!(gpu["block_stages"], 2);
+            assert_eq!(gpu["graph_builds"], 0);
+            assert_eq!(gpu["graph_launches"], 0);
+            assert_eq!(gpu["early_solves"], 0);
             assert_eq!(gpu["factorizations"], gpu["reduced_factorizations"]);
             assert_eq!(
                 gpu["reduced_solves"].as_u64().unwrap() > 0,

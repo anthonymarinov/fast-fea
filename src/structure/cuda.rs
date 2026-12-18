@@ -55,6 +55,9 @@ pub struct Stats {
     status_batches: u64,
     permutation_builds: u64,
     triangular_solves: u64,
+    early_solves: u64,
+    graph_builds: u64,
+    graph_launches: u64,
     sparse_anchors: u64,
     plan_cache_hits: u64,
     block_groups: usize,
@@ -103,10 +106,11 @@ enum Anchor {
 }
 
 pub struct Lu {
+    // Retire graph launches before releasing the module and RHS they use.
+    anchor: Anchor,
     device: Device,
     module: Arc<CudaModule>,
     rhs: CudaSlice<f64>,
-    anchor: Anchor,
     update: Option<Update>,
     sparse: bool,
 }
@@ -544,24 +548,26 @@ impl Lu {
         self.factor_full(s, values)
     }
 
+    pub fn start_correction(&mut self, rhs: &[f64]) -> Result<()> {
+        if let Anchor::Sparse(blocks) = &mut self.anchor {
+            blocks.start(rhs, &mut self.rhs, &mut self.device.stats)?;
+        }
+        Ok(())
+    }
+
     fn solve(&mut self, rhs: &[f64]) -> Result<Vec<f64>> {
-        ensure!(
-            rhs.len() == self.rhs.len() && rhs.iter().all(|v| v.is_finite()),
-            "invalid CUDA right-hand side"
-        );
         match &mut self.anchor {
-            Anchor::Pivoted(lu) => lu.solve(&mut self.device, rhs, &mut self.rhs)?,
-            Anchor::Sparse(blocks) => {
-                self.device
-                    .handle
-                    .stream()
-                    .memcpy_htod(rhs, &mut self.rhs)?;
-                blocks.solve(&mut self.rhs)?;
-                self.device.stats.triangular_solves += 2;
+            Anchor::Pivoted(lu) => {
+                ensure!(
+                    rhs.len() == self.rhs.len() && rhs.iter().all(|v| v.is_finite()),
+                    "invalid CUDA right-hand side"
+                );
+                lu.solve(&mut self.device, rhs, &mut self.rhs)?;
+                self.device.stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
             }
+            Anchor::Sparse(blocks) => blocks.apply(rhs, &mut self.rhs, &mut self.device.stats)?,
             Anchor::Empty => anyhow::bail!("missing CUDA factor"),
         }
-        self.device.stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
         let reduced = self
             .update
             .as_mut()
@@ -691,7 +697,9 @@ mod tests {
     #[test]
     fn concurrent_sparse_readers_share_only_completed_device_data() {
         use std::sync::Barrier;
-        let n = 64;
+        // Multiple dependency bands require each stream to own its graph,
+        // even though all readers share the same operator and columns.
+        let n = 802;
         let mut a = Assembly::default();
         for i in 0..n {
             let j = (i + 1) % n;
@@ -719,15 +727,23 @@ mod tests {
                 for pass in 0..8 {
                     let pos = rows.positions[(pass + id) % rows.ids.len()];
                     values[pos] += 0.5;
-                    lu.factor(&s, &values, 0.02, (pass == 0).then_some(&s.k))
-                        .unwrap();
                     let expected: Vec<_> = (0..n).map(|j| ((j + pass + id) % 11) as f64).collect();
                     let rhs = s.multiply(&values, &expected);
+                    if pass > 0 {
+                        lu.start_correction(&rhs).unwrap();
+                    }
+                    lu.factor(&s, &values, 0.02, (pass == 0).then_some(&s.k))
+                        .unwrap();
                     let x = lu.checked_solve(&s, &values, &rhs, None).unwrap();
                     assert!(x.iter().zip(&expected).all(|(x, y)| (x - y).abs() < 1e-12));
                     assert!(lu.stats().full_retry.is_none());
                 }
                 let g = lu.stats();
+                assert_eq!(
+                    (g.graph_builds, g.graph_launches, g.early_solves),
+                    (1, 8, 7)
+                );
+                assert_eq!(g.triangular_solves, 16);
                 [
                     g.plan_cache_hits,
                     g.influence_cache_hits,
