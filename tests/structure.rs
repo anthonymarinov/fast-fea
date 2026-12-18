@@ -685,7 +685,21 @@ fn twelve_story_ridgecrest_history_matches_opensees() {
     assert_eq!(run.read("manifest.json")["equations"], 1848);
     assert_eq!(r["linear_solver"], reported);
     assert_eq!(r["steps"], 2201);
-    assert_eq!(r["accepted"].as_array().unwrap().len(), 2201);
+    let steps = r["accepted"].as_array().unwrap();
+    assert_eq!(steps.len(), 2201);
+    let evaluations: u64 = steps
+        .iter()
+        .map(|s| s["corrections"].as_u64().unwrap() + 1)
+        .sum();
+    let profile = &r["profile"];
+    assert_eq!(profile["residual_evaluations"], evaluations);
+    let compensated = profile["compensated_evaluations"].as_u64().unwrap();
+    assert!(compensated > 0 && compensated < evaluations);
+    let forces = profile["force_s"].as_f64().unwrap();
+    let accurate = profile["compensated_force_s"].as_f64().unwrap();
+    let effects = profile["nonlinear_s"].as_f64().unwrap();
+    assert!(accurate > 0. && accurate < forces);
+    assert!(effects > 0. && effects + forces <= profile["residual_s"].as_f64().unwrap());
     assert_eq!(r["cutbacks"], json!([]));
     if backend == "cuda" {
         check_dynamic_graph(&r);

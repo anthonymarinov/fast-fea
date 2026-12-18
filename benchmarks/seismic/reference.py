@@ -2,6 +2,7 @@
 
 import json
 import math
+import time
 from pathlib import Path
 
 import openseespy.opensees as ops
@@ -63,7 +64,7 @@ def build(model):
     return tags
 
 
-def transient(model, tags, data):
+def transient(model, tags, data, *, algorithm="Newton", max_iterations=30, timing=None):
     ops.timeSeries("Linear", 1)
     ops.pattern("Plain", 1, 1)
     for n, f in data["gravity"].items():
@@ -72,8 +73,12 @@ def transient(model, tags, data):
     ops.algorithm("Newton")
     ops.integrator("LoadControl", 0.1)
     ops.analysis("Static")
+    if timing is not None:
+        start = time.perf_counter()
     if ops.analyze(10):
         raise RuntimeError("gravity")
+    if timing is not None:
+        timing["gravity_analyze_s"] = time.perf_counter() - start
     ops.loadConst("-time", 0.0)
     ops.wipeAnalysis()
     dt = data["dt_s"]
@@ -87,8 +92,8 @@ def transient(model, tags, data):
     ops.constraints("Transformation")
     ops.numberer("RCM")
     ops.system("UmfPack")
-    ops.test("NormDispIncr", 1e-12, 30)
-    ops.algorithm("Newton")
+    ops.test("NormDispIncr", 1e-12, max_iterations)
+    ops.algorithm(algorithm)
     ops.integrator("Newmark", 0.5, 0.25)
     ops.analysis("Transient")
     joints = {n: {"u": [], "absolute_xy_m_s2": []} for n in data["watch"]}
@@ -96,9 +101,19 @@ def transient(model, tags, data):
     members = {m["id"]: i for i, m in enumerate(model["members"], 1)}
     shears = {name: [] for name in data.get("story_cuts", {})}
     hinges = {s["id"]: [] for s in model.get("springs", [])}
+    analyze_s = 0.0
+    iterations = 0
     for i, ground in enumerate(record):
-        if i and ops.analyze(divisions, dt / divisions):
-            raise RuntimeError(f"step {i}")
+        if i:
+            if timing is not None:
+                start = time.perf_counter()
+            if ops.analyze(divisions, dt / divisions):
+                raise RuntimeError(f"step {i}")
+            if timing is not None:
+                analyze_s += time.perf_counter() - start
+                if not math.isclose(ops.getTime(), i * dt, rel_tol=1e-10, abs_tol=1e-12):
+                    raise RuntimeError(f"unexpected OpenSees time at step {i}")
+                iterations += ops.testIter()
         for n, outputs in joints.items():
             outputs["u"].append(ops.nodeDisp(tags[n]))
             outputs["absolute_xy_m_s2"].append(
@@ -114,6 +129,11 @@ def transient(model, tags, data):
             rotation = ops.eleResponse(tag, "deformation")[0]
             moment = ops.eleResponse(tag, "material", 1, "stress")[0]
             hinges[spring["id"]].append([rotation, moment])
+    if timing is not None:
+        timing.update(dynamic_analyze_s=analyze_s, steps=(len(record) - 1) * divisions)
+        # testIter reports only the most recent internal step.
+        if divisions == 1:
+            timing["dynamic_iterations"] = iterations
     result = {"joints": joints, "drifts": drifts}
     if shears:
         result["story_shears"] = shears

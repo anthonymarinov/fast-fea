@@ -209,17 +209,57 @@ impl Forces {
         }
     }
 
+    // The two products share one indirect row access. Keep them adjacent
+    // during scatter and split them only after the last column.
     pub fn apply(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
-        let mut internal = vec![0.; q.len()];
-        let mut viscous = vec![0.; v.len()];
+        let mut sums = vec![[0.; 2]; q.len()];
         for (j, range) in self.ptr.windows(2).enumerate() {
             let (u, vel) = (q[j], v[j]);
             for &(i, k, c) in &self.terms[range[0]..range[1]] {
-                internal[i] += k * u;
-                viscous[i] += c * vel;
+                let pair = &mut sums[i];
+                pair[0] += k * u;
+                pair[1] += c * vel;
             }
         }
-        (internal, viscous)
+        sums.into_iter().map(|[f, d]| (f, d)).unzip()
+    }
+
+    // Only the product error calls for fused multiply-add. Dispatch once
+    // per evaluation so generic x86 builds can also use hardware FMA.
+    pub fn compensated(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        #[cfg(target_arch = "x86_64")]
+        if std::is_x86_feature_detected!("fma") {
+            // SAFETY: verified CPU and OS support for FMA above.
+            return unsafe { self.compensated_fma(q, v) };
+        }
+        self.accurate_products(q, v)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "fma")]
+    fn compensated_fma(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        self.accurate_products(q, v)
+    }
+
+    // Inline into both target variants. Preserve TwoSum and product
+    // roundoff for K q, and ordinary CSC accumulation for C v. Positions
+    // reserved only for nonlinear tangent updates contribute zero to both.
+    #[inline(always)]
+    fn accurate_products(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let mut sums = vec![[0.; 3]; q.len()];
+        for (j, range) in self.ptr.windows(2).enumerate() {
+            let (u, vel) = (q[j], v[j]);
+            for &(i, k, c) in &self.terms[range[0]..range[1]] {
+                let [f, d, low] = &mut sums[i];
+                let term = k * u;
+                let sum = *f + term;
+                let z = sum - *f;
+                *low += (*f - (sum - z)) + (term - z) + k.mul_add(u, -term);
+                *f = sum;
+                *d += c * vel;
+            }
+        }
+        sums.into_iter().map(|[f, d, low]| (f + low, d)).unzip()
     }
 }
 
@@ -255,7 +295,8 @@ impl System {
     }
     /// Recover low bits lost to cancellation in nearly balanced rows. Use
     /// TwoSum for the running sum and FMA for each product's rounding error.
-    pub fn accurate_multiply(&self, values: &[f64], x: &[f64]) -> Vec<f64> {
+    #[cfg(test)]
+    fn accurate_multiply(&self, values: &[f64], x: &[f64]) -> Vec<f64> {
         let mut y = vec![0.; x.len()];
         let mut low = vec![0.; x.len()];
         for (j, &v) in x.iter().enumerate() {
@@ -346,7 +387,7 @@ impl System {
             let limit = 1e-9 * (scale + b.abs()) + noise;
             ensure!(
                 limit.is_finite() && (ax - b).abs() <= limit,
-                "linear residual check failed at equation {i}"
+                "linear residual check failed at equation {i}, Ax={ax:e}, rhs={b:e}, scale={scale:e}, limit={limit:e}"
             );
         }
         if let (Some(seconds), Some(start)) = (elapsed, start) {
@@ -381,10 +422,10 @@ mod tests {
             let check =
                 |error| s.check_solution(&s.k, &[error * scale, 3. * scale], x.clone(), None);
             assert_eq!(check(3.99e-9).unwrap(), x);
-            assert!(check(4.01e-9)
-                .unwrap_err()
-                .to_string()
-                .contains("equation 0"));
+            let failure = check(4.01e-9).unwrap_err().to_string();
+            for field in ["equation 0", "Ax=", "rhs=", "scale=", "limit="] {
+                assert!(failure.contains(field), "{failure}");
+            }
         }
         // A finite product and load can still overflow their sum. Never
         // accept a correction on the basis of an infinite error bound.
@@ -480,15 +521,56 @@ mod tests {
             for scale in [0., 1., 1e-30, 1e17] {
                 let q = [scale, 1., -scale, -0., 0.25];
                 let v = [-scale, -1., scale, 0.5, -0.4];
-                let (f, d) = forces.apply(&q, &v);
-                for (got, want) in [(f, s.multiply(&s.k, &q)), (d, s.multiply(&c, &v))] {
-                    assert_eq!(got.len(), want.len());
-                    for (a, b) in got.iter().zip(want) {
-                        assert_eq!(a.to_bits(), b.to_bits());
-                    }
+                check_products(&s, &forces, &q, &v);
+            }
+        }
+    }
+
+    fn check_products(s: &System, forces: &Forces, q: &[f64], v: &[f64]) {
+        let expected = s.accurate_multiply(&s.k, q);
+        let ordinary = s.multiply(&s.k, q);
+        let damping = s.multiply(&forces.damping, v);
+        // Exercise the portable implementation even on hosts with FMA.
+        for ((f, d), elastic) in [
+            (forces.apply(q, v), &ordinary),
+            (forces.compensated(q, v), &expected),
+            (forces.accurate_products(q, v), &expected),
+        ] {
+            for (got, want) in [(f, elastic), (d, &damping)] {
+                assert_eq!(got.len(), want.len());
+                for (a, b) in got.iter().zip(want) {
+                    assert_eq!(a.to_bits(), b.to_bits());
                 }
             }
         }
+    }
+
+    #[test]
+    fn paired_forces_keep_column_order_for_irregular_and_asymmetric_maps() {
+        let mut a = Assembly::default();
+        let dof = |i| vec![(i, 1.)];
+        let n = 137;
+        for i in 0..n {
+            a.add(&dof(i), &dof(i), 512., 1.);
+            for j in 0..n {
+                if (i + j) % 5 == 0 {
+                    a.reserve(&dof(i), &dof(j));
+                }
+                if (i * j + i + j) % 13 == 0 {
+                    a.add(&dof(i), &dof(j), ((i + j) as f64).cos(), 0.);
+                }
+                if (i + 2 * j) % 19 == 0 {
+                    a.add(&dof(i), &dof(j), 0., (j as f64).sin());
+                }
+            }
+        }
+        let s = a.finish(&vec![String::new(); n]).unwrap();
+        let forces = s.forces([0.02, 0.001]);
+        let q: Vec<_> = (0..n)
+            .map(|i| (i as f64).sin() * 10_f64.powi((i % 33) as i32 - 16))
+            .collect();
+        let v: Vec<_> = q.iter().rev().copied().collect();
+        check_products(&s, &forces, &q, &v);
     }
 
     #[test]
@@ -510,11 +592,13 @@ mod tests {
         let x = [1e17, 1., -1e17];
         assert_eq!(s.multiply(&s.k, &x)[1], 0.);
         assert_eq!(s.accurate_multiply(&s.k, &x)[1], 4.);
-        let mut k = s.k.clone();
+        check_products(&s, &s.forces([0., 0.01]), &x, &x);
+        let mut s = s;
         let e = f64::EPSILON;
-        k[1] = 1. + e;
+        s.k[1] = 1. + e;
         let x = [1. - e, 0., -1.];
-        assert_eq!(s.accurate_multiply(&k, &x)[1], -e * e);
+        assert_eq!(s.accurate_multiply(&s.k, &x)[1], -e * e);
+        check_products(&s, &Forces::new(&s, [0., 0.01]), &x, &x);
     }
 
     #[test]

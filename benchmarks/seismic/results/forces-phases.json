@@ -1,0 +1,140 @@
+{
+  "binaries": {
+    "instrumented": "cb3c62054bf734d71baa420fd2de2e58dad50a7856904e0cfe4d9c16156bb50d",
+    "final": "55b4684d5e6d2a6783f787933426b5664660ba741a6540f9822df7901c636dc5"
+  },
+  "profiles": {
+    "single-wide": {
+      "experiment_sha256": "6a7d9b465268ad8e8e88b199d39da7e7d385752917891172efbfe6ebba4d76be",
+      "response_sha256": "def2d4303ea7e80e249fb29a9b79d98eca3ff598919ed26cc5494c2d22848213",
+      "runs": [
+        {
+          "trial": 0,
+          "build": "instrumented",
+          "residual_s": 0.27366237899999996,
+          "force_s": 0.22511453899999997,
+          "compensated_force_s": 0.13995322499999996,
+          "nonlinear_s": 0.027593540000000007,
+          "residual_evaluations": 391,
+          "compensated_evaluations": 110
+        },
+        {
+          "trial": 0,
+          "build": "final",
+          "residual_s": 0.142645591,
+          "force_s": 0.09662427699999995,
+          "compensated_force_s": 0.03324868600000001,
+          "nonlinear_s": 0.025001775,
+          "residual_evaluations": 391,
+          "compensated_evaluations": 110
+        },
+        {
+          "trial": 1,
+          "build": "final",
+          "residual_s": 0.143624778,
+          "force_s": 0.09746696899999996,
+          "compensated_force_s": 0.03316254299999999,
+          "nonlinear_s": 0.025140269000000007,
+          "residual_evaluations": 391,
+          "compensated_evaluations": 110
+        },
+        {
+          "trial": 1,
+          "build": "instrumented",
+          "residual_s": 0.277081274,
+          "force_s": 0.22782861699999998,
+          "compensated_force_s": 0.14112962500000006,
+          "nonlinear_s": 0.02778386800000001,
+          "residual_evaluations": 391,
+          "compensated_evaluations": 110
+        },
+        {
+          "trial": 2,
+          "build": "instrumented",
+          "residual_s": 0.27361562499999986,
+          "force_s": 0.22531404600000007,
+          "compensated_force_s": 0.13999407199999997,
+          "nonlinear_s": 0.027217736000000003,
+          "residual_evaluations": 391,
+          "compensated_evaluations": 110
+        },
+        {
+          "trial": 2,
+          "build": "final",
+          "residual_s": 0.14189769399999996,
+          "force_s": 0.096048956,
+          "compensated_force_s": 0.03322760800000002,
+          "nonlinear_s": 0.025106677999999993,
+          "residual_evaluations": 391,
+          "compensated_evaluations": 110
+        }
+      ]
+    },
+    "measured-recorded-frame": {
+      "experiment_sha256": "cfc124945e757b29fcae5413c1cab23073893a6fed985499f8a50bb3b4aced67",
+      "response_sha256": "e9862995b5431f1390642a49b8253c9e8dbbf55e15509b34b15bc88c0bafd51e",
+      "runs": [
+        {
+          "trial": 0,
+          "build": "final",
+          "residual_s": 0.3297124820000021,
+          "force_s": 0.18746002800000072,
+          "compensated_force_s": 0.03546907500000002,
+          "nonlinear_s": 0.07448417600000014,
+          "residual_evaluations": 8200,
+          "compensated_evaluations": 814
+        },
+        {
+          "trial": 0,
+          "build": "instrumented",
+          "residual_s": 0.5710004070000024,
+          "force_s": 0.4249093829999984,
+          "compensated_force_s": 0.14746405199999976,
+          "nonlinear_s": 0.07991973299999994,
+          "residual_evaluations": 8200,
+          "compensated_evaluations": 814
+        },
+        {
+          "trial": 1,
+          "build": "instrumented",
+          "residual_s": 0.5806501820000016,
+          "force_s": 0.43277129800000125,
+          "compensated_force_s": 0.15037782699999994,
+          "nonlinear_s": 0.08036350999999992,
+          "residual_evaluations": 8200,
+          "compensated_evaluations": 814
+        },
+        {
+          "trial": 1,
+          "build": "final",
+          "residual_s": 0.33180126199999976,
+          "force_s": 0.1892396970000005,
+          "compensated_force_s": 0.03574382100000005,
+          "nonlinear_s": 0.07433600200000005,
+          "residual_evaluations": 8200,
+          "compensated_evaluations": 814
+        },
+        {
+          "trial": 2,
+          "build": "final",
+          "residual_s": 0.34065775000000026,
+          "force_s": 0.19316054000000132,
+          "compensated_force_s": 0.03625983100000004,
+          "nonlinear_s": 0.07733908399999986,
+          "residual_evaluations": 8200,
+          "compensated_evaluations": 814
+        },
+        {
+          "trial": 2,
+          "build": "instrumented",
+          "residual_s": 0.5799278490000022,
+          "force_s": 0.43192579299999884,
+          "compensated_force_s": 0.1508146579999999,
+          "nonlinear_s": 0.08032666999999946,
+          "residual_evaluations": 8200,
+          "compensated_evaluations": 814
+        }
+      ]
+    }
+  }
+}

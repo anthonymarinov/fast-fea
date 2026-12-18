@@ -31,6 +31,12 @@ struct Profile {
     #[serde(skip_serializing_if = "Option::is_none")]
     cuda_setup: Option<super::cuda::Setup>,
     residual_s: f64,
+    /// Subsets of residual_s. Compensated evaluations are included in force_s.
+    force_s: f64,
+    compensated_force_s: f64,
+    nonlinear_s: f64,
+    residual_evaluations: usize,
+    compensated_evaluations: usize,
     #[cfg(feature = "cuda")]
     early_launch_s: f64,
     assemble_s: f64,
@@ -496,17 +502,16 @@ impl<'a> Integrator<'a> {
             // residual of a stiff row. Re-evaluate with compensated dots
             // on the next iterate, using the same acceptance test.
             let (mut internal, viscous) = if compensate {
-                (
-                    s.accurate_multiply(&s.k, &q),
-                    s.multiply(&self.forces.damping, &v),
-                )
+                self.forces.compensated(&q, &v)
             } else {
                 self.forces.apply(&q, &v)
             };
+            let force_end = start.map(|_| Instant::now());
             let springs = self
                 .model
                 .effects
                 .evaluate(&q, &prev.springs, &mut internal)?;
+            let nonlinear_end = start.map(|_| Instant::now());
             let inertia = s.inertia(&a);
             let mut rhs = Vec::with_capacity(n);
             let mut residual_inf: f64 = 0.;
@@ -525,8 +530,18 @@ impl<'a> Integrator<'a> {
                 residual_inf = residual_inf.max(r.abs());
                 rhs.push(r);
             }
-            if let (Some(profile), Some(t)) = (&mut self.profile, start) {
+            if let (Some(profile), Some(t), Some(f), Some(e)) =
+                (&mut self.profile, start, force_end, nonlinear_end)
+            {
                 profile.residual_s += t.elapsed().as_secs_f64();
+                let force_s = f.duration_since(t).as_secs_f64();
+                profile.force_s += force_s;
+                profile.nonlinear_s += e.duration_since(f).as_secs_f64();
+                profile.residual_evaluations += 1;
+                if compensate {
+                    profile.compensated_force_s += force_s;
+                    profile.compensated_evaluations += 1;
+                }
             }
             if worst.0 <= 1. {
                 let step = Step {

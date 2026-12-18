@@ -83,6 +83,7 @@ def main():
         "--pulses", type=int, default=1, help="Pulse cycles in one continuous history"
     )
     parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--newton", choices=["modified", "full"], default="modified")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/fast-fea")
     parser.add_argument(
         "--reference", type=Path, help="Existing OpenSees output for this exact input"
@@ -193,6 +194,7 @@ def main():
         "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
         "model_sha256": hashlib.sha256(model_path.read_bytes()).hexdigest(),
         "reference_sha256": hashlib.sha256(json.dumps(target, sort_keys=True).encode()).hexdigest(),
+        "newton": args.newton,
         "runs": [],
         "profiles": [],
     }
@@ -205,7 +207,7 @@ def main():
             backend = "cuda" if method.startswith("cuda_") else "cpu"
             profile = k == args.repeat
             data.update(
-                newton="modified",
+                newton=args.newton,
                 linear_solver=method.removeprefix("cuda_"),
                 equilibrium_rtol=1e-12,
                 profile=profile,
@@ -241,9 +243,10 @@ def main():
                 and m["backend"] == backend,
                 "backend or status mismatch",
             )
-            result = json.loads((folder / m["cases"][0]["file"]).read_text())
+            payload = (folder / m["cases"][0]["file"]).read_bytes()
+            result = json.loads(payload)
             require(
-                result["linear_solver"] == method and result["newton"] == "modified",
+                result["linear_solver"] == method and result["newton"] == args.newton,
                 "solver mismatch",
             )
             if backend == "cuda":
@@ -275,6 +278,8 @@ def main():
                 "solver": label,
                 "solver_wall_s": wall,
                 "checked_wall_s": time.perf_counter() - start,
+                "suite_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "case_file_sha256": hashlib.sha256(payload).hexdigest(),
                 "factors": result["dynamic_factorizations"],
                 "error": error,
             }
