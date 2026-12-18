@@ -432,6 +432,13 @@ fn p_delta_and_reversing_hinges_match_opensees() {
     check_record(record, target, &suite["cases"][0]["input"]);
     assert_eq!(result["cutbacks"], json!([]));
     assert_eq!(record["springs"].as_object().unwrap().len(), 12);
+    assert!(check_hinges(&model, record, target) >= 8);
+}
+
+fn check_hinges(model: &Value, record: &Value, target: &Value) -> usize {
+    let n = model["springs"].as_array().unwrap().len();
+    assert_eq!(record["springs"].as_object().unwrap().len(), n);
+    assert_eq!(target["springs"].as_object().unwrap().len(), n);
     let mut reversals = 0;
     for spring in model["springs"].as_array().unwrap() {
         let id = spring["id"].as_str().unwrap();
@@ -444,6 +451,12 @@ fn p_delta_and_reversing_hinges_match_opensees() {
         let mut previous = 0.;
         let mut signs = [false; 2];
         // Infer plastic work from the independent Steel01 deformation and stress.
+        for key in ["rotation_rad", "moment_nm", "dissipated_j"] {
+            assert_eq!(
+                got[key].as_array().unwrap().len(),
+                record["time_s"].as_array().unwrap().len()
+            );
+        }
         for (i, sample) in target["springs"][id].as_array().unwrap().iter().enumerate() {
             let angle = sample[0].as_f64().unwrap();
             let moment = sample[1].as_f64().unwrap();
@@ -459,12 +472,89 @@ fn p_delta_and_reversing_hinges_match_opensees() {
             check(&got["dissipated_j"][i], dissipated, 1e-5);
             previous = plastic;
         }
-        assert_eq!(got["first_yield_s"], record["time_s"][first.unwrap()]);
+        assert_eq!(
+            got["first_yield_s"],
+            first.map_or(Value::Null, |i| record["time_s"][i].clone()),
+            "first yield at {id}"
+        );
         if signs == [true, true] {
             reversals += 1;
         }
     }
-    assert!(reversals >= 8);
+    reversals
+}
+
+fn check_ridgecrest(backend: &str, method: &str) {
+    use flate2::read::GzDecoder;
+    let (model, mut suite) = fixture("ridgecrest");
+    let file = fs::File::open("tests/reference/seismic/ridgecrest.json.gz").unwrap();
+    let reference: Value = serde_json::from_reader(GzDecoder::new(file)).unwrap();
+    assert_eq!(reference["opensees"], "3.8.0");
+    assert_eq!(reference["model"], model);
+    assert_eq!(reference["case"], suite["cases"][0]);
+    suite["cases"][0]["input"]["linear_solver"] = json!(method);
+    let input = &suite["cases"][0]["input"];
+    let output = Run::new(&model, &suite).ok_with(&["--backend", backend]);
+    let record = &output["history"];
+    let target = &reference["response"];
+    assert_eq!(output["steps"], 2201);
+    assert_eq!(output["cutbacks"], json!([]));
+    assert_eq!(output["accepted"].as_array().unwrap().len(), 2201);
+    check_record(record, target, input);
+    assert!(check_hinges(&model, record, target) >= 8);
+    let yielded = record["springs"]
+        .as_object()
+        .unwrap()
+        .values()
+        .filter(|s| !s["first_yield_s"].is_null())
+        .count();
+    assert_eq!(yielded, 16);
+    // Use the final 100 intervals of zero excitation, including both
+    // endpoints. Check the full drift range as well as the signed mean.
+    for (i, series) in target["drifts"].as_array().unwrap().iter().enumerate() {
+        let residual = &record["drifts"][i]["residual"];
+        assert_eq!(residual["window_s"], input["residual_window_s"]);
+        for d in 0..2 {
+            let tail: Vec<_> = series.as_array().unwrap()[2101..]
+                .iter()
+                .map(|v| v[d].as_f64().unwrap())
+                .collect();
+            let integral: f64 = tail.windows(2).map(|p| (p[0] + p[1]) * 0.5).sum();
+            check(&residual["mean_xy"][d], integral / 100., 1e-10);
+            check(
+                &residual["max_xy"][d],
+                tail.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                1e-10,
+            );
+            check(
+                &residual["min_xy"][d],
+                tail.iter().copied().fold(f64::INFINITY, f64::min),
+                1e-10,
+            );
+        }
+    }
+    if backend == "cuda" {
+        let gpu = &output["gpu"];
+        assert_eq!(output["linear_solver"], "cuda_sparse");
+        assert!(gpu.get("full_retry").is_none());
+        assert!(
+            gpu["reduced_rows_min"].as_u64().unwrap() < gpu["reduced_rows_max"].as_u64().unwrap()
+        );
+        assert!(gpu["reduced_rows_max"].as_u64().unwrap() < gpu["update_rows"].as_u64().unwrap());
+    } else {
+        assert_eq!(output["linear_solver"], method);
+    }
+}
+
+#[test]
+fn recorded_ridgecrest_motion_matches_independent_opensees_history() {
+    check_ridgecrest("cpu", "condensed");
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn recorded_ridgecrest_motion_matches_opensees_on_sparse_cuda() {
+    check_ridgecrest("cuda", "sparse");
 }
 
 #[test]
