@@ -140,6 +140,27 @@ impl System {
         }
         y
     }
+    /// Recover low bits lost to cancellation in nearly balanced rows. Use
+    /// TwoSum for the running sum and FMA for each product's rounding error.
+    pub fn accurate_multiply(&self, values: &[f64], x: &[f64]) -> Vec<f64> {
+        let mut y = vec![0.; x.len()];
+        let mut low = vec![0.; x.len()];
+        for (j, &v) in x.iter().enumerate() {
+            for p in self.graph.col_range(j) {
+                let i = self.graph.row_idx()[p];
+                let term = values[p] * v;
+                let sum = y[i] + term;
+                let z = sum - y[i];
+                low[i] += (y[i] - (sum - z)) + (term - z) + values[p].mul_add(v, -term);
+                y[i] = sum;
+            }
+        }
+        for (v, correction) in y.iter_mut().zip(low) {
+            *v += correction;
+        }
+        y
+    }
+
     pub fn dense_factor(&self, values: &[f64]) -> Result<Factor> {
         let n = self.graph.ncols();
         ensure!(n <= 512, "dense history solver limited to 512 equations");
@@ -203,6 +224,32 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compensated_rows_recover_cancellation_and_product_roundoff() {
+        let mut a = Assembly::default();
+        for i in 0..3 {
+            for j in 0..3 {
+                a.add(
+                    &vec![(i, 1.)],
+                    &vec![(j, 1.)],
+                    if i == j { 4. } else { 1. },
+                    0.,
+                );
+            }
+        }
+        let s = a.finish(&["x".into(), "y".into(), "z".into()]).unwrap();
+        let x = [1e16, 1., -1e16];
+        assert_eq!(s.multiply(&s.k, &x)[1], 4.);
+        let x = [1e17, 1., -1e17];
+        assert_eq!(s.multiply(&s.k, &x)[1], 0.);
+        assert_eq!(s.accurate_multiply(&s.k, &x)[1], 4.);
+        let mut k = s.k.clone();
+        let e = f64::EPSILON;
+        k[1] = 1. + e;
+        let x = [1. - e, 0., -1.];
+        assert_eq!(s.accurate_multiply(&k, &x)[1], -e * e);
+    }
+
     #[test]
     fn portal_matches_dense_solve() {
         let input: crate::structure::model::Input =

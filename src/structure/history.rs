@@ -358,9 +358,17 @@ impl<'a> Integrator<'a> {
             }
         }
         let mut previous_residual = 0.;
+        let mut compensate = false;
         for corrections in 0..=limit {
             let start = self.profile.as_ref().map(|_| Instant::now());
-            let mut internal = s.multiply(&s.k, &q);
+            // After a near miss, cancellation in K q can dominate the
+            // residual of a stiff row. Re-evaluate with compensated dots
+            // on the next iterate, using the same acceptance test.
+            let mut internal = if compensate {
+                s.accurate_multiply(&s.k, &q)
+            } else {
+                s.multiply(&s.k, &q)
+            };
             let springs = self
                 .model
                 .effects
@@ -407,6 +415,7 @@ impl<'a> Integrator<'a> {
                     step,
                 ));
             }
+            compensate = worst.0 <= 32.;
             ensure!(
                 corrections < limit,
                 "Newton limit {limit} reached at equation {}, residual {}",
