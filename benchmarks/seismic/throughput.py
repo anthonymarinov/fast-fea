@@ -13,7 +13,7 @@ from measure import ROOT, check, require
 from scale import generate
 
 
-def motions(case):
+def motions(case, pulses=1):
     """One canonical pulse, then ten paired synthetic frequency variants."""
     cases = [case]
     for k in range(1, 11):
@@ -27,6 +27,12 @@ def motions(case):
                     a = 3 * math.sin(math.pi * t / 1.2) ** 2
                     pair[d] = round(a * math.sin(math.tau * frequency * t), 10)
         cases.append(variant)
+    # Repeat each frequency variant continuously. Never reset gravity,
+    # displacements or hinge state at the cycle boundaries.
+    for item in cases:
+        data = item["input"]
+        samples = data["ground_xy_m_s2"]
+        data["ground_xy_m_s2"] = [samples[0]] + samples[1:] * pulses
     return cases
 
 
@@ -60,7 +66,7 @@ def run(args, folder, backend, workers, cases, targets):
             "--model",
             args.out / "model.json",
             "--suite",
-            args.out / "suite.json",
+            args.out / f"{backend}-suite.json",
             "--out",
             folder,
         ],
@@ -77,11 +83,13 @@ def run(args, folder, backend, workers, cases, targets):
     )
     errors = []
     reuse = 0
+    anchors = 0
+    hits = 0
     factors = 0
     for status, case in zip(manifest["cases"], cases, strict=True):
         require(status["id"] == case["id"] and status["status"] == "ok", "missing or failed motion")
         result = json.loads((folder / status["file"]).read_text())
-        solver = "cuda_condensed" if backend == "cuda" else "condensed"
+        solver = f"cuda_{args.cuda_solver}" if backend == "cuda" else "condensed"
         require(
             result["linear_solver"] == solver and result["newton"] == "modified", "wrong method"
         )
@@ -89,14 +97,29 @@ def run(args, folder, backend, workers, cases, targets):
             gpu = result["gpu"]
             require("full_retry" not in gpu and gpu["reduced_solves"] > 0, "missing CUDA update")
             reuse += int(gpu["workspace_reused"])
+            if args.cuda_solver == "sparse":
+                require(
+                    gpu["sparse_anchors"] == 2 and gpu["block_entries"] > 0, "missing sparse anchor"
+                )
+                anchors += gpu["sparse_anchors"]
+                hits += gpu["plan_cache_hits"]
         data = case["input"]
-        error = check(result, targets[case["id"]], len(data["ground_xy_m_s2"]), data["dt_s"])
+        try:
+            error = check(result, targets[case["id"]], len(data["ground_xy_m_s2"]), data["dt_s"])
+        except ValueError as exc:
+            raise ValueError(
+                f"{solver} motion {case['id']} failed verification with {exc}"
+            ) from exc
         errors.append(dict(error, case=case["id"]))
         factors += result["dynamic_factorizations"]
     if backend == "cuda":
         require(reuse >= len(cases) - workers, "unexpected workspace reallocation")
+        if args.cuda_solver == "sparse":
+            require(hits == anchors - 2, "expected one gravity and one dynamic plan per suite")
     return {
         "backend": backend,
+        "solver": solver,
+        "plan_cache_hits": hits,
         "workers": workers,
         "solver_wall_s": elapsed,
         "checked_wall_s": time.perf_counter() - start,
@@ -115,28 +138,38 @@ def main():
     parser.add_argument("--stories", type=int, default=12)
     parser.add_argument("--bays", type=int, default=6)
     parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--pulses", type=int, default=1, help="Continuous cycles per motion")
     parser.add_argument("--workers", nargs="+", type=int, default=[1, 2, 4, 8])
+    parser.add_argument("--cuda-solver", choices=("condensed", "sparse"), default="condensed")
     args = parser.parse_args()
+    require(args.pulses > 0, "pulses must be positive")
     require(args.repeat > 0 and all(1 <= w <= 11 for w in args.workers), "invalid trial counts")
     require(len(set(args.workers)) == len(args.workers), "duplicate worker counts")
     args.out.mkdir(parents=True, exist_ok=False)
     model, suite = generate(args.stories, args.bays)
-    cases = motions(suite["cases"][0])
+    cases = motions(suite["cases"][0], args.pulses)
     ref = references(args, model, cases)
     for case in cases:
         case["input"].update(newton="modified", equilibrium_rtol=1e-12, linear_solver="condensed")
     suite["cases"] = cases
     model_path = args.out / "model.json"
-    suite_path = args.out / "suite.json"
+    suite_path = args.out / "cpu-suite.json"
+    cuda_path = args.out / "cuda-suite.json"
     model_path.write_text(json.dumps(model))
     suite_path.write_text(json.dumps(suite))
+    cuda_suite = copy.deepcopy(suite)
+    for case in cuda_suite["cases"]:
+        case["input"]["linear_solver"] = args.cuda_solver
+    cuda_path.write_text(json.dumps(cuda_suite))
     report = {
         "stories": args.stories,
         "bays": args.bays,
         "motions": len(cases),
+        "pulses": args.pulses,
         "opensees": ref["opensees"],
         "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
         "model_sha256": hashlib.sha256(model_path.read_bytes()).hexdigest(),
+        "cuda_suite_sha256": hashlib.sha256(cuda_path.read_bytes()).hexdigest(),
         "suite_sha256": hashlib.sha256(suite_path.read_bytes()).hexdigest(),
         "reference_sha256": hashlib.sha256(
             json.dumps(ref["responses"], sort_keys=True).encode()

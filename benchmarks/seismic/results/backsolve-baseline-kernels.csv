@@ -1,0 +1,63 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+27.4,274063449,1647,166401.6,314432.0,11744,322144,153859.9,"void laswp_kernel2<double, (bool)0, int>(int, T1 *, unsigned long, int, int, const T3 *, int)"
+22.4,224752248,1645,136627.5,255969.0,15008,259904,121083.8,"void trsv_ln_exec_up<double, (unsigned int)32, (unsigned int)32, (unsigned int)4, (bool)0>(int, const T1 *, long, T1 *, long, int *)"
+16.7,167434505,1645,101783.9,192032.0,9344,195424,92062.2,"void trsv_ln_exec<double, (unsigned int)32, (unsigned int)32, (unsigned int)4, (bool)1>(int, const T1 *, long, T1 *, long, int *)"
+7.5,74705106,513,145624.0,145600.0,144576,146880,413.4,"void getrf_pivot<getrf_params_<double, (int)128, (int)1, (int)128, (int)128, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+7.5,74665235,10,7466523.5,6466727.0,217472,18490388,7314193.8,nvjet_sm120_ddd_mma_64x64x16_5_16x32x16_tmaAB_bx_NNNN
+7.0,69788329,1334,52315.1,27552.0,26656,92833,31535.6,frame_project
+4.0,39624588,821,48263.8,48224.0,48000,48736,137.1,frame_recover
+0.8,8204426,12,683702.2,319024.5,141792,2695907,942775.4,nvjet_sm120_ddd_mma_80x64x16_5_40x16x16_tmaAB_bx_NNNN
+0.7,6796263,32,212383.2,213072.0,208224,217441,2681.3,"void getrf_pivot<getrf_params_<double, (int)256, (int)2, (int)512, (int)64, (int)8>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+0.6,6282119,4,1570529.8,1570514.0,1564098,1576993,7226.9,"void getrf_pivot<getrf_params_<double, (int)1024, (int)2, (int)512, (int)256, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+0.5,5097637,8,637204.6,473120.0,192832,1408802,496610.3,nvjet_sm120_ddd_mma_64x112x16_4_16x56x16_tmaAB_bx_NNNN
+0.4,4390148,4,1097537.0,1097505.0,1088929,1106209,9739.5,"void getrf_pivot<getrf_params_<double, (int)512, (int)3, (int)512, (int)256, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+0.4,4097828,24,170742.8,179296.5,75776,179841,29196.0,"void kernel_trsm_l_mul32<double, (int)8, (bool)1, (bool)0, (bool)0, (bool)0>(int, int, const T1 *, const T1 *, int, T1 *, int, T1, int)"
+0.4,3795749,8,474468.6,536673.0,169728,655648,212055.7,nvjet_sm120_ddd_mma_96x64x16_4_24x32x16_tmaAB_bx_NNNN
+0.4,3731908,4,932977.0,933009.0,927041,938849,6707.5,"void getrf_pivot<getrf_params_<double, (int)512, (int)2, (int)512, (int)256, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+0.3,2961156,6,493526.0,493265.0,252448,733697,214643.0,nvjet_sm120_ddd_mma_64x48x16_6_16x24x16_tmaAB_bx_NNNN
+0.3,2825122,4,706280.5,706272.5,706144,706433,121.3,nvjet_sm120_ddd_mma_128x16x16_5_32x8x16_tmaAB_splitK_NNNN
+0.3,2777730,2,1388865.0,1388865.0,1388673,1389057,271.5,"void getrf_pivot<getrf_params_<double, (int)512, (int)1, (int)512, (int)512, (int)1>>(int, int, int, void *, int, long *, int, gmem_sum_slot<T1::data_type> *, unsigned int *, gmem_sum_slot<T1::data_type> *, unsigned int, unsigned int, unsigned int, int *)"
+0.3,2610339,2,1305169.5,1305169.5,1304994,1305345,248.2,nvjet_sm120_ddd_mma_64x16x16_8_16x8x16_tmaAB_bx_NNNN
+0.2,2354884,12,196240.3,218416.5,111104,218625,40807.2,nvjet_sm120_ddd_mma_32x64x16_7_8x32x16_tmaAB_bx_NNNN
+0.2,2270882,82,27693.7,27488.0,11872,45088,11769.6,"void trsm_left_kernel<int, double, (int)256, (int)4, (bool)0, (bool)0, (bool)0, (bool)0, (bool)1>(cublasTrsmParams<T1, T2>, T2, const T2 *, int)"
+0.2,1870787,4,467696.8,467681.0,440736,494689,30910.3,nvjet_sm120_ddd_mma_48x64x16_7_24x16x16_tmaAB_bx_NNNN
+0.2,1777280,24,74053.3,78416.5,25600,78752,14923.7,"void kernel_trsm_l_mul32<double, (int)8, (bool)0, (bool)0, (bool)0, (bool)1>(int, int, const T1 *, const T1 *, int, T1 *, int, T1, int)"
+0.1,1247619,22,56710.0,57920.0,44512,58080,3948.6,nvjet_sm120_ddd_mma_32x32x16_10_8x16x16_tmaAB_bx_NNNN
+0.1,1066241,513,2078.4,2080.0,1984,2304,37.3,"void ipiv_lower_small<double, (int)128>(int, void *, int, long *, int, int)"
+0.1,983552,4,245888.0,246272.0,165440,325568,91971.9,nvjet_sm120_ddd_mma_48x128x16_4_24x32x16_tmaAB_bx_NNNN
+0.1,972770,2,486385.0,486385.0,485889,486881,701.4,nvjet_sm120_ddd_mma_64x96x16_4_16x48x16_tmaAB_bx_NNNN
+0.1,807456,10,80745.6,80608.0,80480,81632,357.3,nvjet_sm120_ddd_mma_16x32x16_14_8x16x16_tmaAB_bx_NNNN
+0.1,783236,1645,476.1,480.0,352,736,48.0,"dtrsv_init_up(int *, int)"
+0.1,726080,1645,441.4,448.0,352,672,49.3,dtrsv_init(int *)
+0.1,689472,1647,418.6,416.0,352,608,31.0,"copy_info_kernel(int, int *)"
+0.1,618847,52,11900.9,11855.5,11776,13024,181.3,"void trsm_left_kernel<int, double, (int)256, (int)4, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1>(cublasTrsmParams<T1, T2>, T2, const T2 *, int)"
+0.1,596992,10,59699.2,50256.0,50080,97152,19741.3,nvjet_sm120_ddd_mma_64x56x16_6_16x56x16_tmaAB_bx_NNNN
+0.1,567809,2,283904.5,283904.5,282880,284929,1448.9,nvjet_sm120_ddd_mma_64x112x16_4_16x56x16_tmaAB_splitK_NNNN
+0.1,564544,2,282272.0,282272.0,282144,282400,181.0,nvjet_sm120_ddd_mma_128x80x16_3_32x40x16_tmaAB_bx_NNNN
+0.1,514752,513,1003.4,992.0,992,1248,21.1,"void create_pivot_v2<(int)128>(int, int *, long *, int)"
+0.0,449441,2,224720.5,224720.5,223873,225568,1198.5,nvjet_sm120_ddd_mma_128x128x16_2_64x32x16_tmaAB_bx_NNNN
+0.0,396800,2,198400.0,198400.0,198240,198560,226.3,nvjet_sm120_ddd_mma_112x64x16_4_56x16x16_tmaAB_bx_NNNN
+0.0,382496,12,31874.7,29680.0,25824,41952,5819.8,"void ipiv_lower_diag<double, (int)512>(int, void *, int, int *, int)"
+0.0,371488,2,185744.0,185744.0,185696,185792,67.9,nvjet_sm120_ddd_mma_80x64x16_5_40x16x16_tmaAB_splitK_NNNN
+0.0,346657,8,43332.1,43264.0,43200,43680,167.1,nvjet_sm120_ddd_mma_24x128x16_5_24x32x16_tmaAB_bx_NNNN
+0.0,333857,22,15175.3,15136.0,15008,15456,150.8,void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_nn_align1>(T1::Params)
+0.0,275873,515,535.7,544.0,512,1600,59.7,"void ipiv_64_to_32_ker<(int)128>(long, const long *, int *)"
+0.0,273056,2,136528.0,136528.0,135936,137120,837.2,nvjet_sm120_ddd_mma_64x80x16_5_16x40x16_tmaAB_splitK_NNNN
+0.0,266273,8,33284.1,33248.0,33184,33504,106.0,nvjet_sm120_ddd_mma_16x16x16_16_16x8x16_tmaAB_bx_NNNN
+0.0,256257,12,21354.8,21280.5,20608,22176,661.0,"void ipiv_lower_small<double, (int)256>(int, void *, int, long *, int, int)"
+0.0,225888,2,112944.0,112944.0,112640,113248,429.9,nvjet_sm120_ddd_mma_128x64x16_3_64x32x16_tmaAB_bx_NNNN
+0.0,212800,515,413.2,416.0,384,608,19.3,"xxtrf4_set_info_ker(int, int *)"
+0.0,189440,513,369.3,384.0,352,512,17.9,"void ipiv_lower_diag<double, (int)128>(int, void *, int, int *, int)"
+0.0,180800,6,30133.3,29888.0,29792,31264,564.7,nvjet_sm120_ddd_mma_32x32x16_10_16x16x16_tmaAB_bx_NNNN
+0.0,116832,2,58416.0,58416.0,57312,59520,1561.3,nvjet_sm120_ddd_mma_64x64x16_5_32x32x16_tmaAB_bx_NNNN
+0.0,112960,2,56480.0,56480.0,56448,56512,45.3,nvjet_sm120_ddd_mma_64x32x16_7_32x16x16_tmaAB_bx_NNNN
+0.0,103968,2,51984.0,51984.0,51936,52032,67.9,"void ipiv_lower_small<double, (int)512>(int, void *, int, long *, int, int)"
+0.0,99776,2,49888.0,49888.0,49824,49952,90.5,"void trsm_left_kernel<int, double, (int)256, (int)4, (bool)0, (bool)0, (bool)0, (bool)1, (bool)0>(cublasTrsmParams<T1, T2>, T2, const T2 *, int)"
+0.0,88160,32,2755.0,2720.0,2624,3328,149.5,"void ipiv_lower_small<double, (int)64>(int, void *, int, long *, int, int)"
+0.0,84224,2,42112.0,42112.0,42080,42144,45.3,nvjet_sm120_ddd_mma_32x32x16_10_8x16x16_tmaAB_splitK_NNNN
+0.0,72480,12,6040.0,6016.0,2272,8864,2107.0,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, double, double, double, double, (bool)0, double, double, double, (bool)1, (bool)0, (bool)0, (cublasLtMatmulMatrixScale_t)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *, T6 *)"
+0.0,66113,12,5509.4,5536.0,5408,5568,65.1,"void create_pivot_v2<(int)512>(int, int *, long *, int)"
+0.0,19392,2,9696.0,9696.0,9504,9888,271.5,frame_scatter
+0.0,19392,2,9696.0,9696.0,9536,9856,226.3,"void dgemm_largek<(bool)0, (bool)0, (int)4, (int)4, (int)4, (int)3, (int)3, (int)16>(double *, const double *, const double *, int, int, int, int, int, int, const double *, double, int, int, int *, int *)"
+0.0,2080,2,1040.0,1040.0,992,1088,67.9,frame_select
+0.0,2016,2,1008.0,1008.0,960,1056,67.9,"void scal_kernel<double, double, (int)1, (bool)0, (int)6, (int)4, (int)4, (int)4>(cublasTransposeParams<T2>, const T1 *, T1 *, const T2 *)"

@@ -600,18 +600,22 @@ fn invalid_nonlinear_inputs_and_exhausted_newton_are_visible() {
 
 #[test]
 fn resume_off_grid_failure_during_hinge_reversal_matches_uninterrupted_run() {
-    check_off_grid_restart("cpu");
+    check_off_grid_restart("cpu", false);
 }
 
 #[cfg(feature = "cuda")]
 #[test]
 fn cuda_rebuilds_condensed_factors_on_off_grid_restart() {
-    check_off_grid_restart("cuda");
+    check_off_grid_restart("cuda", false);
+    check_off_grid_restart("cuda", true);
 }
 
-fn check_off_grid_restart(backend: &str) {
+fn check_off_grid_restart(backend: &str, sparse: bool) {
     let (model, mut suite) = fixture("s1-nonlinear");
     let input = &mut suite["cases"][0]["input"];
+    if sparse {
+        input["linear_solver"] = json!("sparse");
+    }
     input["ground_xy_m_s2"].as_array_mut().unwrap().truncate(48);
     input["max_iterations"] = json!(2);
     input["max_cutbacks"] = json!(3);
@@ -644,7 +648,14 @@ fn check_off_grid_restart(backend: &str) {
     let after = resumed.read("case-0000.json");
     let whole = Run::new(&model, &suite).ok_with(&["--backend", backend]);
     if backend == "cuda" {
-        assert_eq!(after["linear_solver"], "cuda_condensed");
+        assert_eq!(
+            after["linear_solver"],
+            if sparse {
+                "cuda_sparse"
+            } else {
+                "cuda_condensed"
+            }
+        );
         assert_eq!(after["gpu"]["workspace_reused"], false);
         assert!(after["gpu"]["influence_solves"].as_u64().unwrap() > 1);
         assert!(after["gpu"].get("full_retry").is_none());
@@ -776,8 +787,13 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
         assert!(calls >= 90 && solves >= calls);
         let reduced = gpu["reduced_solves"].as_u64().unwrap();
         let influence = gpu["influence_solves"].as_u64().unwrap();
-        assert_eq!(gpu["status_reads"], calls + solves + reduced + influence);
-        assert_eq!(gpu["status_batches"], calls + solves + influence);
+        assert_eq!(gpu["status_reads"], calls + reduced + influence);
+        assert_eq!(gpu["triangular_solves"], 2 * solves);
+        assert_eq!(
+            gpu["permutation_builds"],
+            calls - gpu["reduced_factorizations"].as_u64().unwrap()
+        );
+        assert_eq!(gpu["status_batches"], calls + reduced + influence);
         assert!(gpu.get("full_retry").is_none());
         if i == 1 {
             assert_eq!(gpu["update_rows"], 27);
@@ -800,8 +816,42 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
             }
         }
     }
-    suite["cases"][1]["input"]["linear_solver"] = json!("sparse");
-    Run::new(&model, &suite).error(&["--backend", "cuda"], "require dense LU");
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn sparse_cuda_matches_elastic_and_nonlinear_records_and_shares_only_matching_plans() {
+    for name in ["d1", "s1-nonlinear"] {
+        let (model, mut suite) = fixture(name);
+        let mut pulse = suite["cases"][0].clone();
+        pulse["input"]["linear_solver"] = json!("sparse");
+        pulse["input"]["profile"] = json!(true);
+        let mut copy = pulse.clone();
+        copy["id"] = json!("copy");
+        suite["cases"] = json!([pulse, copy]);
+        let run = Run::new(&model, &suite);
+        let a = run.ok_with(&["--backend", "cuda", "--threads", "2"]);
+        let b = run.read("case-0001.json");
+        assert_eq!(a["history"], b["history"]);
+        check_record(&a["history"], &reference(name)["pulse"], &pulse["input"]);
+        let mut hits = 0;
+        for r in [&a, &b] {
+            assert_eq!(r["linear_solver"], "cuda_sparse");
+            let check = r["profile"]["linear_check_s"].as_f64().unwrap();
+            assert!(check > 0. && check < r["profile"]["solve_check_s"].as_f64().unwrap());
+            let gpu = &r["gpu"];
+            assert_eq!(gpu["permutation_builds"], 0);
+            assert!(gpu.get("full_retry").is_none());
+            assert!(gpu["block_entries"].as_u64().unwrap() > 0);
+            assert_eq!(gpu["factorizations"], gpu["reduced_factorizations"]);
+            assert_eq!(
+                gpu["reduced_solves"].as_u64().unwrap() > 0,
+                name == "s1-nonlinear"
+            );
+            hits += gpu["plan_cache_hits"].as_u64().unwrap();
+        }
+        assert_eq!(hits, a["gpu"]["sparse_anchors"].as_u64().unwrap());
+    }
 }
 
 #[cfg(not(feature = "cuda"))]

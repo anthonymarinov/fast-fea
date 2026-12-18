@@ -1,0 +1,206 @@
+{
+  "stories": 12,
+  "bays": 6,
+  "motions": 11,
+  "pulses": 1,
+  "opensees": "3.8.0",
+  "binary_sha256": "7d17975f54a7a3743e135f64cee96ef666035de38d78379a8c4b8dd2f878bad1",
+  "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+  "cuda_suite_sha256": "beec2d26ab12c215acb4f64a5166d20c2d5974f6a963ba74c04f3f7d58fca751",
+  "suite_sha256": "beec2d26ab12c215acb4f64a5166d20c2d5974f6a963ba74c04f3f7d58fca751",
+  "reference_sha256": "5419bc1cac418c35f02509105fd1cced54622d0a49c7bcacfbfe0a3c68a29970",
+  "runs": [
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.9022255740128458,
+      "checked_wall_s": 2.0230533740250394,
+      "slowest_case_s": 1.018061309,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.6108267529634759,
+      "checked_wall_s": 1.7246501720510423,
+      "slowest_case_s": 1.12509204,
+      "workspace_reuses": 5,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.552666744302195e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 2.0773460660129786,
+      "checked_wall_s": 2.192504766047932,
+      "slowest_case_s": 2.025241079,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 1.4953127269400284,
+      "checked_wall_s": 1.6091845789924264,
+      "slowest_case_s": 1.3074513190000001,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.552666744302195e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.5578869000310078,
+      "checked_wall_s": 1.6746205679373816,
+      "slowest_case_s": 1.0498252240000001,
+      "workspace_reuses": 5,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.552666744302195e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 2.077005340019241,
+      "checked_wall_s": 2.191923222038895,
+      "slowest_case_s": 2.026000417,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 1.4908884890610352,
+      "checked_wall_s": 1.605044041061774,
+      "slowest_case_s": 1.300518616,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.552666744302195e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.978788965032436,
+      "checked_wall_s": 2.093953527044505,
+      "slowest_case_s": 1.11165519,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 2.084661714034155,
+      "checked_wall_s": 2.199433799018152,
+      "slowest_case_s": 2.032994672,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_condensed",
+      "plan_cache_hits": 0,
+      "workers": 11,
+      "solver_wall_s": 1.483838974032551,
+      "checked_wall_s": 1.5982656320556998,
+      "slowest_case_s": 1.304015493,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.552666744302195e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cpu",
+      "solver": "condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.9249741380335763,
+      "checked_wall_s": 2.0486291490960866,
+      "slowest_case_s": 1.039240561,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 1663,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.568749103951869e-13,
+        "case": "pair-01"
+      }
+    },
+    {
+      "backend": "cuda",
+      "solver": "cuda_condensed",
+      "plan_cache_hits": 0,
+      "workers": 6,
+      "solver_wall_s": 1.6120789430569857,
+      "checked_wall_s": 1.72599019005429,
+      "slowest_case_s": 1.01590526,
+      "workspace_reuses": 5,
+      "dynamic_refreshes": 1659,
+      "worst": {
+        "channel": "1266.absolute_xy_m_s2.1",
+        "normalized_error": 5.552666744302195e-13,
+        "case": "pair-01"
+      }
+    }
+  ]
+}

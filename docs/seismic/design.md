@@ -2,7 +2,7 @@
 
 **Design and implementation status · 17 December 2026**
 
-The [CPU prototype](../../benchmarks/seismic/README.md) supports static and modal cases for elastic frames and implicit nonlinear histories for the S1 subset. [CPU measurements](../../benchmarks/seismic/MEASUREMENTS.md) identify factorization as the largest timed phase on S1. The [restart implementation](../../benchmarks/seismic/README.md#recover-a-long-analysis) restores accepted substeps. The [hybrid CUDA experiment](../../benchmarks/seismic/CUDA.md) covers 102 to 3,000 equations and an eleven-motion suite. Partner validation remains open. The sections below describe the target design.
+The [CPU prototype](../../benchmarks/seismic/README.md) supports static and modal cases for elastic frames and implicit nonlinear histories for the S1 subset. [CPU measurements](../../benchmarks/seismic/MEASUREMENTS.md) identify factorization as the largest timed phase on S1. The [restart implementation](../../benchmarks/seismic/README.md#recover-a-long-analysis) restores accepted substeps. The [hybrid CUDA experiment](../../benchmarks/seismic/CUDA.md) covers 102 to 7,392 equations and an eleven-motion suite. Partner validation remains open. The sections below describe the target design.
 
 [Implementation roadmap](roadmap.md) · [Industry research](../../research/seismic/README.md) · [Local CPU profiles](../../research/seismic/PROBE.md)
 
@@ -36,7 +36,7 @@ The current [Grid and element code](../../crates/mechanics/src/lib.rs) generates
 
 ### User interface
 
-Both commands accept [version 1 inputs](../../benchmarks/seismic/README.md#version-1-input). The CUDA command requires a CUDA-enabled build and a history-only suite. It selects a hybrid GPU solver with pivoted LU and, where eligible, nonlinear row updates.
+Both commands accept [version 1 inputs](../../benchmarks/seismic/README.md#version-1-input). The CUDA command requires a CUDA-enabled build and a history-only suite. The default uses pivoted LU with nonlinear row updates where eligible. Choose `linear_solver: "sparse"` inside each history input for a blocked elastic factor on CUDA.
 
 ```sh
 fast-fea --analysis structure --model frame.json --suite suite.json --backend cpu --out runs/frame-cpu
@@ -119,7 +119,9 @@ Reuse symbolic analysis while the graph and solver requirements agree. Reuse num
 
 ## CUDA and suite execution
 
-The [hybrid implementation](../../src/structure/cuda.rs) builds a dense, pivoted GPU factorization for the first tangent at each new step size. The [row update](../../src/structure/cuda/update.rs) projects changes in hinge and geometric stiffness into a smaller pivoted system. The host retains the sparse graph and verifies every recovered solution. The [matched CPU implementation](../../src/structure/condensed.rs) uses sparse LU for the full frame. Each CUDA worker keeps one stream, solver handle and compatible device buffers across records. Changing records or restoring a checkpoint invalidates all numerical factors. [Matched measurements](../../benchmarks/seismic/CUDA.md) separate startup, single-history cost and suite throughput.
+The [hybrid implementation](../../src/structure/cuda.rs) defaults to a dense, pivoted GPU factorization of the first tangent at each new step size. An explicit [sparse path](../../src/structure/cuda/blocks.rs) factors the symmetric elastic operator on CPU and applies its triangular factors in blocks on GPU. Both use a [pivoted row update](../../src/structure/cuda/update.rs) for the nonsymmetric contributions of geometric stiffness and hinges. The host verifies every correction against the original sparse tangent. [CPU condensation](../../src/structure/condensed.rs) uses sparse pivoted LU for the anchor.
+
+Each CUDA worker owns one stream and all mutable device buffers. A new record or checkpoint restore invalidates nonlinear factors and influence columns. A suite can share two immutable CPU plans, one for gravity and one for a matching dynamic operator. The [measurements](../../benchmarks/seismic/BACKSOLVE.md) distinguish process startup, setup, solves, residual checks and suite throughput.
 
 The [profiling experiment](../../research/seismic/PROBE.md) found that a fiber update led on one mesh and shell evaluation led on another. Profile the target frame and a shell-heavy case separately before choosing what to port.
 

@@ -96,6 +96,10 @@ pub fn run(
         suite.version == 1 && !suite.cases.is_empty(),
         "expected nonempty structural suite version 1"
     );
+    #[cfg(feature = "cuda")]
+    if cuda && suite.cases.len() > 1 {
+        model.system.plans.get_or_init(Default::default);
+    }
     let mut ids = HashSet::new();
     for case in &mut suite.cases {
         if cuda {

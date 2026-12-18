@@ -23,7 +23,7 @@ print("First yielding time in seconds", min(
 PY
 ```
 
-CPU is the default. The [hybrid CUDA solver](CUDA.md) runs the linear solves on NVIDIA hardware. On frames with localized nonlinearities, use `"linear_solver": "condensed"` in the history input to compare the same row update on both backends. Benchmark the entire suite with its actual worker count.
+CPU is the default. The [hybrid CUDA solver](CUDA.md) runs the linear solves on NVIDIA hardware. On frames with localized nonlinearities, use `"linear_solver": "condensed"` in the history input to compare the same row update on both backends. Set `"linear_solver": "sparse"` with `--backend cuda` to use [blocked sparse frame solves](BACKSOLVE.md) on larger frames. Benchmark the entire suite with its actual worker count.
 
 ## Checked examples
 
@@ -65,7 +65,7 @@ A suite has `version` set to 1 and a nonempty ordered `cases` array. Each case n
 | `story_cuts` | Optional map of cut names to member IDs. List all crossing members once, bottom to top, spanning the same elevations. Sum the horizontal forces those members exert on their lower joints. This excludes separate viscous forces. |
 | `subdivisions`, `max_cutbacks` | 1 to 4,096 nominal steps per sample interval, default 1. Each rejected step can be bisected to depth 0 through 12, default 0. Interpolate acceleration linearly at each trial time. |
 | `max_iterations`, `newton` | 1 to 100 corrections per dynamic attempt, default 20. The default `full` rebuilds a nonlinear tangent every correction. `modified` freezes geometry within one attempt and refreshes when a spring changes branch or the residual fails to halve. Gravity uses full Newton. |
-| `linear_solver`, `profile` | CPU defaults to pivoted `sparse` LU and supports `dense` through 512 equations. CUDA defaults to `condensed` where eligible and `dense` otherwise. CUDA and explicit `condensed` runs are capped at 4,096 equations. Condensation needs at least one nonlinear row and fewer than half the equations affected. Every correction is checked against the full assembled sparse operator. Set `profile` to true for per-phase seconds. |
+| `linear_solver`, `profile` | CPU defaults to pivoted `sparse` LU and supports `dense` through 512 equations. CUDA defaults to `condensed` where eligible and `dense` otherwise. Dense CUDA anchors support up to 4,096 equations. Explicit CUDA `sparse` and CPU `condensed` support up to 16,384, subject to [storage limits](BACKSOLVE.md#limits-and-recovery). The `condensed` option needs at least one nonlinear row and fewer than half the equations affected. Every correction is checked against the full assembled sparse operator. Set `profile` to true for per-phase seconds. |
 
 The integrator uses average-acceleration Newmark with β = ¼ and γ = ½. It starts at zero relative velocity and acceleration after gravity equilibrium. Nonlinear gravity uses ten increments. Each Newton trial evaluates every spring from the last accepted state. The force or moment residual on each reduced equation must be at most `1e-7 + equilibrium_rtol × sum of absolute load, internal, damping and inertia terms` in SI units. A failed attempt discards the trial. Failure to converge does not classify collapse.
 

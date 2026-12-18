@@ -38,7 +38,12 @@ def check(record, reference, samples, dt):
             diff = [x - y for x, y in zip(a, b, strict=True)]
             scale = max(math.sqrt(sum(x * x for x in b)), math.sqrt(samples) * floor)
             error = math.sqrt(sum(x * x for x in diff)) / scale
-            require(all(abs(x) <= absolute for x in diff), f"{name}.{i} absolute error")
+            if not all(abs(x) <= absolute for x in diff):
+                k = next(j for j, x in enumerate(diff) if not abs(x) <= absolute)
+                raise ValueError(
+                    f"{name}.{i} absolute error {abs(diff[k]):.8g} exceeds {absolute} "
+                    f"at sample {k} ({k * dt:g} s)"
+                )
             require(error <= 1e-4, f"{name}.{i} normalized error")
             errors[f"{name}.{i}"] = error
 

@@ -55,6 +55,16 @@ def main():
         action="store_true",
         help="Compare only the matched CPU and GPU updates",
     )
+    config.add_argument(
+        "--compare-sparse-cuda",
+        action="store_true",
+        help="Compare CPU updates and sparse GPU blocks, plus dense GPU anchors where supported",
+    )
+    parser.add_argument(
+        "--baseline-binary",
+        type=Path,
+        help="Also run an earlier CUDA condensed binary on the identical frame (up to 4096 equations)",
+    )
     args = parser.parse_args()
     require(min(args.repeat, args.pulses) >= 1, "repeat and pulses must be positive")
     model, suite = generate(args.stories, args.bays, args.pulses)
@@ -83,15 +93,28 @@ def main():
     target = reference["response"]
     data = case["input"]
     methods = ["dense" if args.dense else "sparse"]
+    # Three unconstrained coordinates per physical joint plus the three
+    # master coordinates and four independent spring rotations per floor.
+    n = args.stories * (3 * (args.bays + 1) ** 2 + 7)
     if args.compare_cuda:
-        # Three unconstrained coordinates per physical joint plus the three
-        # master coordinates and four independent spring rotations per floor.
-        n = args.stories * (3 * (args.bays + 1) ** 2 + 7)
         if n <= 512:
             methods.append("dense")
-        methods.extend(["condensed", "cuda_dense", "cuda_condensed"])
+        methods.append("condensed")
+        if n <= 4096:
+            methods.extend(["cuda_dense", "cuda_condensed"])
+        methods.append("cuda_sparse")
     if args.compare_condensed:
         methods = ["condensed", "cuda_condensed"]
+    if args.compare_sparse_cuda:
+        methods = ["condensed", "cuda_sparse"]
+        if n <= 4096:
+            methods.append("cuda_condensed")
+    if args.baseline_binary:
+        require(
+            args.compare_sparse_cuda and n <= 4096,
+            "baseline requires --compare-sparse-cuda and <=4096 equations",
+        )
+        methods.append("baseline_cuda_condensed")
     results = {
         "stories": args.stories,
         "pulses": args.pulses,
@@ -103,8 +126,12 @@ def main():
         "runs": [],
         "profiles": [],
     }
+    if args.baseline_binary:
+        results["baseline_sha256"] = hashlib.sha256(args.baseline_binary.read_bytes()).hexdigest()
     for k in range(args.repeat + 1):
-        for method in methods:
+        for label in methods:
+            method = label.removeprefix("baseline_")
+            binary = args.baseline_binary if method != label else args.binary
             backend = "cuda" if method.startswith("cuda_") else "cpu"
             profile = k == args.repeat
             data.update(
@@ -113,13 +140,13 @@ def main():
                 equilibrium_rtol=1e-12,
                 profile=profile,
             )
-            folder = out / (f"profile-{method}" if profile else f"run-{k}-{method}")
+            folder = out / (f"profile-{label}" if profile else f"run-{k}-{label}")
             path = folder.with_suffix(".json")
             path.write_text(json.dumps(suite))
             start = time.perf_counter()
             subprocess.run(
                 [
-                    args.binary,
+                    binary,
                     "--analysis",
                     "structure",
                     "--backend",
@@ -156,11 +183,18 @@ def main():
                 )
                 gpu = result["gpu"]
                 require("full_retry" not in gpu, "CUDA required a full factorization retry")
-                if method == "cuda_condensed":
+                if method == "cuda_sparse":
+                    require(
+                        gpu["sparse_anchors"] > 0
+                        and gpu["block_entries"] > 0
+                        and gpu["factorizations"] == gpu["reduced_factorizations"],
+                        "missing sparse CUDA anchor or unexpected full LU",
+                    )
+                if method in ("cuda_condensed", "cuda_sparse"):
                     require(gpu["reduced_factorizations"] > 0, "no condensed CUDA work")
             error = check(result, target, len(data["ground_xy_m_s2"]), data["dt_s"])
             row = {
-                "solver": method,
+                "solver": label,
                 "solver_wall_s": wall,
                 "checked_wall_s": time.perf_counter() - start,
                 "factors": result["dynamic_factorizations"],

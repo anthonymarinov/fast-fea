@@ -1,0 +1,138 @@
+{
+  "stories": 48,
+  "pulses": 1,
+  "bays": 6,
+  "opensees": "3.8.0",
+  "binary_sha256": "7d17975f54a7a3743e135f64cee96ef666035de38d78379a8c4b8dd2f878bad1",
+  "model_sha256": "aeabff218353048471ef2f6eb3885a1b09a0190f7299158e40406db5ea7251a9",
+  "reference_sha256": "a9ca984f7889607b2fe9c9e91cd6b3d461831b6a4b20850e58fead6e90a5c441",
+  "runs": [
+    {
+      "solver": "condensed",
+      "solver_wall_s": 4.197331442963332,
+      "checked_wall_s": 4.234394280938432,
+      "factors": 169,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.749295011678628e-11
+      }
+    },
+    {
+      "solver": "cuda_sparse",
+      "solver_wall_s": 2.069092714926228,
+      "checked_wall_s": 2.107041388982907,
+      "factors": 171,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 2.0298113175019766e-11
+      }
+    },
+    {
+      "solver": "cuda_sparse",
+      "solver_wall_s": 2.0204980530543253,
+      "checked_wall_s": 2.057597440085374,
+      "factors": 171,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 2.0298113175019766e-11
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 4.117695610970259,
+      "checked_wall_s": 4.154290226986632,
+      "factors": 169,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.749295011678628e-11
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 4.19010742905084,
+      "checked_wall_s": 4.226751749985851,
+      "factors": 169,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.749295011678628e-11
+      }
+    },
+    {
+      "solver": "cuda_sparse",
+      "solver_wall_s": 2.11587887594942,
+      "checked_wall_s": 2.152616975014098,
+      "factors": 171,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 2.0298113175019766e-11
+      }
+    }
+  ],
+  "profiles": [
+    {
+      "solver": "cuda_sparse",
+      "solver_wall_s": 2.015256533981301,
+      "checked_wall_s": 2.051992248976603,
+      "factors": 171,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 2.0298113175019766e-11
+      },
+      "phases": {
+        "assemble_s": 0.055298934000000015,
+        "factor_s": 0.554049769,
+        "gravity_s": 0.656609682,
+        "linear_check_s": 0.060956860000000015,
+        "recover_s": 0.07688236,
+        "residual_s": 0.18827962999999995,
+        "solve_check_s": 0.21175977399999993
+      },
+      "gpu": {
+        "allocated_bytes": 70580916,
+        "block_entries": 1451112,
+        "block_groups": 20,
+        "device": "NVIDIA GeForce RTX 5060 Ti",
+        "device_to_host_bytes": 19280444,
+        "factorizations": 202,
+        "host_to_device_bytes": 90866340,
+        "influence_solves": 2,
+        "permutation_builds": 0,
+        "plan_cache_hits": 0,
+        "reduced_factorizations": 202,
+        "reduced_solves": 325,
+        "solves": 326,
+        "sparse_anchors": 2,
+        "status_batches": 527,
+        "status_reads": 527,
+        "triangular_solves": 652,
+        "update_entries": 22398,
+        "update_rows": 432,
+        "workspace_reused": false
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 4.177025491022505,
+      "checked_wall_s": 4.218810725957155,
+      "factors": 169,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.749295011678628e-11
+      },
+      "phases": {
+        "assemble_s": 0.06394350099999999,
+        "factor_s": 1.6813702270000004,
+        "gravity_s": 0.678086376,
+        "linear_check_s": 0.06327998600000002,
+        "recover_s": 0.07455353200000002,
+        "residual_s": 0.23979057199999995,
+        "solve_check_s": 1.2853373429999997
+      },
+      "gpu": null
+    }
+  ],
+  "equations": 7392,
+  "entries": 165516,
+  "members": 6384,
+  "springs": 192
+}

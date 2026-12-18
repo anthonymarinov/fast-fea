@@ -29,6 +29,9 @@ struct Profile {
     assemble_s: f64,
     factor_s: f64,
     solve_check_s: f64,
+    /// Subset of solve_check_s spent checking the original sparse equations.
+    #[serde(default)]
+    linear_check_s: f64,
     recover_s: f64,
 }
 
@@ -45,6 +48,9 @@ enum LinearSolver {
     #[cfg(feature = "cuda")]
     #[serde(skip_deserializing)]
     CudaCondensed,
+    #[cfg(feature = "cuda")]
+    #[serde(skip_deserializing)]
+    CudaSparse,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -120,6 +126,7 @@ struct Integrator<'a> {
     worker: Worker,
     model: &'a Model,
     damping: Vec<f64>,
+    elastic: Vec<f64>,
     gravity: Vec<f64>,
     influence: [Vec<f64>; 2],
     cache: Option<Factors>,
@@ -160,7 +167,10 @@ impl<'a> Integrator<'a> {
         let worker = {
             let mut worker = worker;
             let condensed = matches!(input.linear_solver, Some(LinearSolver::CudaCondensed));
-            if worker.gpu.as_mut().is_some_and(|lu| !lu.restart(condensed)) {
+            let sparse = matches!(input.linear_solver, Some(LinearSolver::CudaSparse));
+            if worker.gpu.as_mut().is_some_and(|lu| {
+                !lu.restart(condensed || (sparse && model.effects.active()), sparse)
+            }) {
                 worker.gpu = None;
             }
             worker
@@ -187,6 +197,7 @@ impl<'a> Integrator<'a> {
             worker,
             model,
             damping,
+            elastic: Vec::new(),
             gravity,
             influence,
             cache: None,
@@ -258,12 +269,22 @@ impl<'a> Integrator<'a> {
                             .ne(trials.iter().map(|trial| trial.tangent))))
         }) {
             let start = self.profile.as_ref().map(|_| Instant::now());
-            let mut values = s.k.clone();
-            if h > 0. {
-                for (i, v) in values.iter_mut().enumerate() {
-                    *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
+            // Only the nonlinear terms change at fixed h. Rebuild the
+            // elastic operator on first use, cutback, or return to a
+            // longer step. Damping belongs to this record.
+            let new_step = self.cache.as_ref().is_none_or(|c| c.h != h);
+            if new_step {
+                // Keep the cached step and its elastic operator consistent
+                // even if the new factorization fails.
+                self.cache = None;
+                self.elastic.clone_from(&s.k);
+                if h > 0. {
+                    for (i, v) in self.elastic.iter_mut().enumerate() {
+                        *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
+                    }
                 }
             }
+            let mut values = self.elastic.clone();
             effects.tangent(q, trials, &mut values);
             if let (Some(profile), Some(t)) = (&mut self.profile, start) {
                 profile.assemble_s += t.elapsed().as_secs_f64();
@@ -274,10 +295,9 @@ impl<'a> Integrator<'a> {
                     let rows = effects.update_rows(s);
                     let lu = match self.cache.take() {
                         Some(Factors {
-                            h: previous,
                             lu: Numeric::Condensed(mut lu),
                             ..
-                        }) if previous == h => {
+                        }) => {
                             lu.update(s, rows, &values)?;
                             lu
                         }
@@ -288,16 +308,21 @@ impl<'a> Integrator<'a> {
                 LinearSolver::Dense => Numeric::Host(Box::new(s.dense_factor(&values)?)),
                 LinearSolver::Sparse => Numeric::Host(Box::new(s.factor(&values)?)),
                 #[cfg(feature = "cuda")]
-                LinearSolver::CudaDense | LinearSolver::CudaCondensed => {
-                    let condensed = matches!(self.linear_solver, LinearSolver::CudaCondensed);
+                LinearSolver::CudaDense
+                | LinearSolver::CudaCondensed
+                | LinearSolver::CudaSparse => {
+                    let sparse = matches!(self.linear_solver, LinearSolver::CudaSparse);
+                    let condensed = matches!(self.linear_solver, LinearSolver::CudaCondensed)
+                        || (sparse && effects.active());
                     let gpu = &mut self.worker.gpu;
                     if gpu.is_none() {
                         let rows = condensed.then(|| effects.update_rows(s));
-                        *gpu = Some(Box::new(super::cuda::Lu::new(s, rows)?));
+                        *gpu = Some(Box::new(super::cuda::Lu::new(s, rows, sparse)?));
                     }
                     // Invalidate the old factor before any in-place writes.
                     self.cache = None;
-                    gpu.as_mut().unwrap().factor(&values, h)?;
+                    let elastic = (sparse && new_step).then_some(self.elastic.as_slice());
+                    gpu.as_mut().unwrap().factor(s, &values, h, elastic)?;
                     Numeric::Device
                 }
             };
@@ -314,16 +339,19 @@ impl<'a> Integrator<'a> {
         }
         let c = self.cache.as_mut().unwrap();
         let start = self.profile.as_ref().map(|_| Instant::now());
+        let timer = self.profile.as_mut().map(|p| &mut p.linear_check_s);
         let result = match &mut c.lu {
-            Numeric::Condensed(lu) => lu.solve(s, effects.update_rows(s), &c.values, rhs),
-            Numeric::Host(lu) => s.solve(lu, &c.values, rhs),
+            Numeric::Condensed(lu) => {
+                s.check_solution(&c.values, rhs, lu.apply(effects.update_rows(s), rhs), timer)
+            }
+            Numeric::Host(lu) => s.check_solution(&c.values, rhs, lu.apply(rhs), timer),
             #[cfg(feature = "cuda")]
             Numeric::Device => self
                 .worker
                 .gpu
                 .as_mut()
                 .unwrap()
-                .checked_solve(s, &c.values, rhs),
+                .checked_solve(s, &c.values, rhs, timer),
         };
         if let (Some(profile), Some(t)) = (&mut self.profile, start) {
             profile.solve_check_s += t.elapsed().as_secs_f64();
@@ -358,15 +386,23 @@ impl<'a> Integrator<'a> {
             }
         }
         let mut previous_residual = 0.;
+        let mut compensate = false;
         for corrections in 0..=limit {
             let start = self.profile.as_ref().map(|_| Instant::now());
-            let mut internal = s.multiply(&s.k, &q);
+            // After a near miss, cancellation in K q can dominate the
+            // residual of a stiff row. Re-evaluate with compensated dots
+            // on the next iterate, using the same acceptance test.
+            let mut internal = if compensate {
+                s.accurate_multiply(&s.k, &q)
+            } else {
+                s.multiply(&s.k, &q)
+            };
             let springs = self
                 .model
                 .effects
                 .evaluate(&q, &prev.springs, &mut internal)?;
             let viscous = s.multiply(&self.damping, &v);
-            let inertia = s.multiply(&s.m, &a);
+            let inertia = s.inertia(&a);
             let mut rhs = Vec::with_capacity(n);
             let mut residual_inf: f64 = 0.;
             let mut worst = (0., 0);
@@ -374,7 +410,7 @@ impl<'a> Integrator<'a> {
                 let r = load[i] - internal[i] - viscous[i] - inertia[i];
                 let scale = load[i].abs() + internal[i].abs() + viscous[i].abs() + inertia[i].abs();
                 ensure!(
-                    r.is_finite() && scale.is_finite(),
+                    r.is_finite() && scale.is_finite() && a[i].is_finite(),
                     "nonfinite residual at equation {i}"
                 );
                 let ratio = r.abs() / (1e-7 + self.equilibrium_rtol * scale);
@@ -407,6 +443,7 @@ impl<'a> Integrator<'a> {
                     step,
                 ));
             }
+            compensate = worst.0 <= 32.;
             ensure!(
                 corrections < limit,
                 "Newton limit {limit} reached at equation {}, residual {}",
@@ -462,7 +499,7 @@ impl Energy {
             self.damping_j += du * (prev.viscous[i] + next.viscous[i]);
             self.internal_work_j += du * (prev.internal[i] + next.internal[i]);
         }
-        let mv = s.multiply(&s.m, &next.v);
+        let mv = s.inertia(&next.v);
         self.kinetic_j = 0.5 * mv.iter().zip(&next.v).map(|(a, b)| a * b).sum::<f64>();
         self.balance_j = self.input_j - self.internal_work_j - self.damping_j - self.kinetic_j;
         ensure!(self.balance_j.is_finite(), "nonfinite energy");
@@ -703,11 +740,12 @@ impl Input {
                     .eligible(_model.system.graph.ncols())
             };
             self.linear_solver = Some(match self.linear_solver {
-                Some(LinearSolver::Sparse) => anyhow::bail!(
-                    "CUDA histories require dense LU or condensed updates, omit linear_solver or choose dense or condensed"
-                ),
+                Some(LinearSolver::Sparse) => LinearSolver::CudaSparse,
                 Some(LinearSolver::Condensed) => {
-                    ensure!(eligible(), "condensation requires nonlinear terms in fewer than half the equations");
+                    ensure!(
+                        eligible(),
+                        "condensation requires nonlinear terms in fewer than half the equations"
+                    );
                     LinearSolver::CudaCondensed
                 }
                 None if eligible() => LinearSolver::CudaCondensed,
@@ -781,10 +819,19 @@ impl Input {
         ) {
             super::cuda::validate_size(model.system.graph.ncols())?;
         }
+        #[cfg(feature = "cuda")]
+        if matches!(self.linear_solver, Some(LinearSolver::CudaSparse)) {
+            ensure!(
+                model.system.graph.ncols() <= 16384,
+                "sparse CUDA solver limited to 16384 equations"
+            );
+        }
         if matches!(self.linear_solver, Some(LinearSolver::Condensed)) {
             let n = model.system.graph.ncols();
-            ensure!(n <= 4096 && model.effects.update_rows(&model.system).eligible(n),
-                "condensation requires at most 4096 equations and nonlinear terms in fewer than half");
+            let rows = model.effects.update_rows(&model.system);
+            ensure!(n <= 16384 && rows.eligible(n),
+                "condensation requires at most 16384 equations and nonlinear terms in fewer than half");
+            rows.check_storage(n)?;
         }
         let window = self.residual_window()?;
         let layout = Report::new(model, self)?;
