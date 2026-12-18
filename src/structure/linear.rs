@@ -8,16 +8,19 @@ use faer::{
     },
     Col, Side,
 };
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, OnceLock},
+};
 
 pub type Row = Vec<(usize, f64)>;
 
 /// A row of the map from independent coordinates to physical coordinates.
-pub fn dot(row: &Row, x: &[f64]) -> f64 {
+pub fn dot(row: &[(usize, f64)], x: &[f64]) -> f64 {
     row.iter().map(|&(i, w)| x[i] * w).sum()
 }
 
-pub fn scatter(row: &Row, scale: f64, y: &mut [f64]) {
+pub fn scatter(row: &[(usize, f64)], scale: f64, y: &mut [f64]) {
     for &(i, w) in row {
         y[i] += scale * w;
     }
@@ -123,6 +126,7 @@ impl Assembly {
             m,
             symbolic,
             mass_terms,
+            forces: OnceLock::new(),
             #[cfg(feature = "cuda")]
             plans: Default::default(),
         })
@@ -158,23 +162,32 @@ pub struct System {
     pub m: Vec<f64>,
     symbolic: SymbolicLu<usize>,
     mass_terms: Vec<(usize, usize, f64)>,
+    forces: OnceLock<Arc<Forces>>,
     #[cfg(feature = "cuda")]
-    pub plans: std::sync::OnceLock<super::cuda::Plans>,
+    pub plans: OnceLock<super::cuda::Plans>,
 }
 
-/// Fixed elastic and viscous operators for one record. Omit reserved
-/// nonlinear positions where both products are identically zero. Keep
-/// CSC accumulation order for both products, including mass coupling.
+/// The first Rayleigh pair in a model can share its damping matrix and
+/// paired elastic/viscous products. Other pairs get private coefficients.
 pub struct Forces {
+    rayleigh: [f64; 2],
+    pub damping: Vec<f64>,
     ptr: Vec<usize>,
     terms: Vec<(usize, f64, f64)>,
 }
 
 impl Forces {
-    pub fn new(s: &System, damping: &[f64]) -> Self {
+    fn new(s: &System, rayleigh: [f64; 2]) -> Self {
+        // Rayleigh damping uses the initial, unstressed elastic stiffness.
+        let [alpha, eta] = rayleigh;
+        let damping: Vec<_> =
+            s.k.iter()
+                .zip(&s.m)
+                .map(|(k, m)| alpha * m + eta * k)
+                .collect();
         let count =
             s.k.iter()
-                .zip(damping)
+                .zip(&damping)
                 .filter(|&(k, c)| *k != 0. || *c != 0.)
                 .count();
         let mut ptr = Vec::with_capacity(s.graph.ncols() + 1);
@@ -188,7 +201,12 @@ impl Forces {
             }
             ptr.push(terms.len());
         }
-        Self { ptr, terms }
+        Self {
+            rayleigh,
+            damping,
+            ptr,
+            terms,
+        }
     }
 
     pub fn apply(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
@@ -206,6 +224,16 @@ impl Forces {
 }
 
 impl System {
+    pub fn forces(&self, rayleigh: [f64; 2]) -> Arc<Forces> {
+        let build = || Arc::new(Forces::new(self, rayleigh));
+        let first = self.forces.get_or_init(build);
+        if first.rayleigh == rayleigh {
+            first.clone()
+        } else {
+            build()
+        }
+    }
+
     /// Nodal mass occupies a small subset of the tangent graph. Preserve
     /// CSC order and all off-diagonal terms from the constraint transform.
     pub fn inertia(&self, x: &[f64]) -> Vec<f64> {
@@ -349,6 +377,28 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_force_products_require_the_same_rayleigh_pair() {
+        let mut a = Assembly::default();
+        a.add(&vec![(0, 1.)], &vec![(0, 1.)], 5., 3.);
+        let s = a.finish(&["x".into()]).unwrap();
+        let coeff = [0.25, 0.125];
+        let first = std::thread::scope(|scope| {
+            let handles = (0..4)
+                .map(|_| scope.spawn(|| s.forces(coeff)))
+                .collect::<Vec<_>>();
+            let all: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+            assert!(all.iter().all(|f| Arc::ptr_eq(f, &all[0])));
+            all[0].clone()
+        });
+        for other in [[0.25_f64.next_up(), 0.125], [0.25, 0.125_f64.next_up()]] {
+            let private = s.forces(other);
+            assert!(!Arc::ptr_eq(&first, &private));
+            assert_eq!(private.damping, [other[0] * 3. + other[1] * 5.]);
+            assert!(Arc::ptr_eq(&first, &s.forces(coeff)));
+        }
+    }
+
+    #[test]
     fn paired_forces_match_separate_products_bit_for_bit() {
         let mut a = Assembly::default();
         let dof = |i| vec![(i, 1.)];
@@ -372,7 +422,8 @@ mod tests {
                     .zip(&s.m)
                     .map(|(k, m)| alpha * m + beta * k)
                     .collect();
-            let forces = Forces::new(&s, &c);
+            let forces = s.forces([alpha, beta]);
+            assert_eq!(forces.damping, c);
             assert_eq!(forces.terms.len(), if alpha == 0. { 9 } else { 11 });
             for scale in [0., 1., 1e-30, 1e17] {
                 let q = [scale, 1., -scale, -0., 0.25];

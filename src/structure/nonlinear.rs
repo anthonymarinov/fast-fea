@@ -7,7 +7,10 @@ use super::{
 use anyhow::{ensure, Context, Result};
 use mechanics::structure::{Bilinear, SpringTrial};
 use serde::Deserialize;
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    ops::Range,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,23 +78,32 @@ impl SpringInput {
     }
 }
 
+// Ranges refer to packed coefficient arrays on the compiled model. This
+// keeps each pass over thousands of members sequential, in assembly order.
 struct Chord {
-    axial: Row,
-    transverse: Row,
+    axial: Range<usize>,
+    transverse: Range<usize>,
     stiffness: f64,
-    normal_slots: Row,
-    coupling_slots: Row,
+    normal_slots: Range<usize>,
+    coupling_slots: Range<usize>,
 }
 
 #[derive(Default)]
 pub struct Effects {
     chords: Vec<Chord>,
+    kinematics: Row,
+    geometric_slots: Row,
     update_rows: std::sync::OnceLock<super::condensed::Rows>,
     pub springs: Vec<Spring>,
 }
 
-fn slots(s: &System, a: &Row, b: &Row) -> Result<Row> {
-    let mut indices = vec![];
+fn slots(
+    s: &System,
+    a: &[(usize, f64)],
+    b: &[(usize, f64)],
+    indices: &mut Row,
+) -> Result<Range<usize>> {
+    let start = indices.len();
     for &(j, y) in b {
         let range = s.graph.col_range(j);
         for &(i, x) in a {
@@ -102,7 +114,7 @@ fn slots(s: &System, a: &Row, b: &Row) -> Result<Row> {
             indices.push((range.start + offset, x * y));
         }
     }
-    Ok(indices)
+    Ok(start..indices.len())
 }
 
 impl Effects {
@@ -111,9 +123,8 @@ impl Effects {
     pub fn update_rows(&self, s: &System) -> &super::condensed::Rows {
         self.update_rows.get_or_init(|| {
             let mut entries: Vec<_> = self
-                .chords
+                .geometric_slots
                 .iter()
-                .flat_map(|c| c.normal_slots.iter().chain(&c.coupling_slots))
                 .chain(self.springs.iter().flat_map(|s| &s.slots))
                 .map(|&(p, _)| p)
                 .collect();
@@ -128,30 +139,42 @@ impl Effects {
     }
 
     pub fn add_geometry(&mut self, [axial, y, z]: [Row; 3], stiffness: f64, a: &mut Assembly) {
+        if axial.is_empty() || (y.is_empty() && z.is_empty()) {
+            return;
+        }
+        let start = self.kinematics.len();
+        self.kinematics.extend_from_slice(&axial);
+        let axis = start..self.kinematics.len();
         for transverse in [y, z] {
-            if axial.is_empty() || transverse.is_empty() {
+            if transverse.is_empty() {
                 continue;
             }
             a.reserve(&transverse, &transverse);
             a.reserve(&transverse, &axial);
             a.reserve(&axial, &transverse);
+            let start = self.kinematics.len();
+            self.kinematics.extend(transverse);
             self.chords.push(Chord {
-                axial: axial.clone(),
-                transverse,
+                axial: axis.clone(),
+                transverse: start..self.kinematics.len(),
                 stiffness,
-                normal_slots: vec![],
-                coupling_slots: vec![],
+                normal_slots: 0..0,
+                coupling_slots: 0..0,
             });
         }
     }
 
     pub fn bind(&mut self, s: &System) -> Result<()> {
+        self.geometric_slots.clear();
         for c in &mut self.chords {
-            c.normal_slots = slots(s, &c.transverse, &c.transverse)?;
-            c.coupling_slots = slots(s, &c.transverse, &c.axial)?;
+            let transverse = &self.kinematics[c.transverse.clone()];
+            let axial = &self.kinematics[c.axial.clone()];
+            c.normal_slots = slots(s, transverse, transverse, &mut self.geometric_slots)?;
+            c.coupling_slots = slots(s, transverse, axial, &mut self.geometric_slots)?;
         }
         for spring in &mut self.springs {
-            spring.slots = slots(s, &spring.row, &spring.row)?;
+            spring.slots.clear();
+            slots(s, &spring.row, &spring.row, &mut spring.slots)?;
         }
         Ok(())
     }
@@ -164,8 +187,10 @@ impl Effects {
     ) -> Result<Vec<SpringTrial>> {
         for c in &self.chords {
             // Transverse end force N * delta / L, positive N in tension.
-            let force = c.stiffness * dot(&c.axial, q) * dot(&c.transverse, q);
-            scatter(&c.transverse, force, internal);
+            let transverse = &self.kinematics[c.transverse.clone()];
+            let force =
+                c.stiffness * dot(&self.kinematics[c.axial.clone()], q) * dot(transverse, q);
+            scatter(transverse, force, internal);
         }
         self.springs
             .iter()
@@ -190,12 +215,16 @@ impl Effects {
 
     pub fn tangent(&self, q: &[f64], trials: &[SpringTrial], values: &mut [f64]) {
         for c in &self.chords {
-            scatter(&c.normal_slots, c.stiffness * dot(&c.axial, q), values);
+            scatter(
+                &self.geometric_slots[c.normal_slots.clone()],
+                c.stiffness * dot(&self.kinematics[c.axial.clone()], q),
+                values,
+            );
             // dN / d(axial extension) is nonzero. The consistent P-delta
             // tangent can be nonsymmetric, even for elastic sections.
             scatter(
-                &c.coupling_slots,
-                c.stiffness * dot(&c.transverse, q),
+                &self.geometric_slots[c.coupling_slots.clone()],
+                c.stiffness * dot(&self.kinematics[c.transverse.clone()], q),
                 values,
             );
         }
@@ -209,6 +238,31 @@ impl Effects {
 mod tests {
     use super::*;
     use crate::structure::model::Input;
+
+    #[test]
+    fn packed_chords_preserve_both_axes_and_overlapping_nonsymmetric_entries() {
+        let unit = |i| vec![(i, 1.)];
+        let mut a = Assembly::default();
+        let mut effects = Effects::default();
+        for i in 0..3 {
+            a.add(&unit(i), &unit(i), 1., 0.);
+        }
+        effects.add_geometry([unit(0), unit(1), unit(2)], 4., &mut a);
+        effects.add_geometry([vec![], unit(0), unit(1)], 10., &mut a);
+        effects.add_geometry([unit(1), vec![], vec![(0, 1.), (2, -1.)]], 2., &mut a);
+        let s = a.finish(&["x".into(), "y".into(), "z".into()]).unwrap();
+        effects.bind(&s).unwrap();
+        let q = [2., 3., -1.];
+        let mut f = [0.; 3];
+        effects.evaluate(&q, &[], &mut f).unwrap();
+        // F = (2y(x-z), 4xy, 4xz - 2y(x-z)). Check every column of dF/dq.
+        assert_eq!(f, [18., 24., -26.]);
+        let mut k = vec![0.; s.k.len()];
+        effects.tangent(&q, &[], &mut k);
+        assert_eq!(s.multiply(&k, &[1., 0., 0.]), [6., 12., -10.]);
+        assert_eq!(s.multiply(&k, &[0., 1., 0.]), [6., 8., -6.]);
+        assert_eq!(s.multiply(&k, &[0., 0., 1.]), [-6., 0., 14.]);
+    }
 
     #[test]
     fn projected_geometric_and_hinge_tangent_matches_force_derivative() {

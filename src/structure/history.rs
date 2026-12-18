@@ -140,8 +140,7 @@ pub(super) struct Worker {
 struct Integrator<'a> {
     worker: Worker,
     model: &'a Model,
-    damping: Vec<f64>,
-    forces: Forces,
+    forces: std::sync::Arc<Forces>,
     elastic: Vec<f64>,
     gravity: Vec<f64>,
     gravity_reused: bool,
@@ -205,18 +204,10 @@ impl<'a> Integrator<'a> {
             }
             f
         });
-        // Rayleigh damping references the initial, unstressed elastic stiffness.
-        let [alpha, eta] = input.rayleigh;
-        let damping: Vec<_> =
-            s.k.iter()
-                .zip(&s.m)
-                .map(|(k, m)| alpha * m + eta * k)
-                .collect();
         Ok(Self {
             worker,
             model,
-            forces: Forces::new(s, &damping),
-            damping,
+            forces: s.forces(input.rayleigh),
             elastic: Vec::new(),
             gravity,
             gravity_reused: false,
@@ -237,7 +228,7 @@ impl<'a> Integrator<'a> {
         self.elastic.clone_from(&s.k);
         if h > 0. {
             for (i, v) in self.elastic.iter_mut().enumerate() {
-                *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
+                *v += 2. / h * self.forces.damping[i] + 4. / (h * h) * s.m[i];
             }
         }
     }
@@ -495,7 +486,10 @@ impl<'a> Integrator<'a> {
             // residual of a stiff row. Re-evaluate with compensated dots
             // on the next iterate, using the same acceptance test.
             let (mut internal, viscous) = if compensate {
-                (s.accurate_multiply(&s.k, &q), s.multiply(&self.damping, &v))
+                (
+                    s.accurate_multiply(&s.k, &q),
+                    s.multiply(&self.forces.damping, &v),
+                )
             } else {
                 self.forces.apply(&q, &v)
             };
