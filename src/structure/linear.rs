@@ -23,8 +23,29 @@ pub fn scatter(row: &Row, scale: f64, y: &mut [f64]) {
     }
 }
 
+/// Compensate sums at assembly time. A rigid diaphragm maps many beam
+/// end forces onto the same entry, including opposing axial terms.
 #[derive(Default)]
-pub struct Assembly(BTreeMap<(usize, usize), [f64; 2]>);
+struct Sum {
+    value: f64,
+    low: f64,
+}
+
+impl Sum {
+    fn add(&mut self, term: f64) {
+        let sum = self.value + term;
+        let z = sum - self.value;
+        self.low += (self.value - (sum - z)) + (term - z);
+        self.value = sum;
+    }
+
+    fn finish(self) -> f64 {
+        self.value + self.low
+    }
+}
+
+#[derive(Default)]
+pub struct Assembly(BTreeMap<(usize, usize), [Sum; 2]>);
 
 impl Assembly {
     /// Add a coefficient of T' A T. Keep the union of both graphs.
@@ -35,8 +56,8 @@ impl Assembly {
         for &(j, b) in col {
             for &(i, a) in row {
                 let entry = self.0.entry((j, i)).or_default();
-                entry[0] += k * a * b;
-                entry[1] += m * a * b;
+                entry[0].add(k * a * b);
+                entry[1].add(m * a * b);
             }
         }
     }
@@ -57,7 +78,8 @@ impl Assembly {
         let mut k = Vec::with_capacity(self.0.len());
         let mut m = Vec::with_capacity(self.0.len());
         let mut mass_terms = Vec::new();
-        for ((j, i), [a, b]) in self.0 {
+        for ((j, i), pair) in self.0 {
+            let [a, b] = pair.map(Sum::finish);
             ensure!(
                 a.is_finite() && b.is_finite(),
                 "nonfinite matrix at {}",
@@ -254,6 +276,21 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tied_axial_forces_cancel_without_erasing_lateral_stiffness() {
+        let mut a = Assembly::default();
+        let master = vec![(0, 1.)];
+        a.add(&master, &master, 1., 2.);
+        // Both ends of a very stiff axial member translate with the floor.
+        // Its four contributions to the master entry must sum to zero.
+        for k in [1e17, -1e17, -1e17, 1e17] {
+            a.add(&master, &master, k, 0.);
+        }
+        let s = a.finish(&["floor.x".into()]).unwrap();
+        assert_eq!(s.k, [1.]);
+        assert_eq!(s.m, [2.]);
+    }
+
     #[test]
     fn inertia_preserves_eccentric_coupling_in_constraint_order() {
         let mut a = Assembly::default();
