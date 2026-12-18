@@ -17,6 +17,7 @@ use std::{
     fs::{self, File},
     io::{BufWriter, Write},
     path::Path,
+    sync::Mutex,
     time::Instant,
 };
 
@@ -41,7 +42,12 @@ impl Case {
             Self::Static { id, .. } | Self::Modal { id, .. } | Self::History { id, .. } => id,
         }
     }
-    fn solve(&self, model: &Model, checkpoint: Option<&checkpoint::Checkpoint>) -> Result<Value> {
+    fn solve(
+        &self,
+        model: &Model,
+        checkpoint: Option<&checkpoint::Checkpoint>,
+        worker: &mut history::Worker,
+    ) -> Result<Value> {
         ensure!(
             !model.effects.active() || matches!(self, Self::History { .. }),
             "P-delta and springs currently require a history case"
@@ -49,7 +55,7 @@ impl Case {
         match self {
             Self::Static { loads, .. } => model.elastic_static(loads),
             Self::Modal { count, .. } => model.modes(*count),
-            Self::History { input, .. } => input.run(model, checkpoint),
+            Self::History { input, .. } => input.run(model, checkpoint, worker),
         }
     }
 }
@@ -123,14 +129,22 @@ pub fn run(
     if let Some(r) = &recovery {
         r.publish(out)?;
     }
+    // Lease the workspace without holding a lock across the solver. Rayon
+    // can execute another task on this thread during a nested join.
+    let slots: Vec<_> = (0..workers)
+        .map(|_| Mutex::new(history::Worker::default()))
+        .collect();
     let setup = start.elapsed().as_secs_f64();
     let execute = |(i, case): (usize, &Case)| {
         let file = format!("case-{i:04}.json");
         let t = Instant::now();
         let checkpoint = recovery.as_ref().and_then(|r| r.case(case.id(), out));
+        let slot = &slots[rayon::current_thread_index().unwrap()];
+        let mut worker = std::mem::take(&mut *slot.lock().unwrap());
         let result = case
-            .solve(&model, checkpoint.as_ref())
+            .solve(&model, checkpoint.as_ref(), &mut worker)
             .and_then(|data| write(&out.join(&file), &data));
+        *slot.lock().unwrap() = worker;
         let elapsed = t.elapsed().as_secs_f64();
         match result {
             Ok(()) => json!({"id":case.id(), "status":"ok", "file":file, "elapsed_s":elapsed}),

@@ -106,7 +106,16 @@ struct State {
     springs: Vec<SpringTrial>,
 }
 
+/// A worker only sees cases from a single compiled model. On a failed
+/// record its device buffers are dropped with the integrator.
+#[derive(Default)]
+pub(super) struct Worker {
+    #[cfg(feature = "cuda")]
+    gpu: Option<Box<super::cuda::Lu>>,
+}
+
 struct Integrator<'a> {
+    worker: Worker,
     model: &'a Model,
     damping: Vec<f64>,
     gravity: Vec<f64>,
@@ -122,7 +131,7 @@ struct Integrator<'a> {
 enum Numeric {
     Host(Box<Factor>),
     #[cfg(feature = "cuda")]
-    Device(Box<super::cuda::Lu>),
+    Device,
 }
 
 struct Factors {
@@ -141,7 +150,7 @@ struct Step {
 }
 
 impl<'a> Integrator<'a> {
-    fn setup(model: &'a Model, input: &Input) -> Result<Self> {
+    fn setup(model: &'a Model, input: &Input, worker: Worker) -> Result<Self> {
         let s = &model.system;
         let n = s.graph.ncols();
         let gravity = model.reduce(&model.load(&input.gravity)?);
@@ -161,6 +170,7 @@ impl<'a> Integrator<'a> {
                 .map(|(k, m)| alpha * m + eta * k)
                 .collect();
         Ok(Self {
+            worker,
             model,
             damping,
             gravity,
@@ -174,9 +184,9 @@ impl<'a> Integrator<'a> {
         })
     }
 
-    fn new(model: &'a Model, input: &Input) -> Result<(Self, State)> {
+    fn new(model: &'a Model, input: &Input, worker: Worker) -> Result<(Self, State)> {
         let start = Instant::now();
-        let mut solver = Self::setup(model, input)?;
+        let mut solver = Self::setup(model, input, worker)?;
         solver.newton = Newton::Full;
         solver.profile = None;
         let n = model.system.graph.ncols();
@@ -250,16 +260,19 @@ impl<'a> Integrator<'a> {
                 LinearSolver::Sparse => Numeric::Host(Box::new(s.factor(&values)?)),
                 #[cfg(feature = "cuda")]
                 LinearSolver::CudaDense | LinearSolver::CudaCondensed => {
-                    let mut lu = match self.cache.take().map(|c| c.lu) {
-                        Some(Numeric::Device(previous)) => previous,
-                        _ => {
-                            let rows = matches!(self.linear_solver, LinearSolver::CudaCondensed)
-                                .then(|| effects.update_rows(s));
-                            Box::new(super::cuda::Lu::new(s, rows)?)
-                        }
-                    };
-                    lu.factor(&values, h)?;
-                    Numeric::Device(lu)
+                    let condensed = matches!(self.linear_solver, LinearSolver::CudaCondensed);
+                    let gpu = &mut self.worker.gpu;
+                    if self.cache.is_none() && !gpu.as_mut().is_some_and(|lu| lu.restart(condensed))
+                    {
+                        // Drop an incompatible allocation before budgeting a new one.
+                        *gpu = None;
+                        let rows = condensed.then(|| effects.update_rows(s));
+                        *gpu = Some(Box::new(super::cuda::Lu::new(s, rows)?));
+                    }
+                    // Invalidate the old factor before any in-place writes.
+                    self.cache = None;
+                    gpu.as_mut().unwrap().factor(&values, h)?;
+                    Numeric::Device
                 }
             };
             if let (Some(profile), Some(t)) = (&mut self.profile, start) {
@@ -278,7 +291,12 @@ impl<'a> Integrator<'a> {
         let result = match &mut c.lu {
             Numeric::Host(lu) => s.solve(lu, &c.values, rhs),
             #[cfg(feature = "cuda")]
-            Numeric::Device(lu) => lu.checked_solve(s, &c.values, rhs),
+            Numeric::Device => self
+                .worker
+                .gpu
+                .as_mut()
+                .unwrap()
+                .checked_solve(s, &c.values, rhs),
         };
         if let (Some(profile), Some(t)) = (&mut self.profile, start) {
             profile.solve_check_s += t.elapsed().as_secs_f64();
@@ -694,7 +712,12 @@ impl Input {
         Ok(Some([start, end]))
     }
 
-    pub fn run(&self, model: &Model, checkpoint: Option<&Checkpoint>) -> Result<Value> {
+    pub fn run(
+        &self,
+        model: &Model,
+        checkpoint: Option<&Checkpoint>,
+        worker: &mut Worker,
+    ) -> Result<Value> {
         ensure!(
             self.ground_xy_m_s2.len() >= 2 && self.ground_xy_m_s2[0] == [0.; 2],
             "expected at least two paired samples starting at zero"
@@ -738,12 +761,13 @@ impl Input {
             .flatten();
         let (mut solver, mut progress, restored_steps) = if let Some(mut saved) = saved {
             saved.bind(model, self, layout)?;
-            let mut solver = Integrator::setup(model, self)?;
+            let mut solver = Integrator::setup(model, self, std::mem::take(worker))?;
             solver.factorizations = saved.factorizations;
             let count = saved.accepted.len();
             (solver, saved, Some(count))
         } else {
-            let (solver, state) = Integrator::new(model, self).context("gravity equilibrium")?;
+            let (solver, state) = Integrator::new(model, self, std::mem::take(worker))
+                .context("gravity equilibrium")?;
             (solver, Progress::new(state, layout, model)?, None)
         };
         let divisions = f64::from(self.subdivisions);
@@ -841,11 +865,14 @@ impl Input {
         }
         #[cfg(feature = "cuda")]
         let gpu = match solver.cache.as_ref().map(|c| &c.lu) {
-            Some(Numeric::Device(lu)) => serde_json::to_value(lu.stats())?,
+            Some(Numeric::Device) => {
+                serde_json::to_value(solver.worker.gpu.as_ref().unwrap().stats())?
+            }
             _ => Value::Null,
         };
         #[cfg(not(feature = "cuda"))]
         let gpu = Value::Null;
+        *worker = solver.worker;
         Ok(
             json!({"gpu":gpu,"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
             "cutbacks":progress.rejected,"restored_steps":restored_steps,
@@ -875,7 +902,7 @@ mod tests {
         input.ground_xy_m_s2.truncate(25);
         input.max_iterations = 2;
         input.max_cutbacks = 3;
-        let adaptive = input.run(&model, None).unwrap();
+        let adaptive = input.run(&model, None, &mut Worker::default()).unwrap();
         assert_eq!(adaptive["cutbacks"].as_array().unwrap().len(), 3);
         assert_eq!(adaptive["steps"], 27);
         let result = &adaptive["history"];
@@ -883,7 +910,7 @@ mod tests {
 
         // Independently prescribe the same accepted grid with a full iteration
         // budget and no rejected trials or retry logic.
-        let (mut solver, mut state) = Integrator::new(&model, &input).unwrap();
+        let (mut solver, mut state) = Integrator::new(&model, &input, Worker::default()).unwrap();
         let mut work = Energy::default();
         for (i, pair) in input.ground_xy_m_s2.windows(2).enumerate() {
             let n = if i == 23 { 4 } else { 1 };

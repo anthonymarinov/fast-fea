@@ -3,7 +3,7 @@
 //! For H = A0^-1 E and y = A0^-1 b, solve (I + B H) z = B y, then x = y - H z.
 //! Both systems use partial pivoting. We never form the inverse of A0.
 use super::{budget, Dense, Device, System};
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, LaunchConfig, PushKernelArg};
 use std::sync::Arc;
 
@@ -138,7 +138,11 @@ impl Update {
             unsafe {
                 call.launch(LaunchConfig::for_num_elems(self.rank))?;
             }
-            d.solve(full, &mut self.influence)?;
+            d.solve(full, &mut self.influence, 0)?;
+            ensure!(
+                d.status("getrs", 1)? == 0,
+                "cuSOLVER influence solve failed"
+            );
             d.stats.influence_solves += 1;
             self.initialized = true;
         }
@@ -176,7 +180,7 @@ impl Update {
         unsafe {
             call.launch(LaunchConfig::for_num_elems(self.rank))?;
         }
-        d.solve(&self.reduced, &mut self.rhs)?;
+        d.solve(&self.reduced, &mut self.rhs, 1)?;
         d.stats.reduced_solves += 1;
         let mut call = d.handle.stream().launch_builder(&self.recover);
         call.arg(&self.n)

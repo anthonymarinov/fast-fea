@@ -26,6 +26,8 @@ pub struct Stats {
     factorizations: u64,
     solves: u64,
     status_reads: u64,
+    status_batches: u64,
+    workspace_reused: bool,
     update_rows: usize,
     update_entries: usize,
     reduced_factorizations: u64,
@@ -75,19 +77,24 @@ fn budget(bytes: usize, free: usize) -> Result<()> {
 }
 
 impl Device {
-    fn status(&mut self, operation: &str) -> Result<i32> {
-        let mut info = [0i32];
+    // Separate slots allow the full and reduced solves to run back to
+    // back. Check both statuses in one read before exposing the result.
+    fn status(&mut self, operation: &str, count: usize) -> Result<i32> {
+        let mut info = [0i32; 2];
         let stream = self.handle.stream();
-        stream.memcpy_dtoh(&self.info, &mut info)?;
+        stream.memcpy_dtoh(&self.info.slice(..count), &mut info[..count])?;
         stream.synchronize()?;
-        self.stats.device_to_host_bytes += 4;
-        self.stats.status_reads += 1;
-        ensure!(
-            info[0] >= 0,
-            "cuSOLVER {operation} rejected argument {}",
-            -info[0]
-        );
-        Ok(info[0])
+        self.stats.device_to_host_bytes += 4 * count as u64;
+        self.stats.status_reads += count as u64;
+        self.stats.status_batches += 1;
+        for &value in &info[..count] {
+            ensure!(
+                value >= 0,
+                "cuSOLVER {operation} rejected argument {}",
+                -value
+            );
+        }
+        Ok(info[0].max(info[1]))
     }
 
     fn factor(&mut self, lu: &mut Dense) -> Result<i32> {
@@ -114,10 +121,10 @@ impl Device {
             .context("cuSOLVER LU")?;
         }
         self.stats.factorizations += 1;
-        self.status("getrf")
+        self.status("getrf", 1)
     }
 
-    fn solve(&mut self, lu: &Dense, rhs: &mut CudaSlice<f64>) -> Result<()> {
+    fn solve(&mut self, lu: &Dense, rhs: &mut CudaSlice<f64>, slot: usize) -> Result<()> {
         let s = self.handle.stream();
         let columns = rhs.len() / lu.n as usize;
         ensure!(
@@ -128,7 +135,8 @@ impl Device {
             let (a, _a) = lu.matrix.device_ptr(s);
             let (p, _p) = lu.pivots.device_ptr(s);
             let (b, _b) = rhs.device_ptr_mut(s);
-            let (i, _i) = self.info.device_ptr_mut(s);
+            let mut status = self.info.slice_mut(slot..slot + 1);
+            let (i, _i) = status.device_ptr_mut(s);
             // RHS is a column-major n by columns array, solved in place.
             unsafe {
                 sys::cusolverDnDgetrs(
@@ -147,7 +155,6 @@ impl Device {
             .result()
             .context("cuSOLVER solve")?;
         }
-        ensure!(self.status("getrs")? == 0, "cuSOLVER solve failed");
         Ok(())
     }
 }
@@ -206,11 +213,11 @@ impl Lu {
         let ctx = CudaContext::new(0)?;
         let stream = ctx.new_stream()?;
         let module = ctx.load_module(Ptx::from_src(include_str!(env!("FEA_PTX"))))?;
-        let bytes = 12 * count + 8 * n + 4;
+        let bytes = 12 * count + 8 * n + 8;
         budget(bytes, ctx.mem_get_info()?.0)?;
         let mut device = Device {
             handle: DnHandle::new(stream.clone())?,
-            info: stream.alloc_zeros(1)?,
+            info: stream.alloc_zeros(2)?,
             stats: Stats {
                 device: ctx.name()?,
                 allocated_bytes: bytes,
@@ -240,6 +247,28 @@ impl Lu {
             rhs,
             update,
         })
+    }
+
+    /// Workspaces are scoped to one model and worker. A new motion may
+    /// change damping, gravity or integration settings even at identical h.
+    pub fn restart(&mut self, condensed: bool) -> bool {
+        if self.update.is_some() != condensed {
+            return false;
+        }
+        if let Some(u) = &mut self.update {
+            u.step = None;
+            u.active = false;
+        }
+        let stats = &mut self.device.stats;
+        *stats = Stats {
+            device: std::mem::take(&mut stats.device),
+            allocated_bytes: stats.allocated_bytes,
+            update_rows: stats.update_rows,
+            update_entries: stats.update_entries,
+            workspace_reused: true,
+            ..Default::default()
+        };
+        true
     }
 
     pub fn stats(&self) -> &Stats {
@@ -298,15 +327,20 @@ impl Lu {
             .stream()
             .memcpy_htod(rhs, &mut self.rhs)?;
         self.device.stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
-        self.device.solve(&self.full, &mut self.rhs)?;
+        self.device.solve(&self.full, &mut self.rhs, 0)?;
+        let mut statuses = 1;
         if let Some(u) = &mut self.update {
             if u.active && self.device.stats.full_retry.is_none() {
                 u.correct(&mut self.device, &mut self.rhs)?;
+                statuses += 1;
             }
         }
         let stream = self.device.handle.stream();
         let answer = stream.clone_dtoh(&self.rhs)?;
-        stream.synchronize()?;
+        ensure!(
+            self.device.status("getrs", statuses)? == 0,
+            "cuSOLVER solve failed"
+        );
         self.device.stats.device_to_host_bytes += std::mem::size_of_val(rhs) as u64;
         self.device.stats.solves += 1;
         Ok(answer)

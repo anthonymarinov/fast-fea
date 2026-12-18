@@ -753,6 +753,7 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
         let reduced = gpu["reduced_solves"].as_u64().unwrap();
         let influence = gpu["influence_solves"].as_u64().unwrap();
         assert_eq!(gpu["status_reads"], calls + solves + reduced + influence);
+        assert_eq!(gpu["status_batches"], calls + solves + influence);
         assert!(gpu.get("full_retry").is_none());
         if i == 1 {
             assert_eq!(gpu["update_rows"], 27);
@@ -784,4 +785,43 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
 fn cpu_build_never_substitutes_cpu_for_a_cuda_request() {
     let (model, suite) = fixture("s1-nonlinear");
     Run::new(&model, &suite).error(&["--backend", "cuda"], "--features cuda");
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn cuda_worker_reuses_only_allocations_and_discards_failed_workspaces() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let pulse = suite["cases"][0].clone();
+    let mut different = pulse.clone();
+    different["id"] = json!("changed-damping");
+    different["input"]["rayleigh"] = json!([0.12, 0.002]);
+    different["input"]["gravity"] = json!({});
+    let mut duplicate = pulse.clone();
+    duplicate["id"] = json!("again");
+    let mut bad = pulse.clone();
+    bad["id"] = json!("failure");
+    bad["input"]["max_iterations"] = json!(1);
+    let mut last = pulse.clone();
+    last["id"] = json!("after-failure");
+    suite["cases"] = json!([pulse, different, duplicate, bad, last]);
+    let run = Run::new(&model, &suite);
+    run.error(
+        &["--backend", "cuda", "--threads", "1"],
+        "1 structural cases failed",
+    );
+    let manifest = run.read("manifest.json");
+    assert_eq!(manifest["cases"][3]["status"], "failed");
+    let a = run.read("case-0000.json");
+    let b = run.read("case-0001.json");
+    let c = run.read("case-0002.json");
+    let d = run.read("case-0004.json");
+    assert_eq!(a["gpu"]["workspace_reused"], false);
+    assert_eq!(b["gpu"]["workspace_reused"], true);
+    assert_eq!(c["gpu"]["workspace_reused"], true);
+    assert_eq!(d["gpu"]["workspace_reused"], false);
+    assert_ne!(a["history"], b["history"]);
+    assert_eq!(a["history"], c["history"]);
+    assert_eq!(a["history"], d["history"]);
+    assert_eq!(a["gpu"]["solves"], c["gpu"]["solves"]);
+    assert!(a["gpu"]["host_to_device_bytes"].as_u64() > c["gpu"]["host_to_device_bytes"].as_u64());
 }
