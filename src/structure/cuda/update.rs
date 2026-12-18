@@ -1,9 +1,10 @@
 //! Exact row updates for a fixed graph and step size. Write A = A0 + E B,
 //! with E selecting the rows affected by hinges and geometric stiffness.
 //! For H = A0^-1 E and y = A0^-1 b, solve (I + B H) z = B y, then x = y - H z.
-//! Both systems use partial pivoting. We never form the inverse of A0.
-use super::{budget, Dense, Device, Rows};
-use anyhow::{ensure, Result};
+//! The reduced system always uses partial pivoting, even for elastic anchors.
+use super::{budget, Anchor, Dense, Device, Rows};
+use anyhow::Result;
+use cudarc::cublas::{sys::cublasOperation_t::CUBLAS_OP_N, Gemv, GemvConfig};
 use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, LaunchConfig, PushKernelArg};
 use std::sync::Arc;
 
@@ -22,10 +23,17 @@ pub(super) struct Update {
     reduced: Dense,
     select: CudaFunction,
     project: CudaFunction,
-    recover: CudaFunction,
     pub step: Option<f64>,
     pub active: bool,
     initialized: bool,
+}
+
+fn projection(count: u32) -> LaunchConfig {
+    LaunchConfig {
+        grid_dim: (count.div_ceil(4), 1, 1),
+        block_dim: (128, 1, 1),
+        shared_mem_bytes: 0,
+    }
 }
 
 impl Update {
@@ -61,7 +69,6 @@ impl Update {
             reduced,
             select: module.load_function("frame_select")?,
             project: module.load_function("frame_project")?,
-            recover: module.load_function("frame_recover")?,
             step: None,
             active: false,
             initialized: false,
@@ -77,7 +84,7 @@ impl Update {
         }
     }
 
-    pub fn factor(&mut self, d: &mut Device, full: &Dense, values: &[f64]) -> Result<i32> {
+    pub fn factor(&mut self, d: &mut Device, full: &mut Anchor, values: &[f64]) -> Result<i32> {
         self.active = false;
         for ((v, &base), &p) in self.delta.iter_mut().zip(&self.base).zip(&self.positions) {
             *v = values[p] - base;
@@ -98,8 +105,7 @@ impl Update {
             unsafe {
                 call.launch(LaunchConfig::for_num_elems(self.rank))?;
             }
-            d.solve(full, &mut self.influence)?;
-            ensure!(d.status("getrs")? == 0, "cuSOLVER influence solve failed");
+            full.influence(d, &mut self.influence)?;
             d.stats.influence_solves += 1;
             self.initialized = true;
         }
@@ -117,7 +123,7 @@ impl Update {
             .arg(&mut self.reduced.matrix);
         // CSR columns index the n rows of H. Write rank^2 column-major entries.
         unsafe {
-            call.launch(LaunchConfig::for_num_elems(self.rank * self.rank))?;
+            call.launch(projection(self.rank * self.rank))?;
         }
         d.stats.reduced_factorizations += 1;
         d.factor(&mut self.reduced)
@@ -135,19 +141,23 @@ impl Update {
             .arg(&mut self.rhs);
         // One column of length n on input and length rank on output.
         unsafe {
-            call.launch(LaunchConfig::for_num_elems(self.rank))?;
+            call.launch(projection(self.rank))?;
         }
         d.solve(&self.reduced, &mut self.rhs)?;
         d.stats.reduced_solves += 1;
-        let mut call = d.handle.stream().launch_builder(&self.recover);
-        call.arg(&self.n)
-            .arg(&self.rank)
-            .arg(&self.influence)
-            .arg(&self.rhs)
-            .arg(y);
-        // H is n by rank. Each lane owns a distinct output equation.
+        // y <- y - H z. H has rank contiguous columns of n entries.
+        let cfg = GemvConfig {
+            trans: CUBLAS_OP_N,
+            m: self.n as i32,
+            n: self.rank as i32,
+            lda: self.n as i32,
+            incx: 1,
+            incy: 1,
+            alpha: -1.,
+            beta: 1.,
+        };
         unsafe {
-            call.launch(LaunchConfig::for_num_elems(self.n))?;
+            d.blas.gemv(cfg, &self.influence, &self.rhs, y)?;
         }
         Ok(())
     }

@@ -1,9 +1,13 @@
 //! Hybrid CUDA history solver. Factor a full anchor tangent, then update
 //! only the nonlinear rows. The original CSC equations check every solution.
+mod blocks;
 mod update;
 use super::condensed::Rows;
 use super::linear::System;
 use anyhow::{ensure, Context, Result};
+use blocks::Blocks;
+pub use blocks::Plans;
+use cudarc::driver::CudaModule;
 use cudarc::{
     cublas::{sys as blas, CudaBlas},
     cusolver::{sys, DnHandle},
@@ -13,6 +17,7 @@ use cudarc::{
     nvrtc::Ptx,
 };
 use serde::Serialize;
+use std::sync::Arc;
 use std::sync::OnceLock;
 use update::Update;
 
@@ -30,6 +35,10 @@ pub struct Stats {
     status_batches: u64,
     permutation_builds: u64,
     triangular_solves: u64,
+    sparse_anchors: u64,
+    plan_cache_hits: u64,
+    block_groups: usize,
+    block_entries: usize,
     workspace_reused: bool,
     update_rows: usize,
     update_entries: usize,
@@ -54,16 +63,28 @@ struct Dense {
     pivots: CudaSlice<i32>,
 }
 
-pub struct Lu {
-    device: Device,
+struct Pivoted {
     scatter: CudaFunction,
     slots: CudaSlice<u32>,
     entries: CudaSlice<f64>,
     full: Dense,
-    rhs: CudaSlice<f64>,
     permutation: Vec<usize>,
     permuted: Vec<f64>,
+}
+
+enum Anchor {
+    Empty,
+    Pivoted(Box<Pivoted>),
+    Sparse(Box<Blocks>),
+}
+
+pub struct Lu {
+    device: Device,
+    module: Arc<CudaModule>,
+    rhs: CudaSlice<f64>,
+    anchor: Anchor,
     update: Option<Update>,
+    sparse: bool,
 }
 
 pub fn validate_size(n: usize) -> Result<()> {
@@ -213,11 +234,130 @@ impl Dense {
     }
 }
 
-impl Lu {
-    pub fn new(s: &System, rows: Option<&Rows>) -> Result<Self> {
+impl Pivoted {
+    fn new(device: &mut Device, module: &Arc<CudaModule>, s: &System) -> Result<Self> {
         let n = s.graph.ncols();
         let count = s.k.len();
         validate_size(n)?;
+        let stream = device.handle.stream().clone();
+        budget(12 * count, stream.context().mem_get_info()?.0)?;
+        device.stats.allocated_bytes += 12 * count;
+        device.stats.host_to_device_bytes += (4 * count) as u64;
+        let mut slots = vec![0u32; count];
+        for j in 0..n {
+            for p in s.graph.col_range(j) {
+                slots[p] = (j * n + s.graph.row_idx()[p]) as u32;
+            }
+        }
+        let slots = stream.clone_htod(&slots)?;
+        let entries = stream.alloc_zeros(count)?;
+        Ok(Self {
+            scatter: module.load_function("frame_scatter")?,
+            full: Dense::new(device, n)?,
+            slots,
+            entries,
+            permutation: Vec::new(),
+            permuted: vec![0.; n],
+        })
+    }
+
+    fn factor(&mut self, device: &mut Device, values: &[f64]) -> Result<()> {
+        let s = device.handle.stream();
+        s.memset_zeros(&mut self.full.matrix)?;
+        s.memcpy_htod(values, &mut self.entries)?;
+        device.stats.host_to_device_bytes += std::mem::size_of_val(values) as u64;
+        let count = values.len() as u32;
+        let mut launch = s.launch_builder(&self.scatter);
+        launch
+            .arg(&count)
+            .arg(&self.slots)
+            .arg(&self.entries)
+            .arg(&mut self.full.matrix);
+        // The fixed graph has unique entries in [0,n*n).
+        unsafe {
+            launch.launch(LaunchConfig::for_num_elems(count))?;
+        }
+        let pivot = device.factor(&mut self.full)?;
+        ensure!(pivot == 0, "cuSOLVER getrf singular pivot {pivot}");
+        let stream = device.handle.stream();
+        let pivots = stream.clone_dtoh(&self.full.pivots)?;
+        stream.synchronize()?;
+        self.permutation = permutation(&pivots)?;
+        device.stats.permutation_builds += 1;
+        device.stats.device_to_host_bytes += (4 * pivots.len()) as u64;
+        Ok(())
+    }
+
+    fn solve(
+        &mut self,
+        device: &mut Device,
+        rhs: &[f64],
+        buffer: &mut CudaSlice<f64>,
+    ) -> Result<()> {
+        for (dst, &index) in self.permuted.iter_mut().zip(&self.permutation) {
+            *dst = rhs[index];
+        }
+        let stream = device.handle.stream();
+        stream.memcpy_htod(&self.permuted, buffer)?;
+        {
+            use blas::{cublasDiagType_t::*, cublasFillMode_t::*, cublasOperation_t::CUBLAS_OP_N};
+            let (a, _a) = self.full.matrix.device_ptr(stream);
+            let (x, _x) = buffer.device_ptr_mut(stream);
+            let n = self.full.n;
+            // PA = LU. The lower triangle has implicit unit diagonal, the
+            // upper triangle owns the diagonal. Both solves run in place.
+            for (triangle, diagonal) in [
+                (CUBLAS_FILL_MODE_LOWER, CUBLAS_DIAG_UNIT),
+                (CUBLAS_FILL_MODE_UPPER, CUBLAS_DIAG_NON_UNIT),
+            ] {
+                unsafe {
+                    blas::cublasDtrsv_v2(
+                        *device.blas.handle(),
+                        triangle,
+                        CUBLAS_OP_N,
+                        diagonal,
+                        n,
+                        a as *const f64,
+                        n,
+                        x as *mut f64,
+                        1,
+                    )
+                }
+                .result()
+                .context("cuBLAS triangular solve")?;
+                device.stats.triangular_solves += 1;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Anchor {
+    fn influence(&mut self, device: &mut Device, rhs: &mut CudaSlice<f64>) -> Result<()> {
+        match self {
+            Self::Pivoted(lu) => {
+                device.solve(&lu.full, rhs)?;
+                ensure!(
+                    device.status("getrs")? == 0,
+                    "cuSOLVER influence solve failed"
+                );
+                Ok(())
+            }
+            Self::Sparse(blocks) => blocks.solve(rhs),
+            Self::Empty => anyhow::bail!("missing CUDA anchor"),
+        }
+    }
+}
+
+impl Lu {
+    pub fn new(s: &System, rows: Option<&Rows>, sparse: bool) -> Result<Self> {
+        let n = s.graph.ncols();
+        if !sparse {
+            validate_size(n)?;
+        }
+        if let Some(rows) = rows {
+            rows.check_storage(n)?;
+        }
         static AVAILABLE: OnceLock<bool> = OnceLock::new();
         ensure!(
             *AVAILABLE.get_or_init(|| unsafe {
@@ -228,9 +368,13 @@ impl Lu {
             "CUDA driver, cuBLAS and cuSOLVER shared libraries are required"
         );
         let ctx = CudaContext::new(0)?;
+        // All slices are private to this worker, including across cases.
+        // Copies, kernels, cuBLAS, cuSOLVER and frees use its single stream,
+        // so no cross-stream event tracking is needed for these allocations.
+        unsafe { ctx.disable_event_tracking() };
         let stream = ctx.new_stream()?;
         let module = ctx.load_module(Ptx::from_src(include_str!(env!("FEA_PTX"))))?;
-        let bytes = 12 * count + 8 * n + 4;
+        let bytes = 8 * n + 4;
         budget(bytes, ctx.mem_get_info()?.0)?;
         let mut device = Device {
             handle: DnHandle::new(stream.clone())?,
@@ -239,40 +383,30 @@ impl Lu {
             stats: Stats {
                 device: ctx.name()?,
                 allocated_bytes: bytes,
-                host_to_device_bytes: (4 * count) as u64,
                 ..Default::default()
             },
         };
-        let mut slots = vec![0u32; count];
-        for j in 0..n {
-            for p in s.graph.col_range(j) {
-                slots[p] = (j * n + s.graph.row_idx()[p]) as u32;
-            }
-        }
-        let slots = stream.clone_htod(&slots)?;
-        let entries = stream.alloc_zeros(count)?;
         let rhs = stream.alloc_zeros(n)?;
-        let full = Dense::new(&mut device, n)?;
         let update = rows
             .map(|rows| Update::new(&mut device, &module, rows, n))
             .transpose()?;
         Ok(Self {
             device,
-            scatter: module.load_function("frame_scatter")?,
-            slots,
-            entries,
-            full,
+            module,
             rhs,
-            permutation: Vec::new(),
-            permuted: vec![0.; n],
+            anchor: Anchor::Empty,
             update,
+            sparse,
         })
     }
 
     /// Workspaces are scoped to one model and worker. A new motion may
     /// change damping, gravity or integration settings even at identical h.
-    pub fn restart(&mut self, condensed: bool) -> bool {
-        if self.update.is_some() != condensed {
+    pub fn restart(&mut self, condensed: bool, sparse: bool) -> bool {
+        if self.update.is_some() != condensed
+            || self.sparse != sparse
+            || self.device.stats.full_retry.is_some()
+        {
             return false;
         }
         if let Some(u) = &mut self.update {
@@ -295,52 +429,69 @@ impl Lu {
         &self.device.stats
     }
 
-    fn factor_full(&mut self, values: &[f64]) -> Result<()> {
-        let s = self.device.handle.stream();
-        s.memset_zeros(&mut self.full.matrix)?;
-        s.memcpy_htod(values, &mut self.entries)?;
-        self.device.stats.host_to_device_bytes += std::mem::size_of_val(values) as u64;
-        let count = values.len() as u32;
-        let mut launch = s.launch_builder(&self.scatter);
-        launch
-            .arg(&count)
-            .arg(&self.slots)
-            .arg(&self.entries)
-            .arg(&mut self.full.matrix);
-        // The fixed graph has unique entries in [0,n*n).
-        unsafe {
-            launch.launch(LaunchConfig::for_num_elems(count))?;
+    fn clear_blocks(&mut self) {
+        if let Anchor::Sparse(blocks) = &self.anchor {
+            self.device.stats.allocated_bytes -= blocks.bytes;
+            self.anchor = Anchor::Empty;
         }
-        let pivot = self.device.factor(&mut self.full)?;
-        ensure!(pivot == 0, "cuSOLVER getrf singular pivot {pivot}");
-        let stream = self.device.handle.stream();
-        let pivots = stream.clone_dtoh(&self.full.pivots)?;
-        stream.synchronize()?;
-        self.permutation = permutation(&pivots)?;
-        self.device.stats.permutation_builds += 1;
-        self.device.stats.device_to_host_bytes += (4 * pivots.len()) as u64;
-        Ok(())
     }
 
-    pub fn factor(&mut self, values: &[f64], h: f64) -> Result<()> {
+    fn factor_full(&mut self, s: &System, values: &[f64]) -> Result<()> {
+        if let Some(reason) = &self.device.stats.full_retry {
+            ensure!(
+                s.graph.ncols() <= MAX_EQUATIONS,
+                "{reason}, dense CUDA retry limited to {MAX_EQUATIONS} equations"
+            );
+        }
+        self.clear_blocks();
+        if matches!(self.anchor, Anchor::Empty) {
+            self.anchor =
+                Anchor::Pivoted(Box::new(Pivoted::new(&mut self.device, &self.module, s)?));
+        }
+        let Anchor::Pivoted(lu) = &mut self.anchor else {
+            unreachable!()
+        };
+        lu.factor(&mut self.device, values)
+    }
+
+    pub fn factor(
+        &mut self,
+        s: &System,
+        values: &[f64],
+        h: f64,
+        elastic: Option<&[f64]>,
+    ) -> Result<()> {
         ensure!(
-            values.len() == self.entries.len() && values.iter().all(|v| v.is_finite()),
+            values.len() == s.k.len() && values.iter().all(|v| v.is_finite()),
             "invalid CUDA tangent"
         );
-        if let Some(u) = &mut self.update {
-            if self.device.stats.full_retry.is_none() {
-                if u.step == Some(h) {
-                    let pivot = u.factor(&mut self.device, &self.full, values)?;
-                    if pivot == 0 {
-                        return Ok(());
-                    }
-                    self.device.stats.full_retry = Some(format!("singular reduced pivot {pivot}"));
-                } else {
-                    u.anchor(values, h);
-                }
+        if self.device.stats.full_retry.is_some() {
+            return self.factor_full(s, values);
+        }
+        if let Some(base) = elastic {
+            self.clear_blocks();
+            let rank = self.device.stats.update_rows;
+            let blocks = Blocks::new(&mut self.device, &self.module, s, base, h, rank)?;
+            self.anchor = Anchor::Sparse(Box::new(blocks));
+            if let Some(u) = &mut self.update {
+                u.anchor(base, h);
             }
         }
-        self.factor_full(values)
+        if let Some(u) = &mut self.update {
+            if u.step == Some(h) {
+                let pivot = u.factor(&mut self.device, &mut self.anchor, values)?;
+                if pivot == 0 {
+                    return Ok(());
+                }
+                self.device.stats.full_retry = Some(format!("singular reduced pivot {pivot}"));
+            } else {
+                ensure!(!self.sparse, "missing elastic anchor for new step");
+                u.anchor(values, h);
+            }
+        } else if self.sparse {
+            return Ok(());
+        }
+        self.factor_full(s, values)
     }
 
     fn solve(&mut self, rhs: &[f64]) -> Result<Vec<f64>> {
@@ -348,41 +499,19 @@ impl Lu {
             rhs.len() == self.rhs.len() && rhs.iter().all(|v| v.is_finite()),
             "invalid CUDA right-hand side"
         );
-        for (dst, &index) in self.permuted.iter_mut().zip(&self.permutation) {
-            *dst = rhs[index];
-        }
-        let stream = self.device.handle.stream();
-        stream.memcpy_htod(&self.permuted, &mut self.rhs)?;
-        self.device.stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
-        {
-            use blas::{cublasDiagType_t::*, cublasFillMode_t::*, cublasOperation_t::CUBLAS_OP_N};
-            let (a, _a) = self.full.matrix.device_ptr(stream);
-            let (x, _x) = self.rhs.device_ptr_mut(stream);
-            let n = self.full.n;
-            // PA = LU. The lower triangle has implicit unit diagonal, the
-            // upper triangle owns the diagonal. Both solves run in place.
-            for (triangle, diagonal) in [
-                (CUBLAS_FILL_MODE_LOWER, CUBLAS_DIAG_UNIT),
-                (CUBLAS_FILL_MODE_UPPER, CUBLAS_DIAG_NON_UNIT),
-            ] {
-                unsafe {
-                    blas::cublasDtrsv_v2(
-                        *self.device.blas.handle(),
-                        triangle,
-                        CUBLAS_OP_N,
-                        diagonal,
-                        n,
-                        a as *const f64,
-                        n,
-                        x as *mut f64,
-                        1,
-                    )
-                }
-                .result()
-                .context("cuBLAS triangular solve")?;
-                self.device.stats.triangular_solves += 1;
+        match &mut self.anchor {
+            Anchor::Pivoted(lu) => lu.solve(&mut self.device, rhs, &mut self.rhs)?,
+            Anchor::Sparse(blocks) => {
+                self.device
+                    .handle
+                    .stream()
+                    .memcpy_htod(rhs, &mut self.rhs)?;
+                blocks.solve(&mut self.rhs)?;
+                self.device.stats.triangular_solves += 2;
             }
+            Anchor::Empty => anyhow::bail!("missing CUDA factor"),
         }
+        self.device.stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
         let reduced = self
             .update
             .as_mut()
@@ -403,15 +532,21 @@ impl Lu {
         Ok(answer)
     }
 
-    pub fn checked_solve(&mut self, s: &System, values: &[f64], rhs: &[f64]) -> Result<Vec<f64>> {
-        let result = s.check_solution(values, rhs, self.solve(rhs)?);
+    pub fn checked_solve(
+        &mut self,
+        s: &System,
+        values: &[f64],
+        rhs: &[f64],
+        mut timer: Option<&mut f64>,
+    ) -> Result<Vec<f64>> {
+        let result = s.check_solution(values, rhs, self.solve(rhs)?, timer.as_deref_mut());
         if let Err(err) = &result {
-            if self.update.as_ref().is_some_and(|u| u.active)
+            if (self.sparse || self.update.as_ref().is_some_and(|u| u.active))
                 && self.device.stats.full_retry.is_none()
             {
                 self.device.stats.full_retry = Some(err.to_string());
-                self.factor_full(values)?;
-                return s.check_solution(values, rhs, self.solve(rhs)?);
+                self.factor_full(s, values)?;
+                return s.check_solution(values, rhs, self.solve(rhs)?, timer);
             }
         }
         result
@@ -445,12 +580,12 @@ mod tests {
             }
         }
         let s = a.finish(&["x".into(), "y".into()]).unwrap();
-        let mut lu = Lu::new(&s, None).unwrap();
-        lu.factor(&[0., 2., 1., 3.], 0.).unwrap();
+        let mut lu = Lu::new(&s, None, false).unwrap();
+        lu.factor(&s, &[0., 2., 1., 3.], 0., None).unwrap();
         assert_eq!(lu.solve(&[2., 8.]).unwrap(), [1., 2.]);
         assert_eq!(lu.solve(&[-1., 1.]).unwrap(), [2., -1.]);
         assert!(lu
-            .factor(&[1.; 4], 0.)
+            .factor(&s, &[1.; 4], 0., None)
             .unwrap_err()
             .to_string()
             .contains("singular"));
@@ -473,7 +608,7 @@ mod tests {
             .finish(&["a".into(), "b".into(), "c".into(), "d".into()])
             .unwrap();
         let rows = Rows::new(&s, vec![1, 3, 5, 11, 13]);
-        let mut lu = Lu::new(&s, Some(&rows)).unwrap();
+        let mut lu = Lu::new(&s, Some(&rows), false).unwrap();
         let mut values = s.k.clone();
         let expected = [1., -2., 0.5, 4.];
         for (h, offset) in [
@@ -492,9 +627,9 @@ mod tests {
             }
             values[1] = 1. + offset;
             values[11] = 1. - 2. * offset;
-            lu.factor(&values, h).unwrap();
+            lu.factor(&s, &values, h, None).unwrap();
             let rhs = s.multiply(&values, &expected);
-            let x = lu.checked_solve(&s, &values, &rhs).unwrap();
+            let x = lu.checked_solve(&s, &values, &rhs, None).unwrap();
             assert!(x.iter().zip(expected).all(|(x, y)| (x - y).abs() < 1e-12));
         }
         let stats = lu.stats();
@@ -505,6 +640,54 @@ mod tests {
     }
 
     #[test]
+    fn blocked_frame_exceeds_dense_limit_and_rejects_incomplete_updates() {
+        let n = MAX_EQUATIONS + 5;
+        let mut a = Assembly::default();
+        for i in 0..n {
+            let row = vec![(i, 1.)];
+            a.add(&row, &row, 3., 0.);
+            if i > 0 {
+                let previous = vec![(i - 1, 1.)];
+                a.add(&row, &previous, -1., 0.);
+                a.add(&previous, &row, -1., 0.);
+            }
+        }
+        let s = a.finish(&vec![String::new(); n]).unwrap();
+        s.plans.get_or_init(Plans::default);
+        let rows = Rows::new(&s, vec![1, s.k.len() - 1]);
+        let mut lu = Lu::new(&s, Some(&rows), true).unwrap();
+        let expected: Vec<_> = (0..n).map(|i| f64::from((i % 17) as u32) - 6.).collect();
+        // Same step, changed damping. Exact matrix comparisons prevent
+        // reuse of the original plan until its coefficients are restored.
+        for scale in [1., 1.125, 1.] {
+            let base: Vec<_> = s.k.iter().map(|v| scale * v).collect();
+            let mut values = base.clone();
+            values[1] += 0.4;
+            values[s.k.len() - 1] -= 0.3;
+            lu.factor(&s, &values, 1., Some(&base)).unwrap();
+            let rhs = s.multiply(&values, &expected);
+            let x = lu.checked_solve(&s, &values, &rhs, None).unwrap();
+            assert!(x.iter().zip(&expected).all(|(x, y)| (x - y).abs() < 1e-12));
+        }
+        assert!(lu.stats().block_groups > 1);
+        assert_eq!(lu.stats().plan_cache_hits, 1);
+        assert_eq!(lu.stats().influence_solves, 3);
+        assert_eq!(lu.stats().permutation_builds, 0);
+        let mut invalid = s.k.clone();
+        invalid[0] += 1.;
+        lu.factor(&s, &invalid, 1., None).unwrap();
+        let rhs = s.multiply(&invalid, &expected);
+        let err = lu
+            .checked_solve(&s, &invalid, &rhs, None)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("linear residual") && err.contains("retry limited"),
+            "{err}"
+        );
+    }
+
+    #[test]
     fn residual_failure_retries_full_lu_and_singular_update_is_rejected() {
         let mut a = Assembly::default();
         for i in 0..3 {
@@ -512,14 +695,14 @@ mod tests {
         }
         let s = a.finish(&["a".into(), "b".into(), "c".into()]).unwrap();
         let rows = Rows::new(&s, vec![0]);
-        let mut lu = Lu::new(&s, Some(&rows)).unwrap();
-        lu.factor(&s.k, 1.).unwrap();
+        let mut lu = Lu::new(&s, Some(&rows), false).unwrap();
+        lu.factor(&s, &s.k, 1., None).unwrap();
         // Simulate an incomplete row map. The second changed diagonal must
         // be detected by the global residual before a correction is accepted.
         let v = [2., 3., 1.];
-        lu.factor(&v, 1.).unwrap();
+        lu.factor(&s, &v, 1., None).unwrap();
         assert_eq!(
-            lu.checked_solve(&s, &v, &[2., 6., 3.]).unwrap(),
+            lu.checked_solve(&s, &v, &[2., 6., 3.], None).unwrap(),
             [1., 2., 3.]
         );
         assert!(lu
@@ -529,10 +712,10 @@ mod tests {
             .unwrap()
             .contains("residual"));
         assert_eq!(lu.stats().solves, 2);
-        let mut lu = Lu::new(&s, Some(&rows)).unwrap();
-        lu.factor(&s.k, 1.).unwrap();
+        let mut lu = Lu::new(&s, Some(&rows), false).unwrap();
+        lu.factor(&s, &s.k, 1., None).unwrap();
         assert!(lu
-            .factor(&[0., 1., 1.], 1.)
+            .factor(&s, &[0., 1., 1.], 1., None)
             .unwrap_err()
             .to_string()
             .contains("singular"));

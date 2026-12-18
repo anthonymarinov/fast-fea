@@ -42,6 +42,14 @@ impl Rows {
         }
     }
 
+    pub fn check_storage(&self, n: usize) -> Result<()> {
+        ensure!(
+            self.ids.len() <= 4096 && n.saturating_mul(self.ids.len()) <= 16_000_000,
+            "condensation limited to 4096 changing rows and 16000000 influence entries"
+        );
+        Ok(())
+    }
+
     pub fn eligible(&self, n: usize) -> bool {
         !self.ids.is_empty() && self.ids.len() * 2 < n
     }
@@ -107,7 +115,7 @@ impl Condensed {
         Ok(())
     }
 
-    pub fn solve(&self, s: &System, rows: &Rows, values: &[f64], rhs: &[f64]) -> Result<Vec<f64>> {
+    pub fn apply(&self, rows: &Rows, rhs: &[f64]) -> Vec<f64> {
         let mut y = self.full.apply(rhs);
         if let Some(reduced) = &self.reduced {
             let h = self.influence.as_ref().unwrap();
@@ -121,6 +129,6 @@ impl Condensed {
                 }
             }
         }
-        s.check_solution(values, rhs, y)
+        y
     }
 }

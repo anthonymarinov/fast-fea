@@ -24,34 +24,70 @@ pub unsafe extern "ptx-kernel" fn frame_project(
     x: *const f64,
     out: *mut f64,
 ) {
-    let p = thread();
+    let p = thread() / 32;
     let r = rank as usize;
     if p < if matrix != 0 { r * r } else { r } {
         let i = p % r;
         let j = p / r;
-        let mut sum = if matrix != 0 && i == j { 1. } else { 0. };
-        for k in *ptr.add(i)..*ptr.add(i + 1) {
-            sum += *values.add(k as usize) * *x.add(j * n as usize + *col.add(k as usize) as usize);
+        let sum = warp_dot(i, ptr, col, values, x.add(j * n as usize));
+        if thread() % 32 == 0 {
+            *out.add(p) = if matrix != 0 && i == j { 1. + sum } else { sum };
         }
-        *out.add(p) = sum;
     }
 }
 
-/// Recover the full correction x = y - H z.
+/// A whole warp visits one sparse row. The guard at each call site is
+/// uniform within a warp so every lane participates in every shuffle.
+#[inline(always)]
+unsafe fn warp_dot(
+    i: usize,
+    ptr: *const u32,
+    col: *const u32,
+    values: *const f64,
+    x: *const f64,
+) -> f64 {
+    let mut k = *ptr.add(i) as usize + thread() % 32;
+    let end = *ptr.add(i + 1) as usize;
+    let mut v = 0.;
+    while k < end {
+        v += *values.add(k) * *x.add(*col.add(k) as usize);
+        k += 32;
+    }
+    use core::arch::asm;
+    for step in [16u32, 8, 4, 2, 1] {
+        let bits = v.to_bits();
+        let (lo, hi): (u32, u32);
+        asm!("shfl.sync.bfly.b32 {}, {}, {}, 31, 0xffffffff;",out(reg32) lo,in(reg32) bits as u32,in(reg32) step,options(nomem,nostack));
+        asm!("shfl.sync.bfly.b32 {}, {}, {}, 31, 0xffffffff;",out(reg32) hi,in(reg32) (bits>>32) as u32,in(reg32) step,options(nomem,nostack));
+        v += f64::from_bits(((hi as u64) << 32) | lo as u64);
+    }
+    v
+}
+
+/// Apply one stage of a blocked triangular solve to one or many RHS.
 #[no_mangle]
-pub unsafe extern "ptx-kernel" fn frame_recover(
+pub unsafe extern "ptx-kernel" fn frame_rows(
     n: u32,
-    rank: u32,
-    h: *const f64,
-    z: *const f64,
-    y: *mut f64,
+    start: u32,
+    rows: u32,
+    target: *const u32,
+    ptr: *const u32,
+    col: *const u32,
+    values: *const f64,
+    x: *const f64,
+    out: *mut f64,
 ) {
-    let i = thread();
-    if i < n as usize {
-        let mut sum = 0.;
-        for j in 0..rank as usize {
-            sum += *h.add(j * n as usize + i) * *z.add(j);
-        }
-        *y.add(i) -= sum;
+    let row = thread() / 32;
+    let lane = thread() % 32;
+    if row >= rows as usize {
+        return;
+    }
+    let j: u32;
+    core::arch::asm!("mov.u32 {}, %ctaid.y;", out(reg32) j, options(nomem, nostack));
+    let base = (n * j) as usize;
+    let i = start as usize + row;
+    let sum = warp_dot(i, ptr, col, values, x.add(base));
+    if lane == 0 {
+        *out.add(base + *target.add(i) as usize) = sum;
     }
 }

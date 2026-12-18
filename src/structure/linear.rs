@@ -96,6 +96,8 @@ impl Assembly {
             k,
             m,
             symbolic,
+            #[cfg(feature = "cuda")]
+            plans: Default::default(),
         })
     }
 }
@@ -128,6 +130,8 @@ pub struct System {
     pub k: Vec<f64>,
     pub m: Vec<f64>,
     symbolic: SymbolicLu<usize>,
+    #[cfg(feature = "cuda")]
+    pub plans: std::sync::OnceLock<super::cuda::Plans>,
 }
 
 impl System {
@@ -190,10 +194,17 @@ impl System {
     }
 
     pub fn solve(&self, lu: &Factor, values: &[f64], rhs: &[f64]) -> Result<Vec<f64>> {
-        self.check_solution(values, rhs, lu.apply(rhs))
+        self.check_solution(values, rhs, lu.apply(rhs), None)
     }
 
-    pub fn check_solution(&self, values: &[f64], rhs: &[f64], x: Vec<f64>) -> Result<Vec<f64>> {
+    pub fn check_solution(
+        &self,
+        values: &[f64],
+        rhs: &[f64],
+        x: Vec<f64>,
+        elapsed: Option<&mut f64>,
+    ) -> Result<Vec<f64>> {
+        let start = elapsed.as_ref().map(|_| std::time::Instant::now());
         ensure!(
             x.iter().chain(rhs).all(|v| v.is_finite()),
             "nonfinite linear solution or load"
@@ -216,6 +227,9 @@ impl System {
                 scale[i].is_finite() && (ax[i] - b).abs() <= 1e-9 * (scale[i] + b.abs()) + noise,
                 "linear residual check failed at equation {i}"
             );
+        }
+        if let (Some(seconds), Some(start)) = (elapsed, start) {
+            *seconds += start.elapsed().as_secs_f64();
         }
         Ok(x)
     }
