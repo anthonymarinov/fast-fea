@@ -1,0 +1,267 @@
+{
+  "stories": 48,
+  "pulses": 1,
+  "bays": 6,
+  "opensees": "3.8.0",
+  "binary_sha256": "3014a4389c87bf79036a6fbe7c172203907959d37813ba5c22ca7991c2e7d729",
+  "model_sha256": "aeabff218353048471ef2f6eb3885a1b09a0190f7299158e40406db5ea7251a9",
+  "reference_sha256": "a9ca984f7889607b2fe9c9e91cd6b3d461831b6a4b20850e58fead6e90a5c441",
+  "runs": [
+    {
+      "solver": "condensed",
+      "solver_wall_s": 2.7297368249855936,
+      "checked_wall_s": 2.7707568660844117,
+      "factors": 171,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.9410996621162877e-11
+      }
+    },
+    {
+      "solver": "cuda_sparse",
+      "solver_wall_s": 1.5029156469972804,
+      "checked_wall_s": 1.5450998248998076,
+      "factors": 171,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 1.9400715968901345e-11
+      }
+    },
+    {
+      "solver": "baseline_condensed",
+      "solver_wall_s": 2.7162404730916023,
+      "checked_wall_s": 2.758814273052849,
+      "factors": 171,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.9410996621162877e-11
+      }
+    },
+    {
+      "solver": "baseline_cuda_sparse",
+      "solver_wall_s": 1.6696278610033914,
+      "checked_wall_s": 1.7103983859997243,
+      "factors": 177,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 1.6797759882317213e-11
+      }
+    },
+    {
+      "solver": "cuda_sparse",
+      "solver_wall_s": 1.4446161260129884,
+      "checked_wall_s": 1.4854158860398456,
+      "factors": 171,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 1.9400715968901345e-11
+      }
+    },
+    {
+      "solver": "baseline_condensed",
+      "solver_wall_s": 2.723645140067674,
+      "checked_wall_s": 2.764560500974767,
+      "factors": 171,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.9410996621162877e-11
+      }
+    },
+    {
+      "solver": "baseline_cuda_sparse",
+      "solver_wall_s": 1.6175130469491705,
+      "checked_wall_s": 1.6577789400471374,
+      "factors": 177,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 1.6797759882317213e-11
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 2.6983578950166702,
+      "checked_wall_s": 2.745637645944953,
+      "factors": 171,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.9410996621162877e-11
+      }
+    },
+    {
+      "solver": "baseline_condensed",
+      "solver_wall_s": 2.6871362339006737,
+      "checked_wall_s": 2.727904934901744,
+      "factors": 171,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.9410996621162877e-11
+      }
+    },
+    {
+      "solver": "baseline_cuda_sparse",
+      "solver_wall_s": 1.5975304039893672,
+      "checked_wall_s": 1.6382301530102268,
+      "factors": 177,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 1.6797759882317213e-11
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 2.688838828005828,
+      "checked_wall_s": 2.73010096908547,
+      "factors": 171,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.9410996621162877e-11
+      }
+    },
+    {
+      "solver": "cuda_sparse",
+      "solver_wall_s": 1.4340405210386962,
+      "checked_wall_s": 1.4753720230655745,
+      "factors": 171,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 1.9400715968901345e-11
+      }
+    }
+  ],
+  "profiles": [
+    {
+      "solver": "baseline_cuda_sparse",
+      "solver_wall_s": 1.5987930150004104,
+      "checked_wall_s": 1.6398811329854652,
+      "factors": 177,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 1.6797759882317213e-11
+      },
+      "phases": {
+        "assemble_s": 0.06081662300000002,
+        "factor_s": 0.28993939799999996,
+        "gravity_s": 0.568507494,
+        "linear_check_s": 0.06566191400000004,
+        "recover_s": 0.07865346399999998,
+        "residual_s": 0.15784237799999984,
+        "solve_check_s": 0.20225503499999994
+      },
+      "gpu": {
+        "allocated_bytes": 70586100,
+        "block_entries": 1451112,
+        "block_groups": 20,
+        "device": "NVIDIA GeForce RTX 5060 Ti",
+        "device_to_host_bytes": 20049292,
+        "factorizations": 209,
+        "host_to_device_bytes": 93016336,
+        "influence_solves": 2,
+        "permutation_builds": 0,
+        "plan_cache_hits": 0,
+        "reduced_factorizations": 209,
+        "reduced_rows_max": 165,
+        "reduced_rows_min": 144,
+        "reduced_rows_total": 31735,
+        "reduced_solves": 338,
+        "solves": 339,
+        "sparse_anchors": 2,
+        "status_batches": 547,
+        "status_reads": 547,
+        "triangular_solves": 678,
+        "update_entries": 22398,
+        "update_rows": 432,
+        "workspace_reused": false
+      }
+    },
+    {
+      "solver": "condensed",
+      "solver_wall_s": 2.77132881002035,
+      "checked_wall_s": 2.8133718370227143,
+      "factors": 171,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.9410996621162877e-11
+      },
+      "phases": {
+        "assemble_s": 0.06875111400000002,
+        "factor_s": 0.6914382640000002,
+        "gravity_s": 0.464309337,
+        "linear_check_s": 0.06721875300000005,
+        "recover_s": 0.077497983,
+        "residual_s": 0.20925577900000003,
+        "solve_check_s": 1.101450936
+      },
+      "gpu": null
+    },
+    {
+      "solver": "cuda_sparse",
+      "solver_wall_s": 1.4827918809605762,
+      "checked_wall_s": 1.5243021530332044,
+      "factors": 171,
+      "error": {
+        "channel": "h-4532-4533.moment_nm.0",
+        "normalized_error": 1.9400715968901345e-11
+      },
+      "phases": {
+        "assemble_s": 0.063462044,
+        "factor_s": 0.2187338279999999,
+        "gravity_s": 0.537157757,
+        "linear_check_s": 0.06502749600000002,
+        "recover_s": 0.082793397,
+        "residual_s": 0.15843852000000003,
+        "solve_check_s": 0.17093473599999995
+      },
+      "gpu": {
+        "allocated_bytes": 69670700,
+        "block_entries": 1378190,
+        "block_groups": 14,
+        "block_stages": 54,
+        "device": "NVIDIA GeForce RTX 5060 Ti",
+        "device_to_host_bytes": 19280432,
+        "factorizations": 199,
+        "host_to_device_bytes": 88618644,
+        "influence_solves": 2,
+        "permutation_builds": 0,
+        "plan_cache_hits": 0,
+        "reduced_factorizations": 199,
+        "reduced_rows_max": 165,
+        "reduced_rows_min": 144,
+        "reduced_rows_total": 30158,
+        "reduced_solves": 325,
+        "solves": 326,
+        "sparse_anchors": 2,
+        "status_batches": 524,
+        "status_reads": 524,
+        "triangular_solves": 652,
+        "update_entries": 22398,
+        "update_rows": 432,
+        "workspace_reused": false
+      }
+    },
+    {
+      "solver": "baseline_condensed",
+      "solver_wall_s": 2.7365059059811756,
+      "checked_wall_s": 2.7788484940538183,
+      "factors": 171,
+      "error": {
+        "channel": "h-4533-4534.rotation_rad.0",
+        "normalized_error": 1.9410996621162877e-11
+      },
+      "phases": {
+        "assemble_s": 0.06832470900000003,
+        "factor_s": 0.6952284210000002,
+        "gravity_s": 0.456127432,
+        "linear_check_s": 0.06599214399999995,
+        "recover_s": 0.07599915100000001,
+        "residual_s": 0.20698318300000007,
+        "solve_check_s": 1.0737760470000002
+      },
+      "gpu": null
+    }
+  ],
+  "baseline_sha256": "8e5b6ecc38880a2c5cc72e25a8ac7ef6d08793833664d01e031a259360908c2e",
+  "equations": 7392,
+  "entries": 165516,
+  "members": 6384,
+  "springs": 192
+}

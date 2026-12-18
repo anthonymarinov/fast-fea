@@ -1,6 +1,6 @@
 # Hybrid CUDA frame solves
 
-**Sparse CUDA is available for larger frames.** See the [latest timings and recorded earthquake checks](ACTIVE_ROWS.md) and the [sparse planner measurements and limits](BACKSOLVE.md). Short records and small systems can favor CPU. The nonlinear state, residual, Newton controller and verification remain on the host. These fixtures have no project calibration.
+**Sparse CUDA is available for larger frames.** See [block timings through 12,000 equations](BLOCKS.md), [recorded earthquake checks](ACTIVE_ROWS.md) and the [sparse solver limits](BACKSOLVE.md#limits-and-recovery). Short records and small systems can favor CPU. The nonlinear state, residual, Newton controller and verification remain on the host. These fixtures have no project calibration.
 
 ## Try it
 
@@ -43,7 +43,7 @@ Gravity, a changed step size including a cutback, a fresh motion and a checkpoin
 - Counters cover the current record in this process, including gravity. `factorizations` counts cuSOLVER LU calls. Subtract `reduced_factorizations` to count full factors. `solves` counts full correction solves. `influence_solves` counts multiple-RHS setup calls and `reduced_solves` counts update solves. `full_retry` records the reason for a full-system retry when present. The integrator's `dynamic_factorizations` counts requested tangent refreshes after gravity, including updates with an exactly zero difference.
 - `update_rows` and `update_entries` describe the structural support of changes. `reduced_rows_min`, `reduced_rows_max` and `reduced_rows_total` summarize the orders actually factored. Divide the total by `reduced_factorizations` for the mean when the count is positive. All three fields are zero if no update needed a factor. `workspace_reused` indicates buffer reuse from an earlier record. `allocated_bytes` counts explicit device buffers, excluding driver and library allocations. Transfer bytes include application arrays and status values, excluding internal library traffic.
 - `status_reads` and `status_batches` count cuSOLVER status values and the transfers that read them. Each LU, reduced solve and dense influence solve checks its own status. Neither counter includes every synchronization. `permutation_builds` counts full LU pivot compositions. `triangular_solves` counts the two full-frame triangular passes per single right-hand side.
-- `sparse_anchors` counts sparse plan installations and `plan_cache_hits` counts installations from a shared host plan. `block_groups` and `block_entries` describe the last sparse plan. `profile.linear_check_s` is the verification portion of `solve_check_s`. Do not add it a second time.
+- `sparse_anchors` counts sparse plan installations and `plan_cache_hits` counts installations from a shared host plan. For the last plan, `block_groups` counts dependency bands, `block_entries` counts stored coefficients in both directions and `block_stages` counts nonempty kernel launches per application. Earlier plans may differ. `profile.linear_check_s` is the verification portion of `solve_check_s`. Do not add it a second time.
 
 ## Earlier dense-anchor results
 

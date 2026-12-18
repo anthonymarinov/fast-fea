@@ -2,15 +2,15 @@
 
 [Technical design](design.md) · [Research and project examples](../../research/seismic/README.md) · [OpenSees profiling experiment](../../research/seismic/PROBE.md)
 
-**Status on 18 December 2026.** M1 through M3 pass the public CPU regression cases. CPU condensation and [sparse CUDA frame solves](../../benchmarks/seismic/BACKSOLVE.md) pass the OpenSees checks on synthetic frames through 7,392 equations. The [active-row study](../../benchmarks/seismic/ACTIVE_ROWS.md) adds a recorded motion on an irregular five-story frame, time-step refinement and a matched rerun of the synthetic eleven-motion suite. The partner pilot target remains open. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
+**Status on 18 December 2026.** M1 through M3 pass the public CPU regression cases. CPU condensation and sparse CUDA pass OpenSees comparisons on [synthetic frames through 12,000 equations](../../benchmarks/seismic/BLOCKS.md). The [active-row study](../../benchmarks/seismic/ACTIVE_ROWS.md) adds a recorded motion on an irregular five-story frame and time-step refinement. The partner pilot target remains open. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
 
 **First demonstration.** Run the same nonlinear 3D steel moment frame on CPU and CUDA under a pair of horizontal motions. Reproduce independent OpenSees histories, including the response after yielding and unloading.
 
-**Pilot target.** Deliver a complete checked suite at least **3× faster** than a tuned parallel CPU workflow on each of two representative models. A 10× improvement is a stretch goal. These are proposed business targets. Neither has been measured for fast-fea building models.
+**Pilot target.** Deliver a complete checked suite at least **3× faster** than a tuned parallel CPU workflow on each of two representative models. A 10× improvement is a stretch goal. The public synthetic suite exceeds 3× on one workstation. Two representative project models and engineering review are still required.
 
 ## Current priorities
 
-1. Profile sparse anchor construction and block applications separately for one and many right-hand sides. Track peak memory across concurrent streams and separate initialization time. Keep every correction check enabled.
+1. Separate device initialization, host plan construction and uploads within the gravity and factor timers. Compare reuse of identical influence columns across motions with the [measured cost of single corrections and multiple right-hand sides](../../benchmarks/seismic/BLOCKS.md#kernel-traces). Keep every correction check enabled.
 2. Extend the [eleven-motion experiment](../../benchmarks/seismic/BACKSOLVE.md#eleven-motion-suites) to recorded earthquakes, widespread yielding and models with many changing rows. Include cutbacks, failed records and verification time.
 3. Budget device allocations across workers and compare batched backsolves where records have identical anchor matrices. Preserve full-equation checks and independent histories.
 

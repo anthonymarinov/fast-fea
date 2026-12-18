@@ -1,5 +1,7 @@
 # Smaller nonlinear solves and recorded earthquake checks
 
+The [follow-up study](BLOCKS.md) separates single corrections from influence columns and extends the release checks to 12,000 equations.
+
 On the 48-story frame, reducing the average update from 432 to 152 equations cut checked GPU time by **17.5%** and checked CPU time by **36.5%**. The smaller five-story case ran fastest on CPU. A recorded earthquake now drives that case and a second OpenSees run checks events between output samples. The frame itself is synthetic. These experiments verify the implementations on specific inputs. They cannot establish predictive accuracy for a real building.
 
 ## Matched timings
