@@ -2,7 +2,7 @@
 
 [Technical design](design.md) · [Research and project examples](../../research/seismic/README.md) · [OpenSees profiling experiment](../../research/seismic/PROBE.md)
 
-**Status on 18 December 2026.** M1 through M3 pass the public CPU regression cases. CPU condensation and sparse CUDA pass OpenSees comparisons on [synthetic frames through 12,000 equations](../../benchmarks/seismic/BLOCKS.md). The [active-row study](../../benchmarks/seismic/ACTIVE_ROWS.md) adds a recorded motion on an irregular five-story frame and time-step refinement. The partner pilot target remains open. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
+**Status on 18 December 2026.** M1 through M3 pass the public CPU regression cases. CPU condensation and sparse CUDA pass OpenSees comparisons on [synthetic frames through 12,000 equations](../../benchmarks/seismic/BLOCKS.md). The [suite study](../../benchmarks/seismic/SHARED.md) checks four simultaneous records on the largest frame and measures shared device storage. The [active-row study](../../benchmarks/seismic/ACTIVE_ROWS.md) adds a recorded motion on an irregular five-story frame and time-step refinement. The partner pilot target remains open. [Hybrid results](../../benchmarks/seismic/CUDA.md) · [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
 
 **First demonstration.** Run the same nonlinear 3D steel moment frame on CPU and CUDA under a pair of horizontal motions. Reproduce independent OpenSees histories, including the response after yielding and unloading.
 
@@ -10,7 +10,7 @@
 
 ## Current priorities
 
-1. Separate device initialization, host plan construction and uploads within the gravity and factor timers. Compare reuse of identical influence columns across motions with the [measured cost of single corrections and multiple right-hand sides](../../benchmarks/seismic/BLOCKS.md#kernel-traces). Keep every correction check enabled.
+1. Measure per-worker library memory and the [remaining setup and correction costs](../../benchmarks/seismic/SHARED.md#remaining-costs) across worker counts. Use a memory budget to cap concurrency and benchmark long histories. Keep every correction check enabled.
 2. Extend the [eleven-motion experiment](../../benchmarks/seismic/BACKSOLVE.md#eleven-motion-suites) to recorded earthquakes, widespread yielding and models with many changing rows. Include cutbacks, failed records and verification time.
 3. Budget device allocations across workers and compare batched backsolves where records have identical anchor matrices. Preserve full-equation checks and independent histories.
 
@@ -90,6 +90,7 @@ For the separate modal test, remove the tip load and assign 12,000 kg only to ti
 
 - [x] Reuse a GPU workspace per worker, reset between motions, isolate failures and [replay an off-grid checkpoint](../../tests/structure.rs). Compare [eleven paired pulses](../../benchmarks/seismic/throughput.py) against independent histories at several worker counts.
 - [x] Share immutable sparse plans across records with matching elastic operators. Check [longer independent pulse variants](../../benchmarks/seismic/results/backsolve-suite-long.json) and [sample total process GPU memory](../../benchmarks/seismic/memory.py).
+- [x] Share immutable GPU operators and influence columns, clone matching gravity states, and overlap plan construction with gravity. Compare [four concurrent 12,000-equation motions](../../benchmarks/seismic/SHARED.md) with OpenSees and verify response equality across workers and builds.
 - [ ] Add a memory-bounded GPU scheduler to the CPU record queue. Run one record, 11 pairs and a multi-variant batch. Treat each pair as a single simultaneous excitation. Use the actual project suite for a pilot.
 - [ ] Add checkpoint recovery, per-record status, governing case and time, model revision comparisons and reproducible performance logs. Test shuffled order, duplicated inputs, partial failure and a restored process.
 - [ ] **Exit** when S2 results match independent serial runs, intentional failures stay visible and contention and slow records are included in elapsed time. Publish the benchmark under the protocol below.

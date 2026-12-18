@@ -22,9 +22,14 @@ enum Newton {
     Modified,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize)]
 struct Profile {
     gravity_s: f64,
+    gravity_wait_s: f64,
+    gravity_plan_s: f64,
+    #[cfg(feature = "cuda")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cuda_setup: Option<super::cuda::Setup>,
     residual_s: f64,
     assemble_s: f64,
     factor_s: f64,
@@ -35,7 +40,7 @@ struct Profile {
     recover_s: f64,
 }
 
-#[derive(Default, Copy, Clone, Deserialize, Serialize)]
+#[derive(Default, Copy, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum LinearSolver {
     #[default]
@@ -102,7 +107,17 @@ fn unit_scale() -> [f64; 2] {
     [1.; 2]
 }
 
-#[derive(Serialize, Deserialize)]
+/// One verified starting point per model. Its state is never advanced in
+/// place. Every record owns a deep copy, including the entire hinge history.
+pub(super) struct Gravity {
+    load: Vec<f64>,
+    rayleigh: [f64; 2],
+    rtol: f64,
+    solver: LinearSolver,
+    state: State,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 struct State {
     q: Vec<f64>,
     v: Vec<f64>,
@@ -129,6 +144,9 @@ struct Integrator<'a> {
     forces: Forces,
     elastic: Vec<f64>,
     gravity: Vec<f64>,
+    gravity_reused: bool,
+    gravity_wait_s: f64,
+    gravity_plan_s: f64,
     influence: [Vec<f64>; 2],
     cache: Option<Factors>,
     linear_solver: LinearSolver,
@@ -201,6 +219,9 @@ impl<'a> Integrator<'a> {
             damping,
             elastic: Vec::new(),
             gravity,
+            gravity_reused: false,
+            gravity_wait_s: 0.,
+            gravity_plan_s: 0.,
             influence,
             cache: None,
             linear_solver: input.linear_solver.unwrap_or_default(),
@@ -211,12 +232,85 @@ impl<'a> Integrator<'a> {
         })
     }
 
-    fn new(model: &'a Model, input: &Input, worker: Worker) -> Result<(Self, State)> {
-        let start = Instant::now();
-        let mut solver = Self::setup(model, input, worker)?;
-        solver.newton = Newton::Full;
-        solver.profile = None;
-        let n = model.system.graph.ncols();
+    fn set_elastic(&mut self, h: f64) {
+        let s = &self.model.system;
+        self.elastic.clone_from(&s.k);
+        if h > 0. {
+            for (i, v) in self.elastic.iter_mut().enumerate() {
+                *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
+            }
+        }
+    }
+
+    fn gravity_state(&mut self, input: &Input) -> Result<State> {
+        // Gravity always uses full Newton, a fixed load ramp and a fixed
+        // correction limit. The motion and its integration grid enter later.
+        let eligible = self.linear_solver == LinearSolver::Condensed;
+        #[cfg(feature = "cuda")]
+        let eligible = eligible || self.linear_solver == LinearSolver::CudaSparse;
+        let Some(cache) = self.model.gravity_cache.as_ref().filter(|_| eligible) else {
+            return self.solve_gravity();
+        };
+        let mut slot = match cache.try_lock() {
+            Ok(slot) => slot,
+            Err(std::sync::TryLockError::Poisoned(_)) => anyhow::bail!("gravity cache poisoned"),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                #[cfg(feature = "cuda")]
+                if self.linear_solver == LinearSolver::CudaSparse {
+                    let s = &self.model.system;
+                    if let Some(plans) = s.plans.get() {
+                        let start = Instant::now();
+                        plans.prepare(s, || {
+                            self.set_elastic(input.dt_s / f64::from(input.subdivisions));
+                            std::mem::take(&mut self.elastic)
+                        });
+                        self.gravity_plan_s = start.elapsed().as_secs_f64();
+                    }
+                }
+                let start = Instant::now();
+                let slot = cache
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("gravity cache poisoned"))?;
+                self.gravity_wait_s = start.elapsed().as_secs_f64();
+                slot
+            }
+        };
+        if let Some(entry) = &*slot {
+            if entry.solver == self.linear_solver
+                && entry.rtol == self.equilibrium_rtol
+                && entry.rayleigh == input.rayleigh
+                && entry.load == self.gravity
+            {
+                self.gravity_reused = true;
+                return Ok(entry.state.clone());
+            }
+            drop(slot);
+            return self.solve_gravity();
+        }
+        let state = self.solve_gravity()?;
+        // A full GPU retry changes the strategy for the rest of that record.
+        // Each subsequent record must exercise that decision independently.
+        #[cfg(feature = "cuda")]
+        if self
+            .worker
+            .gpu
+            .as_ref()
+            .is_some_and(|lu| lu.stats().full_retry.is_some())
+        {
+            return Ok(state);
+        }
+        *slot = Some(Gravity {
+            load: self.gravity.clone(),
+            rayleigh: input.rayleigh,
+            rtol: self.equilibrium_rtol,
+            solver: self.linear_solver,
+            state: state.clone(),
+        });
+        Ok(state)
+    }
+
+    fn solve_gravity(&mut self) -> Result<State> {
+        let n = self.model.system.graph.ncols();
         let mut state = State {
             internal: vec![0.; n],
             q: vec![0.; n],
@@ -224,17 +318,26 @@ impl<'a> Integrator<'a> {
             a: vec![0.; n],
             load: vec![0.; n],
             viscous: vec![0.; n],
-            springs: vec![SpringTrial::default(); model.effects.springs.len()],
+            springs: vec![SpringTrial::default(); self.model.effects.springs.len()],
         };
-        let increments = if model.effects.active() { 10 } else { 1 };
+        let increments = if self.model.effects.active() { 10 } else { 1 };
         for j in 1..=increments {
-            let p = solver
+            let p = self
                 .gravity
                 .iter()
                 .map(|f| f * f64::from(j) / f64::from(increments))
                 .collect();
-            state = solver.equilibrate(&state, p, 0., 30)?.0;
+            state = self.equilibrate(&state, p, 0., 30)?.0;
         }
+        Ok(state)
+    }
+
+    fn new(model: &'a Model, input: &Input, worker: Worker) -> Result<(Self, State)> {
+        let start = Instant::now();
+        let mut solver = Self::setup(model, input, worker)?;
+        solver.newton = Newton::Full;
+        solver.profile = None;
+        let state = solver.gravity_state(input)?;
         solver.factorizations = 0;
         // h changes from zero to the dynamic step. Keep the workspace,
         // invalidate the numeric factor through that change of h.
@@ -242,6 +345,8 @@ impl<'a> Integrator<'a> {
         if input.profile {
             solver.profile = Some(Profile {
                 gravity_s: start.elapsed().as_secs_f64(),
+                gravity_wait_s: solver.gravity_wait_s,
+                gravity_plan_s: solver.gravity_plan_s,
                 ..Default::default()
             });
         }
@@ -279,12 +384,7 @@ impl<'a> Integrator<'a> {
                 // Keep the cached step and its elastic operator consistent
                 // even if the new factorization fails.
                 self.cache = None;
-                self.elastic.clone_from(&s.k);
-                if h > 0. {
-                    for (i, v) in self.elastic.iter_mut().enumerate() {
-                        *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
-                    }
-                }
+                self.set_elastic(h);
             }
             let mut values = self.elastic.clone();
             effects.tangent(q, trials, &mut values);
@@ -729,6 +829,14 @@ impl Report {
 }
 
 impl Input {
+    #[cfg(feature = "cuda")]
+    pub(super) fn same_gravity(&self, other: &Self) -> bool {
+        self.linear_solver == other.linear_solver
+            && self.equilibrium_rtol == other.equilibrium_rtol
+            && self.rayleigh == other.rayleigh
+            && self.gravity == other.gravity
+    }
+
     pub(super) fn use_cuda(&mut self, _model: &Model) -> Result<()> {
         #[cfg(not(feature = "cuda"))]
         anyhow::bail!("structural CUDA requires a build with --features cuda");
@@ -947,7 +1055,11 @@ impl Input {
         #[cfg(feature = "cuda")]
         let gpu = match solver.cache.as_ref().map(|c| &c.lu) {
             Some(Numeric::Device) => {
-                serde_json::to_value(solver.worker.gpu.as_ref().unwrap().stats())?
+                let stats = solver.worker.gpu.as_ref().unwrap().stats();
+                if let Some(profile) = &mut solver.profile {
+                    profile.cuda_setup = Some(stats.setup);
+                }
+                serde_json::to_value(stats)?
             }
             _ => Value::Null,
         };
@@ -955,7 +1067,7 @@ impl Input {
         let gpu = Value::Null;
         *worker = solver.worker;
         Ok(
-            json!({"gpu":gpu,"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
+            json!({"gpu":gpu,"gravity_reused":solver.gravity_reused,"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
             "cutbacks":progress.rejected,"restored_steps":restored_steps,
             "dynamic_factorizations":solver.factorizations,"newton":self.newton,"linear_solver":solver.linear_solver,"profile":solver.profile}),
         )

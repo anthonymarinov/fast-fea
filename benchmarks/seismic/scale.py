@@ -17,6 +17,20 @@ def read_reference(path):
         return json.load(file)
 
 
+def single_reference(path, case):
+    saved = read_reference(path)
+    if "cases" not in saved:
+        return saved
+    matches = [c for c in saved["cases"] if c["id"] == case["id"]]
+    require(matches == [case], "missing, duplicate or mismatched reference motion")
+    return {
+        "case": matches[0],
+        "model": saved["model"],
+        "opensees": saved["opensees"],
+        "response": saved["responses"][case["id"]],
+    }
+
+
 def recorded():
     model = json.loads((HERE / "ridgecrest.json").read_text())
     suite = json.loads((HERE / "ridgecrest-suite.json").read_text())
@@ -107,7 +121,7 @@ def main():
     model_path.write_text(json.dumps(model))
     case = suite["cases"][0]
     if args.reference:
-        reference = read_reference(args.reference)
+        reference = single_reference(args.reference, case)
         require(
             reference["model"] == model and reference["case"] == case,
             "reference input mismatch",

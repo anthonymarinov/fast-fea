@@ -88,7 +88,7 @@ pub fn run(
     let start = Instant::now();
     let model_bytes =
         fs::read(model_path).with_context(|| format!("read {}", model_path.display()))?;
-    let model = serde_json::from_slice::<Input>(&model_bytes)
+    let mut model = serde_json::from_slice::<Input>(&model_bytes)
         .with_context(|| format!("invalid {}", model_path.display()))?
         .compile()?;
     let mut suite = read::<Suite>(suite_path)?;
@@ -96,9 +96,8 @@ pub fn run(
         suite.version == 1 && !suite.cases.is_empty(),
         "expected nonempty structural suite version 1"
     );
-    #[cfg(feature = "cuda")]
-    if cuda && suite.cases.len() > 1 {
-        model.system.plans.get_or_init(Default::default);
+    if suite.cases.len() > 1 {
+        model.gravity_cache = Some(Mutex::default());
     }
     let mut ids = HashSet::new();
     for case in &mut suite.cases {
@@ -114,10 +113,22 @@ pub fn run(
             "empty or duplicate case ID {id}"
         );
     }
+    #[cfg(feature = "cuda")]
+    if cuda && suite.cases.len() > 1 {
+        // Uniform sparse histories will clone the same converged state.
+        // They never need to keep a second device operator for gravity.
+        let common = matches!(&suite.cases[0], Case::History { input, .. }
+            if suite.cases.iter().all(|c| matches!(c, Case::History { input: other, .. }
+                if input.same_gravity(other))));
+        model
+            .system
+            .plans
+            .get_or_init(|| cuda::Plans::for_suite(common));
+    }
     let recovery = checkpoint::Recovery::new(&model_bytes, &suite, checkpoint_every, resume_from)?;
     drop(model_bytes);
     // Default to one stream on the single supported device. Explicit workers
-    // each own separate device buffers, factors and a cuSOLVER handle.
+    // own separate mutable buffers, reduced factors and cuSOLVER handles.
     let workers = threads
         .or_else(|| cuda.then_some(1))
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))

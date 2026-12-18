@@ -10,20 +10,7 @@ from pathlib import Path
 from measure import ROOT, require
 
 
-def sample(binary, experiment, out, label):
-    command = [
-        binary,
-        "--analysis",
-        "structure",
-        "--backend",
-        "cuda",
-        "--model",
-        experiment / "model.json",
-        "--suite",
-        experiment / f"profile-{label}.json",
-        "--out",
-        out,
-    ]
+def sample_process(command, label):
     samples = []
     start = time.monotonic()
     with subprocess.Popen(command, stdout=subprocess.DEVNULL) as process:
@@ -42,6 +29,24 @@ def sample(binary, experiment, out, label):
                     samples.append((time.monotonic() - start, int(used)))
             time.sleep(0.02)
         require(process.returncode == 0 and samples, f"failed or missing GPU readings for {label}")
+    return samples
+
+
+def sample(binary, experiment, out, label):
+    command = [
+        binary,
+        "--analysis",
+        "structure",
+        "--backend",
+        "cuda",
+        "--model",
+        experiment / "model.json",
+        "--suite",
+        experiment / f"profile-{label}.json",
+        "--out",
+        out,
+    ]
+    samples = sample_process(command, label)
     record = json.loads((out / "case-0000.json").read_text())
     profile = experiment / f"profile-{label}" / "case-0000.json"
     expected = json.loads(profile.read_text())

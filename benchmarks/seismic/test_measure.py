@@ -5,15 +5,24 @@ import math
 import unittest
 
 from measure import ROOT, check
-from scale import generate, read_reference
+from scale import generate, read_reference, single_reference
+from throughput import motions
 
 
 class ArchivedFrame(unittest.TestCase):
     def test_wide_frame_matches_the_generator(self):
-        reference = read_reference(ROOT / "tests/reference/seismic/frame-48-8.json.gz")
+        path = ROOT / "tests/reference/seismic/frame-48-8.json.gz"
+        reference = read_reference(path)
         model, suite = generate(48, 8)
         self.assertEqual(reference["model"], model)
-        self.assertEqual(reference["case"], suite["cases"][0])
+        cases = motions(suite["cases"][0])[:4]
+        self.assertEqual(reference["cases"], cases)
+        self.assertEqual(set(reference["responses"]), {case["id"] for case in cases})
+        self.assertEqual(
+            single_reference(path, cases[0])["response"], reference["responses"]["pulse"]
+        )
+        cases[0]["input"]["dt_s"] *= 2
+        self.assertRaisesRegex(ValueError, "mismatched reference", single_reference, path, cases[0])
         self.assertEqual(reference["opensees"], "3.8.0")
 
 

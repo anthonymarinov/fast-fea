@@ -238,6 +238,7 @@ pub struct Model {
     pub map: Vec<Row>,
     pub system: System,
     pub effects: Effects,
+    pub(super) gravity_cache: Option<std::sync::Mutex<Option<super::history::Gravity>>>,
 }
 
 pub fn lookup(ids: &HashMap<String, usize>, id: &str) -> Result<usize> {
@@ -404,6 +405,7 @@ impl Input {
             map,
             system,
             effects,
+            gravity_cache: None,
         })
     }
 }

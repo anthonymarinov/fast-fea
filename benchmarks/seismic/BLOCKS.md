@@ -1,5 +1,7 @@
 # Faster sparse GPU solves for nonlinear frames
 
+The [multi-record study](SHARED.md) follows this experiment with shared device data and overlapping plan construction.
+
 The 12,000-equation frame took **2.495 s** on sparse CUDA, down **19.4%** from 3.095 s. CPU condensation took 7.716 s. The eleven-motion suite took **1.671 s** on the GPU versus **5.618 s** on the CPU at the fastest tested worker count for each. Small frames can still favor CPU by a wide margin.
 
 These are synthetic structures. Agreement with independent OpenSees analyses verifies the selected equations and outputs on these inputs. The [pilot goal](../../docs/seismic/roadmap.md) still requires a tuned comparison and engineering review on two representative project models.
@@ -92,4 +94,4 @@ python3 benchmarks/seismic/scale.py --recorded --compare-active \
 .venv-seismic/bin/python benchmarks/seismic/refine.py --cuda --out runs/blocks-refinement
 ```
 
-To regenerate the wide-frame oracle, run the first `scale.py` command in the OpenSees environment with a fresh output directory and omit `--reference`. Compare the generated `reference.json` with the decompressed archive before replacing it. The archived file uses `gzip -n -9`. Profiling requires Nsight Systems with CUDA tracing enabled. Memory sampling uses `nvidia-smi`.
+The archive now includes [four independently checked motions](SHARED.md#reproduce). The first `scale.py` command selects the matching pulse. To regenerate only this pulse, use the OpenSees environment with a fresh output directory and omit `--reference`. Profiling requires Nsight Systems with CUDA tracing enabled. Memory sampling uses `nvidia-smi`.

@@ -1,0 +1,76 @@
+"""Enforce work counts and response equality in the suite comparisons."""
+
+import unittest
+
+from suite_profile import response_hash
+from throughput import sharing
+
+
+class SharedSetup(unittest.TestCase):
+    def setUp(self):
+        self.records = []
+        for reuse in (False, True):
+            self.records.append(
+                {
+                    "gravity_reused": reuse,
+                    "gpu": {
+                        "sparse_anchors": 1 if reuse else 2,
+                        "block_entries": 14,
+                        "plan_cache_hits": int(reuse),
+                        "block_upload_bytes": 0 if reuse else 256,
+                        "cache_bytes_added": 0 if reuse else 192,
+                        "influence_solves": 0 if reuse else 2,
+                        "influence_cache_hits": int(reuse),
+                        "host_to_device_bytes": 1024,
+                        "solves": 64,
+                        "factorizations": 40,
+                    },
+                }
+            )
+
+    def test_order_independent_totals(self):
+        first = sharing(self.records, "cuda_sparse")
+        self.assertEqual(sharing(self.records[::-1], "cuda_sparse"), first)
+        self.assertEqual(first["gravity_reuses"], 1)
+        self.assertEqual(first["gpu_totals"]["influence_solves"], 2)
+        self.assertEqual(first["gpu_totals"]["host_to_device_bytes"], 2048)
+
+    def test_legacy_counts(self):
+        for i, r in enumerate(self.records):
+            del r["gravity_reused"]
+            g = r["gpu"]
+            for key in ("influence_cache_hits", "block_upload_bytes", "cache_bytes_added"):
+                del g[key]
+            g.update(sparse_anchors=2, influence_solves=2, plan_cache_hits=2 * i)
+        result = sharing(self.records, "cuda_sparse")
+        self.assertEqual(result["gpu_totals"]["influence_solves"], 4)
+
+    def test_missing_and_duplicate_work(self):
+        g = self.records[1]["gpu"]
+        g["influence_cache_hits"] = 0
+        self.assertRaisesRegex(
+            ValueError, "missing influence", sharing, self.records, "cuda_sparse"
+        )
+        g["influence_solves"] = 1
+        self.assertRaisesRegex(ValueError, "only two", sharing, self.records, "cuda_sparse")
+
+    def test_inconsistent_gravity(self):
+        self.records[0]["gravity_reused"] = True
+        self.assertRaisesRegex(ValueError, "gravity reuse", sharing, self.records, "condensed")
+        del self.records[1]["gravity_reused"]
+        self.assertRaisesRegex(ValueError, "mixed result", sharing, self.records, "cuda_sparse")
+
+    def test_digest_covers_responses_and_convergence(self):
+        result = {
+            "history": {"a": 2.0},
+            "accepted": [1],
+            "cutbacks": [],
+            "steps": 1,
+            "dynamic_factorizations": 2,
+        }
+        original = response_hash(result)
+        self.assertEqual(
+            original, response_hash(dict(result, profile={}, gpu={}, gravity_reused=True))
+        )
+        for key in result:
+            self.assertNotEqual(original, response_hash(dict(result, **{key: None})), key)

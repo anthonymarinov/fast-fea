@@ -19,14 +19,32 @@ use cudarc::{
 use serde::Serialize;
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::time::Instant;
 use update::Update;
 
 const MAX_EQUATIONS: usize = 4096;
 
+/// Host wall measurements. Some setup calls enqueue asynchronous work.
+/// Keep timers separate from the deterministic device counters.
+#[derive(Copy, Clone, Serialize, Default)]
+pub(super) struct Setup {
+    device_init_s: f64,
+    plan_build_s: f64,
+    prepared_plans: u32,
+    block_upload_s: f64,
+    influence_build_s: f64,
+    cache_wait_s: f64,
+}
+
 #[derive(Serialize, Default)]
 pub struct Stats {
+    #[serde(skip)]
+    pub(super) setup: Setup,
     device: String,
     allocated_bytes: usize,
+    cache_bytes_added: usize,
+    block_upload_bytes: u64,
+    influence_cache_hits: u64,
     host_to_device_bytes: u64,
     device_to_host_bytes: u64,
     factorizations: u64,
@@ -364,23 +382,6 @@ impl Pivoted {
     }
 }
 
-impl Anchor {
-    fn influence(&mut self, device: &mut Device, rhs: &mut CudaSlice<f64>) -> Result<()> {
-        match self {
-            Self::Pivoted(lu) => {
-                device.solve(&lu.full, rhs)?;
-                ensure!(
-                    device.status("getrs")? == 0,
-                    "cuSOLVER influence solve failed"
-                );
-                Ok(())
-            }
-            Self::Sparse(blocks) => blocks.solve(rhs),
-            Self::Empty => anyhow::bail!("missing CUDA anchor"),
-        }
-    }
-}
-
 impl Lu {
     pub fn new(s: &System, rows: Option<&Rows>, sparse: bool) -> Result<Self> {
         let n = s.graph.ncols();
@@ -399,10 +400,11 @@ impl Lu {
             }),
             "CUDA driver, cuBLAS and cuSOLVER shared libraries are required"
         );
+        let start = Instant::now();
         let ctx = CudaContext::new(0)?;
-        // All slices are private to this worker, including across cases.
-        // Copies, kernels, cuBLAS, cuSOLVER and frees use its single stream,
-        // so no cross-stream event tracking is needed for these allocations.
+        // Mutable buffers use one stream per worker. The only cross-stream
+        // reads are immutable sparse operators and influence columns. Blocks
+        // synchronizes before publication and on release, even on errors.
         unsafe { ctx.disable_event_tracking() };
         let stream = ctx.new_stream()?;
         let module = ctx.load_module(Ptx::from_src(include_str!(env!("FEA_PTX"))))?;
@@ -420,8 +422,9 @@ impl Lu {
         };
         let rhs = stream.alloc_zeros(n)?;
         let update = rows
-            .map(|rows| Update::new(&mut device, &module, rows, n))
+            .map(|rows| Update::new(&mut device, &module, rows, n, sparse))
             .transpose()?;
+        device.stats.setup.device_init_s = start.elapsed().as_secs_f64();
         Ok(Self {
             device,
             module,
@@ -441,6 +444,7 @@ impl Lu {
         {
             return false;
         }
+        self.clear_blocks();
         if let Some(u) = &mut self.update {
             u.step = None;
             u.active = false;
@@ -465,6 +469,9 @@ impl Lu {
         if let Anchor::Sparse(blocks) = &self.anchor {
             self.device.stats.allocated_bytes -= blocks.bytes;
             self.anchor = Anchor::Empty;
+            if let Some(u) = &mut self.update {
+                u.clear_sparse();
+            }
         }
     }
 
@@ -676,6 +683,99 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_sparse_readers_share_only_completed_device_data() {
+        use std::sync::Barrier;
+        let n = 64;
+        let mut a = Assembly::default();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            a.add(&vec![(i, 1.)], &vec![(i, 1.)], 5., 0.);
+            let edge = vec![(i, 1.), (j, -1.)];
+            a.add(&edge, &edge, 1., 0.);
+        }
+        let s = a.finish(&vec![String::new(); n]).unwrap();
+        s.plans.get_or_init(Plans::default);
+        let positions: Vec<_> = (0..9)
+            .map(|j| {
+                s.graph
+                    .col_range(j)
+                    .find(|&p| s.graph.row_idx()[p] == j)
+                    .unwrap()
+            })
+            .collect();
+        let rows = Rows::new(&s, positions);
+        let start = Barrier::new(4);
+        let results = std::thread::scope(|scope| {
+            let run = |id: usize| {
+                start.wait();
+                let mut lu = Lu::new(&s, Some(&rows), true).unwrap();
+                let mut values = s.k.clone();
+                for pass in 0..8 {
+                    let pos = rows.positions[(pass + id) % rows.ids.len()];
+                    values[pos] += 0.5;
+                    lu.factor(&s, &values, 0.02, (pass == 0).then_some(&s.k))
+                        .unwrap();
+                    let expected: Vec<_> = (0..n).map(|j| ((j + pass + id) % 11) as f64).collect();
+                    let rhs = s.multiply(&values, &expected);
+                    let x = lu.checked_solve(&s, &values, &rhs, None).unwrap();
+                    assert!(x.iter().zip(&expected).all(|(x, y)| (x - y).abs() < 1e-12));
+                    assert!(lu.stats().full_retry.is_none());
+                }
+                let g = lu.stats();
+                [
+                    g.plan_cache_hits,
+                    g.influence_cache_hits,
+                    g.influence_solves,
+                    u64::from(g.block_upload_bytes != 0),
+                ]
+            };
+            let readers: Vec<_> = (0..4).map(|i| scope.spawn(move || run(i))).collect();
+            readers
+                .into_iter()
+                .map(|t| t.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        let totals: [u64; 4] = std::array::from_fn(|i| results.iter().map(|r| r[i]).sum());
+        assert_eq!(totals, [3, 3, 1, 1]);
+    }
+
+    #[test]
+    fn shared_columns_require_the_same_row_ids_and_survive_the_builder() {
+        let mut a = Assembly::default();
+        let n = 8;
+        for i in 0..n {
+            a.add(&vec![(i, 1.)], &vec![(i, 1.)], 2. + i as f64, 0.);
+        }
+        let s = a.finish(&vec![String::new(); n]).unwrap();
+        s.plans.get_or_init(Plans::default);
+        // Same rank, different equations. A mismatched H would also cause
+        // these solves to fall back to a dense factor.
+        for (i, ids) in [vec![0, 2], vec![1, 3], vec![0, 2]].into_iter().enumerate() {
+            let rows = Rows::new(&s, ids.clone());
+            let mut lu = Lu::new(&s, Some(&rows), true).unwrap();
+            lu.factor(&s, &s.k, 1., Some(&s.k)).unwrap();
+            assert_eq!(
+                lu.stats().influence_solves + lu.stats().influence_cache_hits,
+                0
+            );
+            let mut values = s.k.clone();
+            for j in ids {
+                values[j] += (i + j + 1) as f64;
+            }
+            lu.factor(&s, &values, 1., None).unwrap();
+            let rhs = s.multiply(&values, &[1.; 8]);
+            let x = lu.checked_solve(&s, &values, &rhs, None).unwrap();
+            assert!(x.iter().all(|x| (x - 1.).abs() < 1e-13));
+            assert!(lu.stats().full_retry.is_none());
+            assert_eq!(lu.stats().plan_cache_hits, u64::from(i > 0));
+            assert_eq!(lu.stats().influence_cache_hits, u64::from(i == 2));
+            assert_eq!(lu.stats().influence_solves, u64::from(i != 2));
+            assert_eq!(lu.stats().cache_bytes_added > 0, i == 0);
+            assert_eq!(lu.stats().block_upload_bytes > 0, i == 0);
+        }
+    }
+
+    #[test]
     fn blocked_frame_exceeds_dense_limit_and_rejects_incomplete_updates() {
         let n = MAX_EQUATIONS + 5;
         let mut a = Assembly::default();
@@ -707,7 +807,8 @@ mod tests {
         }
         assert!(lu.stats().block_groups > 1);
         assert_eq!(lu.stats().plan_cache_hits, 1);
-        assert_eq!(lu.stats().influence_solves, 3);
+        assert_eq!(lu.stats().influence_solves, 2);
+        assert_eq!(lu.stats().influence_cache_hits, 1);
         assert_eq!(lu.stats().permutation_builds, 0);
         let mut invalid = s.k.clone();
         invalid[0] += 1.;

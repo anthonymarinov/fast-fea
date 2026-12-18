@@ -19,6 +19,7 @@ use faer::{
     Par, Side,
 };
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 // Keep the wide, branching end of the tree shallow to control inverse
 // fill. Deeper bands along the tail reduce dependent kernel launches.
@@ -57,35 +58,97 @@ impl Stage {
 
 struct Cached {
     elastic: Vec<f64>,
-    plan: Arc<Plan>,
+    operator: Arc<Operator>,
 }
 
-/// One gravity plan and one dynamic plan per multi-record model. Never
-/// share device allocations or nonlinear state. Compare every coefficient
-/// because damping and the integration step can differ between records.
 #[derive(Default)]
-pub struct Plans([Mutex<Option<Cached>>; 2]);
+enum Slot {
+    #[default]
+    Idle,
+    Prepared(Vec<f64>, Plan),
+    Claimed,
+    Resident(Cached),
+}
+
+/// Cache only immutable data for one compiled model. Gravity and the first
+/// dynamic matrix have separate slots. Other step sizes and damping values
+/// may use private operators without evicting either shared one.
+#[derive(Default)]
+pub struct Plans {
+    slots: [Mutex<Slot>; 2],
+    common_gravity: bool,
+}
 
 impl Plans {
-    fn get(&self, system: &System, elastic: &[f64], h: f64) -> Result<(Arc<Plan>, bool)> {
-        let mut slot = self.0[usize::from(h != 0.)]
+    pub fn for_suite(common_gravity: bool) -> Self {
+        Self {
+            common_gravity,
+            ..Self::default()
+        }
+    }
+
+    /// A worker waiting for another record's gravity solve can build one
+    /// CPU plan concurrently with device initialization. Prefer the dynamic
+    /// plan because its entire build can overlap gravity even on two workers.
+    /// Never wait for another helper, and never publish speculative errors.
+    pub fn prepare(&self, s: &System, dynamic: impl FnOnce() -> Vec<f64>) {
+        if !self.common_gravity {
+            return;
+        }
+        for i in [1, 0] {
+            let Ok(mut slot) = self.slots[i].try_lock() else {
+                continue;
+            };
+            if !matches!(*slot, Slot::Idle) {
+                continue;
+            }
+            *slot = Slot::Claimed;
+            let elastic = if i == 0 { s.k.clone() } else { dynamic() };
+            if elastic.iter().all(|v| v.is_finite()) {
+                if let Ok(plan) = Plan::new(s, &elastic) {
+                    *slot = Slot::Prepared(elastic, plan);
+                }
+            }
+            return;
+        }
+    }
+
+    fn get(
+        &self,
+        d: &mut Device,
+        system: &System,
+        elastic: &[f64],
+        h: f64,
+    ) -> Result<Arc<Operator>> {
+        let start = Instant::now();
+        let mut slot = self.slots[usize::from(h != 0.)]
             .lock()
             .map_err(|_| anyhow::anyhow!("sparse plan cache poisoned"))?;
-        if let Some(entry) = &*slot {
-            if elastic == entry.elastic {
-                return Ok((entry.plan.clone(), true));
+        d.stats.setup.cache_wait_s += start.elapsed().as_secs_f64();
+        if let Slot::Resident(entry) = &*slot {
+            if elastic == entry.elastic
+                && d.handle.stream().context() == entry.operator.ptr.stream().context()
+            {
+                d.stats.plan_cache_hits += 1;
+                return Ok(entry.operator.clone());
             }
-            // Cutbacks and alternative damping do not displace the main
-            // plan or block other workers while their plan is constructed.
             drop(slot);
-            return Ok((Arc::new(Plan::new(system, elastic)?), false));
+            return Operator::upload(d, system, elastic, false, None);
         }
-        let plan = Arc::new(Plan::new(system, elastic)?);
-        *slot = Some(Cached {
+        let prepared = match std::mem::replace(&mut *slot, Slot::Claimed) {
+            Slot::Prepared(key, plan) if elastic == key => Some(plan),
+            _ => None,
+        };
+        if h == 0. && self.common_gravity {
+            drop(slot);
+            return Operator::upload(d, system, elastic, false, prepared);
+        }
+        let operator = Operator::upload(d, system, elastic, true, prepared)?;
+        *slot = Slot::Resident(Cached {
             elastic: elastic.to_vec(),
-            plan: plan.clone(),
+            operator: operator.clone(),
         });
-        Ok((plan, false))
+        Ok(operator)
     }
 }
 
@@ -321,19 +384,90 @@ impl Plan {
     }
 }
 
+struct Influence {
+    ids: Vec<u32>,
+    columns: Arc<CudaSlice<f64>>,
+}
+
+struct Operator {
+    target: CudaSlice<u32>,
+    ptr: CudaSlice<u32>,
+    col: CudaSlice<u32>,
+    val: CudaSlice<f64>,
+    bands: usize,
+    stages: Vec<Stage>,
+    bytes: usize,
+    // Only shared operators retain H. Single records and off-grid anchors
+    // release it with the worker's current update.
+    influence: Option<Mutex<Option<Influence>>>,
+}
+
+impl Operator {
+    fn upload(
+        d: &mut Device,
+        system: &System,
+        elastic: &[f64],
+        shared: bool,
+        prepared: Option<Plan>,
+    ) -> Result<Arc<Self>> {
+        let plan = if let Some(plan) = prepared {
+            d.stats.setup.prepared_plans += 1;
+            plan
+        } else {
+            let start = Instant::now();
+            let plan = Plan::new(system, elastic)?;
+            d.stats.setup.plan_build_s += start.elapsed().as_secs_f64();
+            plan
+        };
+        let start = Instant::now();
+        let bytes = 4 * (plan.target.len() + plan.ptr.len()) + 12 * plan.val.len();
+        let s = d.handle.stream();
+        budget(bytes, s.context().mem_get_info()?.0)?;
+        let operator = Arc::new(Self {
+            target: s.clone_htod(&plan.target)?,
+            ptr: s.clone_htod(&plan.ptr)?,
+            col: s.clone_htod(&plan.col)?,
+            val: s.clone_htod(&plan.val)?,
+            bands: plan.bands,
+            stages: plan.stages,
+            bytes,
+            influence: shared.then(Mutex::default),
+        });
+        if shared {
+            // Publish only completed allocations and uploads. No subsequent
+            // stream can write the arrays, including on a failed analysis.
+            s.synchronize()?;
+            d.stats.cache_bytes_added += bytes;
+        }
+        d.stats.setup.block_upload_s += start.elapsed().as_secs_f64();
+        d.stats.block_upload_bytes += bytes as u64;
+        d.stats.host_to_device_bytes += bytes as u64;
+        Ok(operator)
+    }
+}
+
 pub(super) struct Blocks {
     rows_single: CudaFunction,
     coupling: CudaFunction,
     rows_many: CudaFunction,
     coupling_many: CudaFunction,
     n: u32,
-    target: CudaSlice<u32>,
-    ptr: CudaSlice<u32>,
-    col: CudaSlice<u32>,
-    val: CudaSlice<f64>,
+    max_cols: usize,
+    operator: Arc<Operator>,
     scratch: CudaSlice<f64>,
-    stages: Vec<Stage>,
     pub bytes: usize,
+}
+
+impl Drop for Blocks {
+    fn drop(&mut self) {
+        if self.operator.influence.is_some() {
+            // Finish every read of the shared operator and H before releasing
+            // this lease. This also covers early returns after a kernel launch.
+            // The allocations can be freed on a different worker's stream.
+            let s = self.scratch.stream();
+            s.context().record_err(s.synchronize());
+        }
+    }
 }
 
 impl Blocks {
@@ -349,21 +483,21 @@ impl Blocks {
             elastic.len() == system.k.len() && elastic.iter().all(|v| v.is_finite()),
             "invalid elastic anchor"
         );
-        let (plan, hit) = match system.plans.get() {
-            Some(cache) => cache.get(system, elastic, h)?,
-            None => (Arc::new(Plan::new(system, elastic)?), false),
+        let operator = match system.plans.get() {
+            Some(cache) => cache.get(d, system, elastic, h)?,
+            None => Operator::upload(d, system, elastic, false, None)?,
         };
-        d.stats.plan_cache_hits += u64::from(hit);
         let n = system.graph.ncols();
-        let upload = 4 * (plan.target.len() + plan.ptr.len()) + 12 * plan.val.len();
-        let bytes = upload + 8 * n * rank.max(1);
         let s = d.handle.stream();
-        budget(bytes, s.context().mem_get_info()?.0)?;
-        d.stats.host_to_device_bytes += upload as u64;
+        budget(8 * n, s.context().mem_get_info()?.0)?;
+        let mut bytes = 8 * n;
+        if operator.influence.is_none() {
+            bytes += operator.bytes;
+        }
         d.stats.allocated_bytes += bytes;
-        d.stats.block_groups = plan.bands;
-        d.stats.block_stages = plan.stages.len();
-        d.stats.block_entries = plan.val.len();
+        d.stats.block_groups = operator.bands;
+        d.stats.block_stages = operator.stages.len();
+        d.stats.block_entries = operator.val.len();
         d.stats.sparse_anchors += 1;
         Ok(Self {
             rows_single: module.load_function("frame_rows")?,
@@ -371,47 +505,111 @@ impl Blocks {
             rows_many: module.load_function("frame_rows_many")?,
             coupling_many: module.load_function("frame_coupling_many")?,
             n: n as u32,
-            target: s.clone_htod(&plan.target)?,
-            ptr: s.clone_htod(&plan.ptr)?,
-            col: s.clone_htod(&plan.col)?,
-            val: s.clone_htod(&plan.val)?,
-            scratch: s.alloc_zeros(n * rank.max(1))?,
-            stages: plan.stages.clone(),
+            max_cols: rank.max(1),
+            operator,
+            scratch: s.alloc_zeros(n)?,
             bytes,
         })
+    }
+
+    /// H depends only on the elastic operator and the ordered indices of
+    /// the unit loads. It does not depend on the active rows at this step.
+    pub fn influence(
+        &mut self,
+        d: &mut Device,
+        ids: &[u32],
+        initialize: impl FnOnce(&mut CudaSlice<f64>) -> Result<()>,
+    ) -> Result<Arc<CudaSlice<f64>>> {
+        let start = Instant::now();
+        let operator = self.operator.clone();
+        let mut slot = operator
+            .influence
+            .as_ref()
+            .map(|cache| cache.lock())
+            .transpose()
+            .map_err(|_| anyhow::anyhow!("influence cache poisoned"))?;
+        d.stats.setup.cache_wait_s += start.elapsed().as_secs_f64();
+        if let Some(Some(entry)) = slot.as_deref() {
+            if ids == entry.ids {
+                d.stats.influence_cache_hits += 1;
+                return Ok(entry.columns.clone());
+            }
+            // An alternate row selection cannot displace the primary set.
+            slot = None;
+        }
+        let start = Instant::now();
+        let count = self.n as usize * ids.len();
+        let bytes = 8 * count;
+        let s = d.handle.stream();
+        // One output and, for a batch, one temporary of the same size.
+        budget(
+            if ids.len() > 1 { 2 * bytes } else { bytes },
+            s.context().mem_get_info()?.0,
+        )?;
+        let mut columns = s.alloc_zeros(count)?;
+        initialize(&mut columns)?;
+        self.solve(&mut columns)?;
+        let columns = Arc::new(columns);
+        if let Some(mut slot) = slot {
+            s.synchronize()?;
+            *slot = Some(Influence {
+                ids: ids.to_vec(),
+                columns: columns.clone(),
+            });
+            d.stats.cache_bytes_added += bytes;
+        } else {
+            self.bytes += bytes;
+            d.stats.allocated_bytes += bytes;
+        }
+        d.stats.setup.influence_build_s += start.elapsed().as_secs_f64();
+        d.stats.influence_solves += 1;
+        Ok(columns)
     }
 
     pub fn solve(&mut self, rhs: &mut CudaSlice<f64>) -> Result<()> {
         let n = self.n;
         let cols = rhs.len() as u32 / n;
         ensure!(
-            cols > 0 && rhs.len() == (n * cols) as usize && rhs.len() <= self.scratch.len(),
+            cols > 0 && rhs.len() == (n * cols) as usize && cols as usize <= self.max_cols,
             "invalid blocked RHS"
         );
-        for stage in &self.stages {
+        // Only the builder needs a matrix-sized scratch buffer. No record
+        // retains it during Newton iterations, including the builder.
+        let mut batch;
+        let scratch = if cols > 1 {
+            batch = self.scratch.stream().alloc_zeros(rhs.len())?;
+            &mut batch
+        } else {
+            &mut self.scratch
+        };
+        let operator = &self.operator;
+        let stream = scratch.stream().clone();
+        for stage in &operator.stages {
             let kernel = match (cols > 1, stage.coupling) {
                 (true, true) => &self.coupling_many,
                 (true, false) => &self.rows_many,
                 (false, true) => &self.coupling,
                 (false, false) => &self.rows_single,
             };
-            let mut call = self.ptr.stream().launch_builder(kernel);
+            // Always launch on the consuming worker's stream. The operator
+            // may have been uploaded on another worker's stream.
+            let mut call = stream.launch_builder(kernel);
             call.arg(&n)
                 .arg(&stage.start)
                 .arg(&stage.rows)
                 .arg(&cols)
-                .arg(&self.target)
-                .arg(&self.ptr)
-                .arg(&self.col)
-                .arg(&self.val);
+                .arg(&operator.target)
+                .arg(&operator.ptr)
+                .arg(&operator.col)
+                .arg(&operator.val);
             if stage.reads_rhs() {
-                call.arg(&*rhs).arg(&mut self.scratch);
+                call.arg(&*rhs).arg(&mut *scratch);
             } else {
-                call.arg(&self.scratch).arg(&mut *rhs);
+                call.arg(&*scratch).arg(&mut *rhs);
             }
             // Each warp owns one physical output row in up to TILE
-            // columns. Stages are ordered on one stream. Coupling rows
-            // read solved groups and mutate only their own pending load.
+            // columns. Coupling rows read solved groups and mutate only
+            // their own pending load.
             unsafe {
                 call.launch(LaunchConfig {
                     grid_dim: (stage.rows.div_ceil(4), cols.div_ceil(TILE), 1),
@@ -492,6 +690,33 @@ mod tests {
             }
             let x = s.check_solution(&s.k, &load, rhs, None).unwrap();
             assert!(x.iter().zip(&expected).all(|(a, b)| (a - b).abs() < 1e-12));
+        }
+    }
+
+    #[test]
+    fn prepared_operators_are_rechecked_before_use() {
+        for same in [true, false] {
+            let s = branched_system();
+            let plans = s.plans.get_or_init(|| Plans::for_suite(true));
+            // The waiting record can have a different dynamic step size.
+            // Reject even a one-ULP discrepancy in its predicted operator.
+            plans.prepare(&s, || {
+                let mut base = s.k.clone();
+                if !same {
+                    base[0] = base[0].next_up();
+                }
+                base
+            });
+            plans.prepare(&s, || panic!("gravity uses the static matrix"));
+            let mut lu = super::super::Lu::new(&s, None, true).unwrap();
+            let rhs = vec![1.; s.graph.ncols()];
+            for h in [0., 0.02] {
+                lu.factor(&s, &s.k, h, Some(&s.k)).unwrap();
+                lu.checked_solve(&s, &s.k, &rhs, None).unwrap();
+            }
+            assert!(lu.stats().full_retry.is_none());
+            assert_eq!(lu.stats().setup.prepared_plans, 1 + u32::from(same));
+            assert_eq!(lu.stats().plan_cache_hits, 0);
         }
     }
 
