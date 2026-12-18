@@ -162,6 +162,49 @@ pub struct System {
     pub plans: std::sync::OnceLock<super::cuda::Plans>,
 }
 
+/// Fixed elastic and viscous operators for one record. Omit reserved
+/// nonlinear positions where both products are identically zero. Keep
+/// CSC accumulation order for both products, including mass coupling.
+pub struct Forces {
+    ptr: Vec<usize>,
+    terms: Vec<(usize, f64, f64)>,
+}
+
+impl Forces {
+    pub fn new(s: &System, damping: &[f64]) -> Self {
+        let count =
+            s.k.iter()
+                .zip(damping)
+                .filter(|&(k, c)| *k != 0. || *c != 0.)
+                .count();
+        let mut ptr = Vec::with_capacity(s.graph.ncols() + 1);
+        ptr.push(0);
+        let mut terms = Vec::with_capacity(count);
+        for j in 0..s.graph.ncols() {
+            for p in s.graph.col_range(j) {
+                if s.k[p] != 0. || damping[p] != 0. {
+                    terms.push((s.graph.row_idx()[p], s.k[p], damping[p]));
+                }
+            }
+            ptr.push(terms.len());
+        }
+        Self { ptr, terms }
+    }
+
+    pub fn apply(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let mut internal = vec![0.; q.len()];
+        let mut viscous = vec![0.; v.len()];
+        for (j, range) in self.ptr.windows(2).enumerate() {
+            let (u, vel) = (q[j], v[j]);
+            for &(i, k, c) in &self.terms[range[0]..range[1]] {
+                internal[i] += k * u;
+                viscous[i] += c * vel;
+            }
+        }
+        (internal, viscous)
+    }
+}
+
 impl System {
     /// Nodal mass occupies a small subset of the tangent graph. Preserve
     /// CSC order and all off-diagonal terms from the constraint transform.
@@ -303,6 +346,46 @@ mod tests {
         let x = [2., 100., -1.];
         assert_eq!(s.inertia(&x), [10., 0., -30.]);
         assert_eq!(s.inertia(&x), s.multiply(&s.m, &x));
+    }
+
+    #[test]
+    fn paired_forces_match_separate_products_bit_for_bit() {
+        let mut a = Assembly::default();
+        let dof = |i| vec![(i, 1.)];
+        for i in 0..5 {
+            a.add(&dof(i), &dof(i), 4., 1.);
+            for j in 0..5 {
+                a.reserve(&dof(i), &dof(j));
+            }
+        }
+        // Stiffness-only and mass-only couplings occupy different positions.
+        for i in [0, 2] {
+            a.add(&dof(i), &dof(1), 1., 0.);
+            a.add(&dof(1), &dof(i), 1., 0.);
+        }
+        let offset = vec![(1, 1.), (4, -2.)];
+        a.add(&offset, &offset, 0., 3.);
+        let s = a.finish(&vec![String::new(); 5]).unwrap();
+        for (alpha, beta) in [(0., 0.), (0.03, 0.), (0., 0.01), (0.03, 0.01)] {
+            let c: Vec<_> =
+                s.k.iter()
+                    .zip(&s.m)
+                    .map(|(k, m)| alpha * m + beta * k)
+                    .collect();
+            let forces = Forces::new(&s, &c);
+            assert_eq!(forces.terms.len(), if alpha == 0. { 9 } else { 11 });
+            for scale in [0., 1., 1e-30, 1e17] {
+                let q = [scale, 1., -scale, -0., 0.25];
+                let v = [-scale, -1., scale, 0.5, -0.4];
+                let (f, d) = forces.apply(&q, &v);
+                for (got, want) in [(f, s.multiply(&s.k, &q)), (d, s.multiply(&c, &v))] {
+                    assert_eq!(got.len(), want.len());
+                    for (a, b) in got.iter().zip(want) {
+                        assert_eq!(a.to_bits(), b.to_bits());
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -369,6 +369,21 @@ fn check_record(result: &Value, target: &Value, input: &Value) {
     let steps = input["ground_xy_m_s2"].as_array().unwrap().len();
     let times = result["time_s"].as_array().unwrap();
     assert_eq!(times.len(), steps);
+    assert_eq!(result["energy"].as_array().unwrap().len(), steps);
+    for key in ["joints", "story_shears", "springs"] {
+        let channels = |value: &Value| value[key].as_object().map_or(0, |map| map.len());
+        assert_eq!(channels(result), channels(target), "mismatched {key}");
+    }
+    for value in [result, target] {
+        assert_eq!(
+            value["joints"].as_object().unwrap().len(),
+            input["watch"].as_array().unwrap().len()
+        );
+        assert_eq!(
+            value["drifts"].as_array().unwrap().len(),
+            input["drifts"].as_array().unwrap().len()
+        );
+    }
     for (i, t) in times.iter().enumerate() {
         check(t, i as f64 * input["dt_s"].as_f64().unwrap(), 1e-12);
         check(&result["energy"][i]["balance_j"], 0., 1e-5);
@@ -392,6 +407,7 @@ fn check_record(result: &Value, target: &Value, input: &Value) {
     }
     for (i, drifts) in target["drifts"].as_array().unwrap().iter().enumerate() {
         let got = &result["drifts"][i];
+        assert_eq!(got["nodes"], input["drifts"][i]);
         compare(&got["xy"], drifts, 1e-10);
         for d in 0..2 {
             let (pos, val) = (0..steps)
@@ -450,6 +466,10 @@ fn check_hinges(model: &Value, record: &Value, target: &Value) -> usize {
         let mut dissipated = 0.;
         let mut previous = 0.;
         let mut signs = [false; 2];
+        assert_eq!(
+            target["springs"][id].as_array().unwrap().len(),
+            record["time_s"].as_array().unwrap().len()
+        );
         // Infer plastic work from the independent Steel01 deformation and stress.
         for key in ["rotation_rad", "moment_nm", "dissipated_j"] {
             assert_eq!(
