@@ -52,11 +52,11 @@ def references(args, model, cases):
     return saved
 
 
-def run(args, folder, backend, workers, cases, targets):
+def run(args, binary, folder, backend, workers, cases, targets):
     start = time.perf_counter()
     subprocess.run(
         [
-            args.binary,
+            binary,
             "--analysis",
             "structure",
             "--backend",
@@ -135,6 +135,9 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/fast-fea")
+    parser.add_argument(
+        "--baseline-binary", type=Path, help="Rotate a second build into each trial"
+    )
     parser.add_argument("--stories", type=int, default=12)
     parser.add_argument("--bays", type=int, default=6)
     parser.add_argument("--repeat", type=int, default=3)
@@ -176,11 +179,19 @@ def main():
         ).hexdigest(),
         "runs": [],
     }
-    trials = [(backend, w) for w in args.workers for backend in ("cpu", "cuda")]
+    builds = {"current": args.binary}
+    if args.baseline_binary:
+        builds["baseline"] = args.baseline_binary
+        report["baseline_sha256"] = hashlib.sha256(args.baseline_binary.read_bytes()).hexdigest()
+    trials = [
+        (build, backend, w) for w in args.workers for build in builds for backend in ("cpu", "cuda")
+    ]
     for i in range(args.repeat):
-        for backend, workers in trials:
-            folder = args.out / f"run-{i}-{backend}-{workers}"
-            report["runs"].append(run(args, folder, backend, workers, cases, ref["responses"]))
+        for build, backend, workers in trials:
+            prefix = "baseline-" if build == "baseline" else ""
+            folder = args.out / f"{prefix}run-{i}-{backend}-{workers}"
+            result = run(args, builds[build], folder, backend, workers, cases, ref["responses"])
+            report["runs"].append(dict(result, build=build))
         trials.append(trials.pop(0))
     path = args.out / "results.json"
     path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
