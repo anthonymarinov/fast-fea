@@ -65,6 +65,7 @@ def submissions(db, gpu):
             for api in (
                 "cuLaunchKernel",
                 "cuGraphLaunch",
+                "cuGraphAddKernelNode",
                 "cuGraphInstantiateWithFlags",
                 "cuStreamSynchronize",
                 "cuMemcpyDtoHAsync",

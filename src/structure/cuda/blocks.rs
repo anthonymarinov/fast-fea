@@ -1,11 +1,10 @@
 //! Sparse triangular solves for the symmetric elastic effective matrix.
 //! Only the diagonal blocks of the *triangular factor* are inverted. All
 //! couplings between blocks are retained, including fill after reordering.
+mod graph;
 use super::{budget, Device, Stats, System};
 use anyhow::{ensure, Context, Result};
-use cudarc::driver::{
-    sys, CudaFunction, CudaGraph, CudaModule, CudaSlice, DevicePtr, LaunchConfig, PushKernelArg,
-};
+use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, DevicePtr, LaunchConfig, PushKernelArg};
 use faer::{
     dyn_stack::{MemBuffer, MemStack},
     sparse::{
@@ -20,6 +19,7 @@ use faer::{
     },
     Par, Side,
 };
+use graph::CorrectionGraph;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -50,6 +50,14 @@ struct Stage {
 }
 
 impl Stage {
+    fn config(self, cols: u32) -> LaunchConfig {
+        LaunchConfig {
+            grid_dim: (self.rows.div_ceil(4), cols.div_ceil(TILE), 1),
+            block_dim: (128, 1, 1),
+            shared_mem_bytes: 0,
+        }
+    }
+
     // Forward substitution consumes rhs and writes scratch. Backward
     // substitution consumes scratch and writes rhs. A coupling operates
     // in the opposite direction, updating the current load in place.
@@ -449,8 +457,8 @@ impl Operator {
 }
 
 pub(super) struct Blocks {
-    graph: Option<(sys::CUdeviceptr, CudaGraph)>,
-    capture: bool,
+    graph: Option<CorrectionGraph>,
+    use_graph: bool,
     pending: Vec<f64>,
     rows_single: CudaFunction,
     coupling: CudaFunction,
@@ -507,7 +515,7 @@ impl Blocks {
         Ok(Self {
             graph: None,
             pending: Vec::new(),
-            capture: h != 0. && operator.stages.len() > 2,
+            use_graph: h != 0. && operator.stages.len() > 2,
             rows_single: module.load_function("frame_rows")?,
             coupling: module.load_function("frame_coupling")?,
             rows_many: module.load_function("frame_rows_many")?,
@@ -583,7 +591,7 @@ impl Blocks {
         buffer: &mut CudaSlice<f64>,
         stats: &mut Stats,
     ) -> Result<()> {
-        if self.capture {
+        if self.use_graph {
             self.pending.clear();
             self.enqueue(rhs, buffer, stats)?;
             self.pending.extend_from_slice(rhs);
@@ -622,9 +630,9 @@ impl Blocks {
             buffer.len() == self.n as usize && Arc::ptr_eq(buffer.stream(), stream),
             "invalid CUDA correction buffer"
         );
-        if let Some((ptr, _)) = &self.graph {
+        if let Some(graph) = &self.graph {
             ensure!(
-                buffer.device_ptr(stream).0 == *ptr,
+                buffer.device_ptr(stream).0 == graph.rhs,
                 "CUDA correction buffer changed"
             );
         }
@@ -647,18 +655,11 @@ impl Blocks {
         let stream = self.scratch.stream().clone();
         stream.memcpy_htod(rhs, buffer)?;
         stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
-        if self.capture && self.graph.is_none() {
-            // Only our own kernels, no allocation, synchronization or calls
-            // to other streams. Always end the capture, including on error.
-            let ptr = buffer.device_ptr(&stream).0;
-            stream.begin_capture(sys::CUstreamCaptureMode::CU_STREAM_CAPTURE_MODE_THREAD_LOCAL)?;
-            let recording = self.solve(buffer);
-            let graph = stream.end_capture(sys::CUgraphInstantiate_flags(0));
-            recording?;
-            self.graph = Some((ptr, graph?.context("empty CUDA correction graph")?));
+        if self.use_graph && self.graph.is_none() {
+            self.graph = Some(CorrectionGraph::new(self, buffer)?);
             stats.graph_builds += 1;
         }
-        if let Some((_, graph)) = &self.graph {
+        if let Some(graph) = &self.graph {
             graph.launch()?;
             stats.graph_launches += 1;
         } else {
@@ -713,11 +714,7 @@ impl Blocks {
             // columns. Coupling rows read solved groups and mutate only
             // their own pending load.
             unsafe {
-                call.launch(LaunchConfig {
-                    grid_dim: (stage.rows.div_ceil(4), cols.div_ceil(TILE), 1),
-                    block_dim: (128, 1, 1),
-                    shared_mem_bytes: 0,
-                })?;
+                call.launch(stage.config(cols))?;
             }
         }
         Ok(())
