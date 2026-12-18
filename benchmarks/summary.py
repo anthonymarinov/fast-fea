@@ -24,6 +24,8 @@ def grouped(report, case):
 
 
 def compatible(run, base):
+    if run.get('analysis', 'static') != base.get('analysis', 'static'):
+        raise ValueError('incompatible analysis')
     for key in ['threads', 'increments', 'tol', 'mu', 'bulk']:
         if run[key] != base[key]:
             raise ValueError(f'incompatible {key}')

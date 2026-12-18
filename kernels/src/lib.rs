@@ -202,3 +202,81 @@ pub unsafe extern "ptx-kernel" fn reduce(n: u32, minimum: u32, src: *const f64, 
         *dst.add(warp) = v;
     }
 }
+
+use mechanics::dynamics::{Element, Node, Step, Totals};
+
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn dynamic_init(
+    g: Grid,
+    density: f64,
+    rate: f64,
+    u: *mut V,
+    nodes: *mut Node,
+) {
+    let i = thread();
+    if i < g.nodes() {
+        (*u.add(i), *nodes.add(i)) = g.initial(i, density, rate);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn dynamic_stress(
+    g: Grid,
+    first: u32,
+    u: *const V,
+    elements: *mut Element,
+) {
+    let e = thread();
+    if e < g.elements() {
+        g.update_element(
+            e,
+            from_raw_parts(u, g.nodes()),
+            &mut *elements.add(e),
+            first != 0,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn dynamic_advance(
+    g: Grid,
+    step: Step,
+    elements: *const Element,
+    u: *mut V,
+    nodes: *mut Node,
+    samples: *mut Totals,
+) {
+    let i = thread();
+    if i < g.nodes() {
+        let totals = g.advance_node(
+            i,
+            &mut *u.add(i),
+            &mut *nodes.add(i),
+            from_raw_parts(elements, g.elements()),
+            step,
+        );
+        if step.sample != 0 {
+            *samples.add(i) = totals;
+        }
+    }
+}
+
+// Adjacent lanes read adjacent nodes. Only the sampled histories need a reduction.
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn dynamic_reduce(
+    count: u32,
+    groups: u32,
+    samples: *const Totals,
+    partial: *mut Totals,
+) {
+    let i = thread();
+    if i < groups as usize {
+        let mut total = Totals::EMPTY;
+        let mut j = i;
+        while j < count as usize {
+            total = total.combine(*samples.add(j));
+            j += groups as usize;
+        }
+        *partial.add(i) = total;
+    }
+}

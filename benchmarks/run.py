@@ -15,6 +15,7 @@ import time
 import numpy as np
 from calculix_ref import read_dat, write_deck
 from problem import BULK, MU, cube, lift
+from transient import CASES as TRANSIENT_CASES, transient_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {'twist': (.55, 32), 'compression': (.16, 28)}
@@ -28,7 +29,7 @@ def command_output(cmd):
         return ''
 
 
-def independent_physics(points, tets, u):
+def assemble(points, tets, u):
     """Integrate the energy and assemble Piola tractions from the exported field."""
     force = np.zeros_like(u)
     energy = 0.
@@ -55,6 +56,11 @@ def independent_physics(points, tets, u):
         nodal = vol[:, None, None] * (grad @ P.transpose(0, 2, 1))
         for a in range(4):
             np.add.at(force, nodes[:, a], nodal[:, a])
+    return energy, min_j, force
+
+
+def independent_physics(points, tets, u):
+    energy, min_j, force = assemble(points, tets, u)
     right = points[:, 0] == 1
     arm = (points+u)[right] - [1, .5, .5]
     return dict(energy=float(energy), min_j=min_j, reaction=force[right].sum(axis=0).tolist(),
@@ -72,7 +78,18 @@ def checked(test, message):
 
 
 def run(args):
+    transient = args.analysis == 'transient'
+    cases = TRANSIENT_CASES if transient else CASES
+    if args.steps is None:
+        args.steps = 256 if transient else 2
+    if args.cases is None:
+        args.cases = ','.join(cases) if transient else 'compression,twist'
+    if args.solvers is None:
+        args.solvers = 'cpu,cuda,cpu1' if transient else 'cpu,cuda,ngsolve-cg,calculix-cg,cpu1'
     solvers = args.solvers.split(',')
+    checked(set(args.cases.split(',')) <= cases.keys(), 'unknown case for this analysis')
+    if transient:
+        checked(set(solvers) <= {'cpu', 'cpu1', 'cuda'}, 'transient solvers are cpu, cpu1 and cuda')
     checked(len(solvers) == len(set(solvers)) and set(solvers) <= set(SOLVERS), 'unknown/duplicate solver')
     checked(solvers[0] == 'cpu', 'first solver must be cpu for the accuracy anchor')
     checked(args.repeats > 0 and args.steps > 0 and args.threads > 0, 'positive runs/increments/threads required')
@@ -91,7 +108,7 @@ def run(args):
     run_dir = args.work.resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
     cpu = re.search(r'^model name\s*:\s*(.*)$', Path('/proc/cpuinfo').read_text(), re.M)
-    result = dict(host=dict(cpu=cpu.group(1), affinity=sorted(os.sched_getaffinity(0)), os=platform.platform(),
+    result = dict(analysis=args.analysis, host=dict(cpu=cpu.group(1), affinity=sorted(os.sched_getaffinity(0)), os=platform.platform(),
                             gpu=command_output(['nvidia-smi', '--query-gpu=name,driver_version,memory.total',
                                                 '--format=csv,noheader']),
                             rust=command_output(['rustc', '-V']), device_rust=command_output(['rustc','+' + os.environ.get('FEA_NIGHTLY','nightly'),'-V']),
@@ -102,11 +119,11 @@ def run(args):
                   mu=MU, bulk=BULK, timing='fresh process wall, with field output; no build, deck generation, or postprocessing',
                   case_order=args.cases.split(','), cases={})
     for case in args.cases.split(','):
-        load, default_n = CASES[case]
+        load, default_n = cases[case]
         n = args.n or default_n
         points, tets = cube(n)
         nn = len(points)
-        directory = run_dir / f'{case}-{n}'
+        directory = run_dir / f'transient-{case}-{n}' if transient else run_dir / f'{case}-{n}'
         directory.mkdir(exist_ok=True)
         for name in solvers:
             if name.startswith('calculix'):
@@ -114,7 +131,8 @@ def run(args):
         data = result['cases'][case] = dict(n=n, elements=len(tets), dofs=3*nn, load=load, samples=[])
         reference = obs_ref = None
         fixed = (points[:, 0] == 0) | (points[:, 0] == 1)
-        prescribed = lift(points[fixed], case, load)
+        if not transient:
+            prescribed = lift(points[fixed], case, load)
         # Rotate the order after the first round to spread cache and thermal effects.
         for rep in range(args.repeats):
             order = solvers[rep % len(solvers):] + solvers[:rep % len(solvers)]
@@ -122,6 +140,12 @@ def run(args):
                 field = directory/f'{solver}.txt'
                 common = ['--case', case, '--n', str(n), '--steps', str(args.steps),
                           '--load', str(load), '--tol', str(args.tol), '--field', str(field)]
+                if transient:
+                    velocity = directory/f'{solver}-velocity.txt'
+                    common.extend(['--analysis', 'transient', '--duration', '1',
+                                   '--velocity-field', str(velocity)])
+                    if case in ('compression', 'twist'):
+                        common.extend(['--ramp-time', '0.5'])
                 if solver.startswith('calculix'):
                     cmd = [ccx, solver]
                     for suffix in ['dat', 'sta']:
@@ -149,30 +173,41 @@ def run(args):
                     raw = json.loads(log.read_text().strip().splitlines()[-1])
                 checked(u.shape==(nn,3) and np.isfinite(u).all(), 'invalid solution field')
                 obs = independent_physics(points,tets,u)
-                if reference is None:
-                    reference, obs_ref = u, obs
-                error = dict(field_rel_l2=relative(u,reference),
-                             field_max_abs=float(np.max(np.linalg.norm(u-reference,axis=1))),
-                             energy_rel=relative(obs['energy'],obs_ref['energy']),
-                             reaction_rel=relative(obs['reaction'],obs_ref['reaction']),
-                             reported_reaction_rel=relative(raw['reaction'],obs_ref['reaction']))
-                if 'energy' in raw:
-                    checked(relative(raw['energy'],obs['energy']) < 1e-8, 'reported energy mismatch')
-                error['boundary_max_abs'] = float(np.max(np.abs(u[fixed]-prescribed)))
-                error['free_field_rel_l2'] = relative(u[~fixed],reference[~fixed])
-                if case=='twist':
-                    error['torque_rel'] = relative(obs['torque_x'],obs_ref['torque_x'])
-                # The CalculiX .dat field is rounded to seven significant digits.
-                residual_limit = 2e-5 if solver.startswith('calculix') else 1.02*args.tol*MU/n+1e-13
-                checked(obs['free_residual'] <= residual_limit, f'{solver} free equilibrium residual too large')
-                checked(error['boundary_max_abs'] < (8e-8 if solver.startswith('calculix') else 1e-12),
-                        f'{solver} prescribed displacement mismatch')
-                limit = {'ngsolve':2e-6,'calculix':2e-5}.get(solver.split('-')[0],2e-9)
-                checked(error['field_rel_l2'] < limit and error['free_field_rel_l2'] < limit and
-                        error['field_max_abs'] < limit*max(np.linalg.norm(reference, axis=1)) and
-                        error.get('torque_rel',0.) < 5*limit and error['energy_rel'] < limit and
-                        max(error['reaction_rel'],error['reported_reaction_rel']) < 5*limit,
-                        f'{solver} accuracy gate failed: {error}')
+                if transient:
+                    v = np.loadtxt(velocity)
+                    obs.pop('free_residual')  # The free nodes generally have nonzero acceleration.
+                    obs.update(transient_checks(case, points, tets, u, v, raw, obs, args.steps, load))
+                    if reference is None:
+                        reference, velocity_ref = u, v
+                    error = dict(field_rel_l2=relative(u, reference), velocity_rel_l2=relative(v, velocity_ref))
+                    checked(max(error.values()) < 1e-8, f'{solver} transient field mismatch {error}')
+                    # The full time history is in the per-run log.
+                    raw['final'] = raw.pop('history')[-1]
+                else:
+                    if reference is None:
+                        reference, obs_ref = u, obs
+                    error = dict(field_rel_l2=relative(u,reference),
+                                 field_max_abs=float(np.max(np.linalg.norm(u-reference,axis=1))),
+                                 energy_rel=relative(obs['energy'],obs_ref['energy']),
+                                 reaction_rel=relative(obs['reaction'],obs_ref['reaction']),
+                                 reported_reaction_rel=relative(raw['reaction'],obs_ref['reaction']))
+                    if 'energy' in raw:
+                        checked(relative(raw['energy'],obs['energy']) < 1e-8, 'reported energy mismatch')
+                    error['boundary_max_abs'] = float(np.max(np.abs(u[fixed]-prescribed)))
+                    error['free_field_rel_l2'] = relative(u[~fixed],reference[~fixed])
+                    if case=='twist':
+                        error['torque_rel'] = relative(obs['torque_x'],obs_ref['torque_x'])
+                    # The CalculiX .dat field is rounded to seven significant digits.
+                    residual_limit = 2e-5 if solver.startswith('calculix') else 1.02*args.tol*MU/n+1e-13
+                    checked(obs['free_residual'] <= residual_limit, f'{solver} free equilibrium residual too large')
+                    checked(error['boundary_max_abs'] < (8e-8 if solver.startswith('calculix') else 1e-12),
+                            f'{solver} prescribed displacement mismatch')
+                    limit = {'ngsolve':2e-6,'calculix':2e-5}.get(solver.split('-')[0],2e-9)
+                    checked(error['field_rel_l2'] < limit and error['free_field_rel_l2'] < limit and
+                            error['field_max_abs'] < limit*max(np.linalg.norm(reference, axis=1)) and
+                            error.get('torque_rel',0.) < 5*limit and error['energy_rel'] < limit and
+                            max(error['reaction_rel'],error['reported_reaction_rel']) < 5*limit,
+                            f'{solver} accuracy gate failed: {error}')
                 sample = dict(solver=solver, repeat=rep+1, wall_s=wall, output=raw, independently_integrated=obs, error=error)
                 data['samples'].append(sample)
                 tmp = output.with_suffix('.tmp')
@@ -187,11 +222,12 @@ if __name__ == '__main__':
     p.add_argument('--ccx',default='ccx')
     p.add_argument('--threads',type=int,default=8)
     p.add_argument('--cpus',help='comma-separated logical CPUs for inherited affinity')
-    p.add_argument('--cases',default='compression,twist')
-    p.add_argument('--solvers',default='cpu,cuda,ngsolve-cg,calculix-cg,cpu1')
+    p.add_argument('--analysis',choices=['static','transient'],default='static')
+    p.add_argument('--cases',help='comma-separated load cases')
+    p.add_argument('--solvers',help='comma-separated solvers with cpu first')
     p.add_argument('--n',type=int,help='override both standard mesh sizes')
     p.add_argument('--repeats',type=int,default=3)
-    p.add_argument('--steps',type=int,default=2)
+    p.add_argument('--steps',type=int,help='load increments (static 2) or time steps (transient 256)')
     p.add_argument('--tol',type=float,default=1e-11,
                    help='nonlinear tolerance for the Rust and NGSolve comparison solves')
     p.add_argument('--out',type=Path,default=ROOT/'runs/results.json')

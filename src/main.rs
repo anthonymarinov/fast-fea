@@ -2,9 +2,10 @@ mod cpu;
 #[cfg(feature = "cuda")]
 mod gpu;
 mod solver;
+mod transient;
 use anyhow::{ensure, Result};
 use clap::{Parser, ValueEnum};
-use mechanics::{Case, Grid};
+use mechanics::{Case, Grid, V};
 use solver::{solve, Controls};
 use std::{
     fs::File,
@@ -19,6 +20,12 @@ enum Problem {
     Compression,
     Patch,
     Manufactured,
+    Vibration,
+}
+#[derive(Clone, Copy, ValueEnum)]
+enum Analysis {
+    Static,
+    Transient,
 }
 #[derive(Clone, Copy, ValueEnum)]
 enum Mode {
@@ -26,20 +33,26 @@ enum Mode {
     Cuda,
 }
 #[derive(Parser)]
-#[command(version, about = "Finite-strain 3D tetrahedral equilibrium solver")]
+#[command(version, about = "Finite-strain 3D tetrahedral solid mechanics")]
 struct Args {
     #[arg(long, value_enum, default_value = "cpu")]
     backend: Mode,
-    #[arg(long, value_enum, default_value = "twist")]
-    case: Problem,
+    #[arg(long, value_enum, default_value = "static")]
+    analysis: Analysis,
+    /// Defaults to twist for static solves and vibration for transients.
+    #[arg(long, value_enum)]
+    case: Option<Problem>,
+    #[command(flatten)]
+    transient: transient::Options,
     /// Subdivisions along each side of the unit cube.
     #[arg(long, default_value_t = 12)]
     n: u32,
-    /// Twist angle in radians, shortening fraction, or shear amplitude.
+    /// Twist angle in radians, shortening fraction, shear amplitude, or initial vibration amplitude.
     #[arg(long, allow_negative_numbers = true)]
     load: Option<f64>,
-    #[arg(long, default_value_t = 2)]
-    steps: usize,
+    /// Static load increments (default 2) or exact number of transient steps.
+    #[arg(long)]
+    steps: Option<usize>,
     #[arg(long)]
     threads: Option<usize>,
     #[arg(long, default_value_t = 1.)]
@@ -68,7 +81,7 @@ fn main() -> Result<()> {
         "element count exceeds the 32-bit kernel indexing range"
     );
     ensure!(
-        a.steps > 0 && a.max_cg > 0 && a.max_newton > 0,
+        a.steps != Some(0) && a.max_cg > 0 && a.max_newton > 0,
         "iteration limits and increments must be positive"
     );
     ensure!(
@@ -78,7 +91,12 @@ fn main() -> Result<()> {
             && a.cg_tol < 1.,
         "moduli and tolerances must be finite and positive, cg-tol < 1"
     );
-    let (case, default_load) = match a.case {
+    let problem = a.case.unwrap_or(match a.analysis {
+        Analysis::Static => Problem::Twist,
+        Analysis::Transient => Problem::Vibration,
+    });
+    let (case, default_load) = match problem {
+        Problem::Vibration => (Case::Vibration, 0.001),
         Problem::Twist => (Case::Twist, 0.55),
         Problem::Compression => (Case::Compression, 0.16),
         Problem::Patch => (Case::Patch, 0.25),
@@ -95,15 +113,8 @@ fn main() -> Result<()> {
         sin: load.sin(),
         cos_minus_one: load.cos() - 1.,
     };
-    let controls = Controls {
-        steps: a.steps,
-        max_cg: a.max_cg,
-        max_newton: a.max_newton,
-        tol: a.tol,
-        cg_tol: a.cg_tol,
-    };
     let start = Instant::now();
-    let (report, u) = match a.backend {
+    let threads = match a.backend {
         Mode::Cpu => {
             let threads = a
                 .threads
@@ -112,6 +123,48 @@ fn main() -> Result<()> {
             rayon::ThreadPoolBuilder::new()
                 .num_threads(threads)
                 .build_global()?;
+            threads
+        }
+        Mode::Cuda => 0,
+    };
+    if matches!(a.analysis, Analysis::Transient) {
+        let plan = transient::Plan::new(g, a.steps, &a.transient)?;
+        if let (Some(u), Some(v)) = (&a.field, &a.transient.velocity_field) {
+            ensure!(u != v, "displacement and velocity output paths must differ");
+        }
+        let solution = match a.backend {
+            Mode::Cpu => {
+                let b = transient::Cpu::new(g, &plan);
+                transient::solve(b, g, plan, "cpu", threads, start.elapsed().as_secs_f64())?
+            }
+            Mode::Cuda => {
+                #[cfg(feature = "cuda")]
+                {
+                    let b = gpu::TransientGpu::new(g, &plan)?;
+                    transient::solve(b, g, plan, "cuda", 0, start.elapsed().as_secs_f64())?
+                }
+                #[cfg(not(feature = "cuda"))]
+                anyhow::bail!("CUDA backend requires cargo build --release --features cuda")
+            }
+        };
+        write_field(a.field, solution.u)?;
+        write_field(a.transient.velocity_field, solution.v)?;
+        println!("{}", serde_json::to_string(&solution.report)?);
+        return Ok(());
+    }
+    ensure!(
+        !a.transient.is_set() && !matches!(case, Case::Vibration),
+        "vibration and transient options require --analysis transient"
+    );
+    let controls = Controls {
+        steps: a.steps.unwrap_or(2),
+        max_cg: a.max_cg,
+        max_newton: a.max_newton,
+        tol: a.tol,
+        cg_tol: a.cg_tol,
+    };
+    let (report, u) = match a.backend {
+        Mode::Cpu => {
             let mut b = cpu::Cpu::new(g);
             solve(
                 &mut b,
@@ -139,13 +192,18 @@ fn main() -> Result<()> {
             anyhow::bail!("CUDA backend requires cargo build --release --features cuda")
         }
     };
-    if let Some(path) = a.field {
+    write_field(a.field, u)?;
+    println!("{}", serde_json::to_string(&report)?);
+    Ok(())
+}
+
+fn write_field(path: Option<PathBuf>, u: Vec<V>) -> Result<()> {
+    if let Some(path) = path {
         let mut out = BufWriter::new(File::create(path)?);
         for v in u {
             writeln!(out, "{:.16e} {:.16e} {:.16e}", v.0[0], v.0[1], v.0[2])?;
         }
         out.flush()?;
     }
-    println!("{}", serde_json::to_string(&report)?);
     Ok(())
 }

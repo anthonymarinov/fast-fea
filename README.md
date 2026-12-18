@@ -2,7 +2,7 @@
 
 # fast-fea
 
-A Rust prototype for quasi-static, finite-strain solid mechanics. The CPU backend uses Rayon. The NVIDIA backend compiles Rust kernels to PTX and keeps the nonlinear state, stiffness, and Krylov vectors on the GPU. Both use FP64 and the same element and constitutive code.
+A Rust prototype for quasi-static equilibrium and explicit transient dynamics of finite-strain solids. The CPU backend uses Rayon. The NVIDIA backend compiles Rust kernels to PTX and keeps the nonlinear state, stiffness, and Krylov vectors on the GPU. Both use FP64 and the same element and constitutive code.
 
 [Measured benchmarks](benchmarks/RESULTS.md) · [Benchmark runner](benchmarks/run.py) · [Assembly and material model](crates/mechanics/src/lib.rs)
 
@@ -23,7 +23,35 @@ cargo build --release --locked --features cuda
 target/release/fast-fea --backend cuda --case twist --n 32 --load 0.55 --steps 2 --field twist.txt
 ```
 
-Each solve prints JSON with strain energy, support reactions, torque about the current end-face centerline, minimum element Jacobian, free residual norm, iteration counts, and setup and solve times. The optional field file has one whitespace-separated displacement triple per node, with zero-based row index `ix + (n+1)*(iy + (n+1)*iz)`. Coordinates in the reference configuration are `(ix,iy,iz)/n`. The process exits with an error on failed convergence. Use `--help` for solver controls.
+Each equilibrium solve prints JSON with strain energy, support reactions, torque about the current end-face centerline, minimum element Jacobian, free residual norm, iteration counts, and setup and solve times. The optional field file has one whitespace-separated displacement triple per node, with zero-based row index `ix + (n+1)*(iy + (n+1)*iz)`. Coordinates in the reference configuration are `(ix,iy,iz)/n`. The process exits with an error on failed convergence. Use `--help` for solver controls.
+
+## Run a transient
+
+Select `--analysis transient` with either backend. The default case is a vibrating, laterally guided unit bar. Static solves still default to twist and two load increments.
+
+```sh
+# Free vibration from rest, with one history sample per time step
+target/release/fast-fea --analysis transient --case vibration --n 12 --density 1 --duration 1 --steps 200 --sample-every 1 --threads 8
+# Compress over half the run, hold the ends, and export both terminal fields
+target/release/fast-fea --analysis transient --backend cuda --case compression --n 32 --load 0.06 --ramp-time 0.5 --duration 1 --steps 256 --field u.txt --velocity-field v.txt
+# Exact constant-rate shear with initial velocity throughout the cube
+target/release/fast-fea --analysis transient --case patch --n 8 --load 0.25 --duration 1 --dt 0.01
+```
+
+| Case | Initial condition and drive |
+|---|---|
+| `vibration` | Rest with axial displacement $u_x=A\sin(\pi x)$, both ends fixed and rollers preventing normal motion on the lateral faces. The default amplitude is 0.001. |
+| `patch` | All faces follow $u_y=Axt/T$. Initial velocity $v_y=Ax/T$ throughout gives an exact finite simple shear with zero acceleration. |
+| `compression`, `twist` | The bonded end displacements follow a smooth quintic ramp, then hold. The lateral faces are free. `--ramp linear` instead drives the prescribed displacement at constant rate throughout the run, starting the free nodes at rest. |
+
+`--load` sets $A$ for vibration and shear, the shortening fraction for compression, or the final angle in radians for twist. Twist scales the final Cartesian displacement of the end nodes. The smooth ramp uses $10s^3-15s^4+6s^5$ with $s=\min(t/t_r,1)$ and `--ramp-time` defaults to the duration. Use consistent units for density, moduli and time on the unit cube.
+
+- Give any two of `--duration`, `--steps` and `--dt`. A duration and step count set an exact uniform grid. A duration and maximum step size give $N=\lceil T/\Delta t\rceil$ equal steps ending at $T$. A step size and count set $T=N\Delta t$. The default duration is 1.
+- With the step size and count omitted, the driver uses a reference limit of $0.35h/\sqrt{(K+4\mu/3)/\rho}$ with $h=1/n$. It rejects a larger actual step. This estimate uses the undeformed material. Severe distortion or rapidly changing loads may require finer steps. The driver checks for inversion throughout the run and reports failure at the next sample.
+- The JSON `history` includes time zero, every `--sample-every` steps and the exact terminal state. The default stride is $\lceil N/100\rceil$. Each sample includes the displacement and integer-time velocity at grid index $(\lfloor n/2\rfloor,\lfloor n/2\rfloor,\lfloor n/2\rfloor)$, the resultant reaction and axial torque at $x=1$ including boundary inertia, the running minimum Jacobian, kinetic and strain energies, and boundary work. `energy_balance` is the change in total mechanical energy minus external work.
+- `--field` and `--velocity-field` write separate final displacement and velocity files in x-fastest order. The initial and terminal samples use the physical velocities at those times.
+
+The explicit integrator assigns one quarter of each reference tetrahedron's mass to each vertex. It evaluates first Piola stress once per element, gathers nodal forces, then advances free velocities at half steps and displacements at full steps. The first and last half kicks synchronize velocities. Boundary work combines trapezoidal integration of the internal forces along prescribed displacements with the change of constrained kinetic energy. The CUDA loop launches stress and nodal update kernels on one stream. Only reduced diagnostics cross to the CPU at sample times, with full fields copied after the final step. [Shared update](crates/mechanics/src/dynamics.rs) · [Time integration](src/transient.rs)
 
 ## Mechanics and parallel implementation
 
@@ -40,14 +68,18 @@ The code evaluates the first Piola stress and its consistent tangent analyticall
 - **Nonlinear solve.** Prescribed Cartesian displacements advance in equal increments. Newton corrections use block-Jacobi PCG on free degrees of freedom. Backtracking checks both the residual decrease and the positivity of every element Jacobian. The free-force stopping threshold is `tol * mu / n` for this nondimensional unit specimen. The PCG stopping threshold is relative to the initial preconditioned residual norm.
 - **Cases.** Compression shortens the cube between two bonded ends. Twist rotates the right end about the x axis and holds the left end fixed. Both have traction-free lateral faces. The load path for twist linearly ramps the final end displacements. Two additional all-face Dirichlet cases test simple shear and a manufactured quadratic displacement with its consistent body force.
 
-This prototype targets homogeneous compressible material, structured cube meshes, and stable equilibrium paths. Arbitrary mesh import, contact, history-dependent materials, mixed elements for near-incompressibility, and continuation through buckling would require additional formulations. PCG can exit on an indefinite tangent. The CPU working arrays take approximately 184 bytes per tetrahedron plus 840 bytes per node, before output buffers. CUDA adds reduction scratch storage.
+This prototype targets homogeneous compressible material, structured cube meshes, and stable equilibrium paths. Arbitrary mesh import, contact, history-dependent materials, mixed elements for near-incompressibility, and continuation through buckling would require additional formulations. PCG can exit on an indefinite tangent. The equilibrium CPU working arrays take approximately 184 bytes per tetrahedron plus 840 bytes per node. The transient CPU arrays use 88 bytes per tetrahedron plus 64 bytes per node before output buffers. CUDA adds reduction scratch storage.
 
 ## Test accuracy
 
 ```sh
 cargo test --release --locked --workspace
 cargo test --release --locked --workspace --features cuda
+# Optional heavy test on CUDA. Omit --features cuda to run on eight CPU threads.
+cargo test --release --locked --features cuda --test transient million_element_time_refinement -- --ignored --nocapture
 ```
+
+The optional test runs the same 1,053,696-element compression with 400, 800 and 1,600 steps. It checks that the differences between successive terminal displacement and velocity fields and the peak energy imbalance decrease at approximately second order as the time step halves.
 
 The fast suite checks each of the following.
 
@@ -57,6 +89,8 @@ The fast suite checks each of the following.
 - Every nodal displacement, the resultant end force, and total energy on two small NGSolve reference specimens. These checked-in fields run in the ordinary Rust test suite. Regenerate them with `.venv/bin/python benchmarks/reference_fixture.py`.
 - A finite simple-shear patch, zero loading, support equilibrium, load-step independence, CPU thread-count agreement, and full-field CPU/CUDA agreement.
 - Newton backtracking under 45% compression, invalid Jacobians, and forced Newton and PCG iteration-limit failures.
+- Transient checks cover the guided bar's small-strain frequency, spatial and temporal refinement, energy drift, exact finite shear, moving and held grips, the boundary mass contribution to reaction and work, invalid steps and inverted states. They compare every final displacement and velocity across thread counts and CUDA, along with the sampled histories.
+- An independent NumPy displacement recurrence scatters forces from explicit tetrahedral connectivity for a nonlinear transient twist. The Rust tests compare the terminal fields, both energies and reaction against the [stored result](tests/reference/transient-twist-n3.json). The reference fixture command above regenerates both sets of fields.
 - The manufactured field $u=(0,A x^2,0)$ with body force $b=(8\mu A^2 x/3,-2\mu A,0)$. Refinement from 4 to 8 to 16 cells per side must recover second-order displacement and first-order gradient convergence. A non-equilibrium interior predictor exercises the solver. The test integrates the squared errors over the tetrahedra.
 
 The external benchmarks use a tighter nonlinear tolerance of 1e-11 to resolve differences in the resultant support force. The runner also recomputes Jacobians, energy, internal forces, and torque directly from the exported displacements with NumPy. It checks boundary values, free equilibrium, reaction forces, and full-field errors before recording a timing sample.
@@ -69,6 +103,10 @@ Use a Linux host and a release binary. The external comparisons use CalculiX `cc
 python3.12 -m venv .venv
 .venv/bin/pip install -r benchmarks/requirements.txt
 .venv/bin/python -m unittest discover -s benchmarks -p 'test_*.py'
+# Explicit dynamics on four cases, including independent field and work checks
+.venv/bin/python benchmarks/run.py --analysis transient --threads 8 --cpus 0,1,2,3,4,5,6,7 --out runs/transient.json
+# Million-element ramp and hold
+.venv/bin/python benchmarks/run.py --analysis transient --cases compression --n 56 --steps 400 --solvers cpu,cuda --threads 8 --cpus 0,1,2,3,4,5,6,7 --out runs/transient-million.json
 # Quick cross-solver check
 .venv/bin/python benchmarks/run.py --ccx .tools/ccx-run --n 5 --repeats 1 --out runs/smoke.json
 # Production cases with iterative references
@@ -81,9 +119,12 @@ python3.12 -m venv .venv
 .venv/bin/python benchmarks/run.py --ccx .tools/ccx-run --cases twist --n 56 --repeats 1 --solvers cpu,ngsolve-cg,calculix-cg --out runs/stress-references.json
 ```
 
-For a CPU-only comparison use `--solvers cpu,ngsolve-cg,calculix-cg,cpu1`. Use `--threads` and `--cpus` to control worker count and inherited CPU affinity. The recorded runs used eight workers and `--cpus 0,1,2,3,4,5,6,7`, one logical CPU per physical core on this host. The driver rotates execution order between repetitions. It saves per-run logs and the last displacement field for each solver and case under `runs/benchmark` and writes the raw samples to the requested JSON file. `--work` selects another scratch directory.
+The transient benchmark defaults to 256 time steps, unit density and a duration of 1. The driven cases hold after time 0.5. The runner independently reconstructs strain energy, lumped kinetic energy and final reactions and torque. It checks the sampled energy balance against 0.5% of peak mechanical energy. For CPU-only transient runs select `--solvers cpu,cpu1`. The summary and slowdown checks accept both analysis modes and reject comparisons across modes.
+
+For a CPU-only equilibrium comparison use `--solvers cpu,ngsolve-cg,calculix-cg,cpu1`. Use `--threads` and `--cpus` to control worker count and inherited CPU affinity. The recorded runs used eight workers and `--cpus 0,1,2,3,4,5,6,7`, one logical CPU per physical core on this host. The driver rotates execution order between repetitions. It saves per-run logs and the last displacement field for each solver and case under `runs/benchmark` and writes the raw samples to the requested JSON file. `--work` selects another scratch directory.
 
 ```sh
+python3 benchmarks/summary.py runs/transient.json --baseline benchmarks/results/transient.json
 python3 benchmarks/summary.py runs/iterative.json
 python3 benchmarks/summary.py runs/iterative.json --baseline benchmarks/results/iterative.json --max-slowdown 0.15
 ```
