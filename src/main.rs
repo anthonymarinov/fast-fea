@@ -111,10 +111,6 @@ fn main() -> Result<()> {
                 );
             }
         }
-        ensure!(
-            matches!(a.backend, Mode::Cpu),
-            "structural analysis currently requires --backend cpu"
-        );
         let (Some(model), Some(suite), Some(out)) = (&a.model, &a.suite, &a.out) else {
             anyhow::bail!("--analysis structure requires --model, --suite and --out");
         };
@@ -125,6 +121,7 @@ fn main() -> Result<()> {
             a.threads,
             a.checkpoint_every,
             a.resume_from.as_deref(),
+            matches!(a.backend, Mode::Cuda),
         );
     }
     ensure!(

@@ -37,13 +37,16 @@ enum LinearSolver {
     #[default]
     Sparse,
     Dense,
+    #[cfg(feature = "cuda")]
+    #[serde(skip_deserializing)]
+    CudaDense,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input {
     #[serde(default)]
-    linear_solver: LinearSolver,
+    linear_solver: Option<LinearSolver>,
     #[serde(default = "default_rtol")]
     equilibrium_rtol: f64,
     dt_s: f64,
@@ -113,10 +116,16 @@ struct Integrator<'a> {
     profile: Option<Profile>,
 }
 
+enum Numeric {
+    Host(Box<Factor>),
+    #[cfg(feature = "cuda")]
+    Device(Box<super::cuda::Lu>),
+}
+
 struct Factors {
     h: f64,
     values: Vec<f64>,
-    lu: Factor,
+    lu: Numeric,
     spring_tangents: Vec<f64>,
 }
 
@@ -154,7 +163,7 @@ impl<'a> Integrator<'a> {
             gravity,
             influence,
             cache: None,
-            linear_solver: input.linear_solver,
+            linear_solver: input.linear_solver.unwrap_or_default(),
             factorizations: 0,
             equilibrium_rtol: input.equilibrium_rtol,
             newton: input.newton,
@@ -187,7 +196,8 @@ impl<'a> Integrator<'a> {
             state = solver.equilibrate(&state, p, 0., 30)?.0;
         }
         solver.factorizations = 0;
-        solver.cache = None;
+        // h changes from zero to the dynamic step. Keep the workspace,
+        // invalidate the numeric factor through that change of h.
         solver.newton = input.newton;
         if input.profile {
             solver.profile = Some(Profile {
@@ -233,8 +243,17 @@ impl<'a> Integrator<'a> {
             }
             let start = self.profile.as_ref().map(|_| Instant::now());
             let lu = match self.linear_solver {
-                LinearSolver::Dense => s.dense_factor(&values)?,
-                LinearSolver::Sparse => s.factor(&values)?,
+                LinearSolver::Dense => Numeric::Host(Box::new(s.dense_factor(&values)?)),
+                LinearSolver::Sparse => Numeric::Host(Box::new(s.factor(&values)?)),
+                #[cfg(feature = "cuda")]
+                LinearSolver::CudaDense => {
+                    let mut lu = match self.cache.take().map(|c| c.lu) {
+                        Some(Numeric::Device(previous)) => previous,
+                        _ => Box::new(super::cuda::Lu::new(s)?),
+                    };
+                    lu.factor(&values)?;
+                    Numeric::Device(lu)
+                }
             };
             if let (Some(profile), Some(t)) = (&mut self.profile, start) {
                 profile.factor_s += t.elapsed().as_secs_f64();
@@ -247,9 +266,13 @@ impl<'a> Integrator<'a> {
                 spring_tangents: trials.iter().map(|trial| trial.tangent).collect(),
             });
         }
-        let c = self.cache.as_ref().unwrap();
+        let c = self.cache.as_mut().unwrap();
         let start = self.profile.as_ref().map(|_| Instant::now());
-        let result = s.solve(&c.lu, &c.values, rhs);
+        let result = match &mut c.lu {
+            Numeric::Host(lu) => s.solve(lu, &c.values, rhs),
+            #[cfg(feature = "cuda")]
+            Numeric::Device(lu) => s.check_solution(&c.values, rhs, lu.solve(rhs)?),
+        };
         if let (Some(profile), Some(t)) = (&mut self.profile, start) {
             profile.solve_check_s += t.elapsed().as_secs_f64();
         }
@@ -616,6 +639,20 @@ impl Report {
 }
 
 impl Input {
+    pub(super) fn use_cuda(&mut self) -> Result<()> {
+        #[cfg(not(feature = "cuda"))]
+        anyhow::bail!("structural CUDA requires a build with --features cuda");
+        #[cfg(feature = "cuda")]
+        {
+            ensure!(
+                !matches!(self.linear_solver, Some(LinearSolver::Sparse)),
+                "CUDA histories require dense LU, omit linear_solver or choose dense"
+            );
+            self.linear_solver = Some(LinearSolver::CudaDense);
+            Ok(())
+        }
+    }
+
     fn residual_window(&self) -> Result<Option<[usize; 2]>> {
         let Some(times) = self.residual_window_s else {
             return Ok(None);
@@ -662,11 +699,15 @@ impl Input {
             self.equilibrium_rtol > 0. && self.equilibrium_rtol <= default_rtol(),
             "equilibrium_rtol must be positive and at most 1e-10"
         );
-        if matches!(self.linear_solver, LinearSolver::Dense) {
+        if matches!(self.linear_solver, Some(LinearSolver::Dense)) {
             ensure!(
                 model.system.graph.ncols() <= 512,
                 "dense history solver limited to 512 equations"
             );
+        }
+        #[cfg(feature = "cuda")]
+        if matches!(self.linear_solver, Some(LinearSolver::CudaDense)) {
+            super::cuda::validate_size(model.system.graph.ncols())?;
         }
         let window = self.residual_window()?;
         let layout = Report::new(model, self)?;
@@ -777,10 +818,17 @@ impl Input {
                 drift.summarize(&progress.report.time_s, window);
             }
         }
+        #[cfg(feature = "cuda")]
+        let gpu = match solver.cache.as_ref().map(|c| &c.lu) {
+            Some(Numeric::Device(lu)) => serde_json::to_value(&lu.stats)?,
+            _ => Value::Null,
+        };
+        #[cfg(not(feature = "cuda"))]
+        let gpu = Value::Null;
         Ok(
-            json!({"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
+            json!({"gpu":gpu,"history":progress.report,"steps":progress.accepted.len(),"accepted":progress.accepted,
             "cutbacks":progress.rejected,"restored_steps":restored_steps,
-            "dynamic_factorizations":solver.factorizations,"newton":self.newton,"linear_solver":self.linear_solver,"profile":solver.profile}),
+            "dynamic_factorizations":solver.factorizations,"newton":self.newton,"linear_solver":solver.linear_solver,"profile":solver.profile}),
         )
     }
 }

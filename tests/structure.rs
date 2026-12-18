@@ -720,3 +720,56 @@ fn residual_window_uses_quiet_samples_and_reports_remaining_oscillation() {
             .contains("residual"));
     }
 }
+
+#[cfg(feature = "cuda")]
+#[test]
+fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let mut modified = suite["cases"][0].clone();
+    modified["id"] = json!("modified");
+    modified["input"]["newton"] = json!("modified");
+    suite["cases"].as_array_mut().unwrap().push(modified);
+    let run = Run::new(&model, &suite);
+    let out = run.run(&["--backend", "cuda", "--threads", "2"]);
+    assert!(
+        out.status.success(),
+        "{} {:?}",
+        String::from_utf8_lossy(&out.stderr),
+        fs::read_to_string(run.0.join("out/manifest.json"))
+    );
+    let manifest = run.read("manifest.json");
+    assert_eq!(manifest["backend"], "cuda");
+    assert_eq!(manifest["solver"], "hybrid-cusolver-lu");
+    assert_eq!(manifest["workers"], 2);
+    let target = &reference("s1-nonlinear")["pulse"];
+    for i in 0..2 {
+        let result = run.read(&format!("case-{i:04}.json"));
+        assert_eq!(result["linear_solver"], "cuda_dense");
+        let gpu = &result["gpu"];
+        let calls = gpu["factorizations"].as_u64().unwrap();
+        let solves = gpu["solves"].as_u64().unwrap();
+        assert!(calls >= 90 && solves >= calls);
+        assert_eq!(gpu["status_reads"], calls + solves);
+        assert!(gpu["host_to_device_bytes"].as_u64().unwrap() > 0);
+        assert!(gpu["device_to_host_bytes"].as_u64().unwrap() > 0);
+        assert_eq!(result["cutbacks"], json!([]));
+        let h = &result["history"];
+        check_record(h, target, &suite["cases"][i]["input"]);
+        for (id, series) in target["springs"].as_object().unwrap() {
+            for (j, pair) in series.as_array().unwrap().iter().enumerate() {
+                let hinge = &h["springs"][id];
+                check(&hinge["rotation_rad"][j], pair[0].as_f64().unwrap(), 1e-10);
+                check(&hinge["moment_nm"][j], pair[1].as_f64().unwrap(), 1e-4);
+            }
+        }
+    }
+    suite["cases"][1]["input"]["linear_solver"] = json!("sparse");
+    Run::new(&model, &suite).error(&["--backend", "cuda"], "require dense LU");
+}
+
+#[cfg(not(feature = "cuda"))]
+#[test]
+fn cpu_build_never_substitutes_cpu_for_a_cuda_request() {
+    let (model, suite) = fixture("s1-nonlinear");
+    Run::new(&model, &suite).error(&["--backend", "cuda"], "--features cuda");
+}

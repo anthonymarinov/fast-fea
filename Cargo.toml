@@ -19,7 +19,7 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-cudarc = { version = "0.19", optional = true, default-features = false, features = ["std", "driver", "nvrtc", "dynamic-loading", "cuda-12000"] }
+cudarc = { version = "0.19", optional = true, default-features = false, features = ["std", "driver", "nvrtc", "cusolver", "dynamic-loading", "cuda-12000"] }
 faer = { version = "0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
 sha2 = "0.10"
 
