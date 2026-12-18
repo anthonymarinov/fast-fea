@@ -35,6 +35,7 @@ CPU is the default. The [hybrid CUDA solver](CUDA.md) runs the linear solves on 
 | [S1](s1.json) | [Roof load and nine modes](s1-suite.json) · [Elastic motion](s1-motion-suite.json) | Three rigid floors with eccentric mass, center and corner motion, drift and floor shear. |
 | [Nonlinear S1](s1-nonlinear.json) | [Same paired motion](s1-nonlinear-suite.json) | 48 joints, 63 beams and columns, 12 hinges and 102 independent equations. Compare first yielding, reversal, plastic work and shear on all three stories. |
 | [Irregular five-story frame](ridgecrest.json) | [China Lake east and north](ridgecrest-suite.json) | 2,202 samples, 20 hinges, 16 yielding. Check signed responses, dissipation, final drift range and [time-step sensitivity](ACTIVE_ROWS.md#time-step-sensitivity). |
+| [48 stories, eight bays each way](BLOCKS.md#engineering-checks) | [Model, paired pulse and OpenSees histories](../../tests/reference/seismic/frame-48-8.json.gz) | 12,000 equations and 48 story cuts. Of 192 hinges, 72 yield and 44 reverse plastic direction. The release regression runs above the dense GPU recovery limit. |
 
 The S1 pulse uses a 1.2 s sine-squared envelope, frequencies of 1.75 and 2.25 Hz and a 0.6 s zero-acceleration tail. The sampling interval is 0.02 s. The last drift sample is the response at 1.8 s. Free vibration can still be present at that time.
 
@@ -107,7 +108,7 @@ python3 benchmarks/seismic/measure.py --out runs/s1-single
 python3 benchmarks/seismic/measure.py --out runs/s1-repeat --copies 11 --threads 8 --repeat 3
 ```
 
-For the [CPU and CUDA performance trials and recorded-motion checks](ACTIVE_ROWS.md#reproduce), use the commands there. The ordinary Rust tests use [checked-in references](../../tests/reference/seismic) and require no Python. [The measurement script](measure.py) uses Python 3.10 or later and the release binary. It rotates the order of four CPU configurations and runs profiling separately. Each timed process must produce a complete result inventory, match the reporting grid and pass the per-channel checks. See the [local CPU measurements](MEASUREMENTS.md).
+Follow the reproduction commands for [sparse CUDA timings and kernel traces](BLOCKS.md#reproduce) or [recorded-motion checks](ACTIVE_ROWS.md#reproduce). The ordinary Rust tests use [checked-in references](../../tests/reference/seismic) and require no Python. [The measurement script](measure.py) uses Python 3.10 or later and the release binary. It rotates the order of four CPU configurations and runs profiling separately. Each timed process must produce a complete result inventory, match the reporting grid and pass the per-channel checks. See the [local CPU measurements](MEASUREMENTS.md).
 
 To regenerate the inputs and independent OpenSees outputs on Linux, use an isolated environment. The generator constructs OpenSees elements, transformations and load patterns directly from the fixtures. It reads no fast-fea results.
 

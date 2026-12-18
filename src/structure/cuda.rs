@@ -38,6 +38,7 @@ pub struct Stats {
     sparse_anchors: u64,
     plan_cache_hits: u64,
     block_groups: usize,
+    block_stages: usize,
     block_entries: usize,
     workspace_reused: bool,
     update_rows: usize,

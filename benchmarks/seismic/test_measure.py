@@ -4,7 +4,17 @@ import copy
 import math
 import unittest
 
-from measure import check
+from measure import ROOT, check
+from scale import generate, read_reference
+
+
+class ArchivedFrame(unittest.TestCase):
+    def test_wide_frame_matches_the_generator(self):
+        reference = read_reference(ROOT / "tests/reference/seismic/frame-48-8.json.gz")
+        model, suite = generate(48, 8)
+        self.assertEqual(reference["model"], model)
+        self.assertEqual(reference["case"], suite["cases"][0])
+        self.assertEqual(reference["opensees"], "3.8.0")
 
 
 class HistoryGate(unittest.TestCase):

@@ -74,6 +74,11 @@ unsafe fn warp_dot(
         v += *values.add(k) * *x.add(*col.add(k) as usize);
         k += 32;
     }
+    warp_sum(v)
+}
+
+#[inline(always)]
+unsafe fn warp_sum(mut v: f64) -> f64 {
     use core::arch::asm;
     for step in [16u32, 8, 4, 2, 1] {
         let bits = v.to_bits();
@@ -85,12 +90,15 @@ unsafe fn warp_dot(
     v
 }
 
-/// Apply one stage of a blocked triangular solve to one or many RHS.
-#[no_mangle]
-pub unsafe extern "ptx-kernel" fn frame_rows(
+/// One warp handles a row, optionally reusing its coefficients for a tile
+/// of columns. Couplings subtract from one existing right-hand side entry.
+/// Every lane participates in every shuffle, including the last column tile.
+#[inline(always)]
+unsafe fn block_rows<const TILE: usize, const ADD: bool>(
     n: u32,
     start: u32,
     rows: u32,
+    cols: u32,
     target: *const u32,
     ptr: *const u32,
     col: *const u32,
@@ -103,12 +111,67 @@ pub unsafe extern "ptx-kernel" fn frame_rows(
     if row >= rows as usize {
         return;
     }
-    let j: u32;
-    core::arch::asm!("mov.u32 {}, %ctaid.y;", out(reg32) j, options(nomem, nostack));
-    let base = (n * j) as usize;
+    let tile: u32;
+    core::arch::asm!("mov.u32 {}, %ctaid.y;", out(reg32) tile, options(nomem, nostack));
+    let base = tile as usize * TILE;
     let i = start as usize + row;
-    let sum = warp_dot(i, ptr, col, values, x.add(base));
-    if lane == 0 {
-        *out.add(base + *target.add(i) as usize) = sum;
+    let dest = *target.add(i) as usize;
+    let mut v = [0.; TILE];
+    let len = cols as usize;
+    let n = n as usize;
+    // Keep lane zero for the implicit unit coefficient on the load.
+    // The first stored coupling thus belongs to lane one.
+    let offset = if ADD { (lane + 31) % 32 } else { lane };
+    if ADD && lane == 0 {
+        for (r, sum) in v.iter_mut().enumerate() {
+            if TILE == 1 || base + r < len {
+                *sum = *out.add((base + r) * n + dest);
+            }
+        }
+    }
+    let mut p = *ptr.add(i) as usize + offset;
+    let end = *ptr.add(i + 1) as usize;
+    while p < end {
+        let w = *values.add(p);
+        let j = *col.add(p) as usize;
+        for (r, sum) in v.iter_mut().enumerate() {
+            if TILE == 1 || base + r < len {
+                *sum += w * *x.add((base + r) * n + j);
+            }
+        }
+        p += 32;
+    }
+    for (r, sum) in v.iter().enumerate() {
+        let value = warp_sum(*sum);
+        if lane == 0 && (TILE == 1 || base + r < len) {
+            *out.add((base + r) * n + dest) = value;
+        }
     }
 }
+
+// The single-vector path has no per-column bounds checks. The host
+// dispatches the four-column path only for multiple right-hand sides.
+macro_rules! row_kernel {
+    ($name:ident, $tile:literal, $add:literal) => {
+        #[no_mangle]
+        pub unsafe extern "ptx-kernel" fn $name(
+            n: u32,
+            start: u32,
+            rows: u32,
+            cols: u32,
+            target: *const u32,
+            ptr: *const u32,
+            col: *const u32,
+            values: *const f64,
+            x: *const f64,
+            out: *mut f64,
+        ) {
+            block_rows::<$tile, $add>(n, start, rows, cols, target, ptr, col, values, x, out);
+        }
+    };
+}
+
+row_kernel!(frame_rows, 1, false);
+row_kernel!(frame_coupling, 1, true);
+row_kernel!(frame_rows_many, 4, false);
+row_kernel!(frame_coupling_many, 4, true);

@@ -1,0 +1,198 @@
+{
+  "experiment_sha256": "a79e301e44928bf9a2617e460229fe2b9ebd96b302a50cdf175044c775f3305f",
+  "nsight": "NVIDIA Nsight Systems version 2026.5.2.448-265239295993v0",
+  "profiles": [
+    {
+      "solver": "baseline_cuda_sparse",
+      "total_kernel_ns": 197720221,
+      "blocks": [
+        {
+          "kernel": "frame_rows",
+          "grid_y": 1,
+          "kind": "correction",
+          "launches": 24888,
+          "time_ns": 38626548
+        },
+        {
+          "kernel": "frame_rows",
+          "grid_y": 45,
+          "kind": "influence",
+          "launches": 8,
+          "time_ns": 162752
+        }
+      ],
+      "other_kernels": {
+        "copy_info_kernel": {
+          "launches": 6221,
+          "time_ns": 2454790
+        },
+        "create_pivot_v2": {
+          "launches": 2850,
+          "time_ns": 2063973
+        },
+        "dtrsv_init": {
+          "launches": 6221,
+          "time_ns": 2467880
+        },
+        "dtrsv_init_up": {
+          "launches": 6221,
+          "time_ns": 2479239
+        },
+        "frame_expand": {
+          "launches": 6221,
+          "time_ns": 3859463
+        },
+        "frame_project": {
+          "launches": 9071,
+          "time_ns": 13747547
+        },
+        "frame_select": {
+          "launches": 2,
+          "time_ns": 1440
+        },
+        "getrf_pivot": {
+          "launches": 2850,
+          "time_ns": 54343112
+        },
+        "ipiv_64_to_32_ker": {
+          "launches": 2850,
+          "time_ns": 1512259
+        },
+        "ipiv_lower_diag": {
+          "launches": 2850,
+          "time_ns": 961474
+        },
+        "ipiv_lower_small": {
+          "launches": 2850,
+          "time_ns": 3080970
+        },
+        "kernel": {
+          "launches": 6221,
+          "time_ns": 11262863
+        },
+        "laswp_kernel2": {
+          "launches": 6221,
+          "time_ns": 12376061
+        },
+        "trsv_ln_exec": {
+          "launches": 6221,
+          "time_ns": 17344513
+        },
+        "trsv_ln_exec_up": {
+          "launches": 6221,
+          "time_ns": 29812104
+        },
+        "xxtrf4_set_info_ker": {
+          "launches": 2850,
+          "time_ns": 1163233
+        }
+      },
+      "influence": {
+        "launches": 8,
+        "time_ns": 162752,
+        "applications": 2
+      },
+      "correction": {
+        "launches": 24888,
+        "time_ns": 38626548,
+        "applications": 6222
+      }
+    },
+    {
+      "solver": "cuda_sparse",
+      "total_kernel_ns": 179299599,
+      "blocks": [
+        {
+          "kernel": "frame_rows",
+          "grid_y": 1,
+          "kind": "correction",
+          "launches": 12444,
+          "time_ns": 20741043
+        },
+        {
+          "kernel": "frame_rows_many",
+          "grid_y": 12,
+          "kind": "influence",
+          "launches": 4,
+          "time_ns": 70241
+        }
+      ],
+      "other_kernels": {
+        "copy_info_kernel": {
+          "launches": 6221,
+          "time_ns": 2451399
+        },
+        "create_pivot_v2": {
+          "launches": 2850,
+          "time_ns": 2060195
+        },
+        "dtrsv_init": {
+          "launches": 6221,
+          "time_ns": 2465989
+        },
+        "dtrsv_init_up": {
+          "launches": 6221,
+          "time_ns": 2476260
+        },
+        "frame_expand": {
+          "launches": 6221,
+          "time_ns": 3726887
+        },
+        "frame_project": {
+          "launches": 9071,
+          "time_ns": 13730779
+        },
+        "frame_select": {
+          "launches": 2,
+          "time_ns": 1376
+        },
+        "getrf_pivot": {
+          "launches": 2850,
+          "time_ns": 54260002
+        },
+        "ipiv_64_to_32_ker": {
+          "launches": 2850,
+          "time_ns": 1585185
+        },
+        "ipiv_lower_diag": {
+          "launches": 2850,
+          "time_ns": 960643
+        },
+        "ipiv_lower_small": {
+          "launches": 2850,
+          "time_ns": 3114728
+        },
+        "kernel": {
+          "launches": 6221,
+          "time_ns": 11142578
+        },
+        "laswp_kernel2": {
+          "launches": 6221,
+          "time_ns": 12346586
+        },
+        "trsv_ln_exec": {
+          "launches": 6221,
+          "time_ns": 17233609
+        },
+        "trsv_ln_exec_up": {
+          "launches": 6221,
+          "time_ns": 29768385
+        },
+        "xxtrf4_set_info_ker": {
+          "launches": 2850,
+          "time_ns": 1163714
+        }
+      },
+      "influence": {
+        "launches": 4,
+        "time_ns": 70241,
+        "applications": 2
+      },
+      "correction": {
+        "launches": 12444,
+        "time_ns": 20741043,
+        "applications": 6222
+      }
+    }
+  ]
+}
