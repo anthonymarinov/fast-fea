@@ -1,0 +1,491 @@
+{
+  "stories": 48,
+  "bays": 8,
+  "motions": 4,
+  "pulses": 1,
+  "opensees": "3.8.0",
+  "binary_sha256": "55b4684d5e6d2a6783f787933426b5664660ba741a6540f9822df7901c636dc5",
+  "model_sha256": "b370260303542f3df0e545242c6ec2317805778acf9690ed65e9555725443dcd",
+  "cuda_suite_sha256": "86041a39c324ebc82115f850aec64a1f35b8cf71430de56af4a6cf74eb0cf38f",
+  "suite_sha256": "15e2c8c9d639bcc2a24239af8be201e969c5ccfcfc168588c8554987b7289ba1",
+  "reference_sha256": "45deb5b921f96f0e16d4ff366ffcdd13cd5311a9f3c7f276da750182b3b73776",
+  "runs": [
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 2.024978455970995,
+      "checked_wall_s": 2.1872959680622444,
+      "slowest_case_s": 1.645436162,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "2d63727cd050bd99f5701adeaf30daa36c38e8b8c4a86063fb0609ee563854cf",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "current"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 2.0579516539582983,
+      "checked_wall_s": 2.2183305768994614,
+      "slowest_case_s": 1.670466572,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6e5d87c3ea6d72e76dc9b32608881690164535ea0a87cce36d8d9d8d430c20bf"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "baseline"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 2.024381705909036,
+      "checked_wall_s": 2.1842252200003713,
+      "slowest_case_s": 1.640300342,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6e5d87c3ea6d72e76dc9b32608881690164535ea0a87cce36d8d9d8d430c20bf"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "baseline"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 1.9610348059795797,
+      "checked_wall_s": 2.1205193179193884,
+      "slowest_case_s": 1.560430464,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6e5d87c3ea6d72e76dc9b32608881690164535ea0a87cce36d8d9d8d430c20bf"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "current"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 1.9323122230125591,
+      "checked_wall_s": 2.091549413977191,
+      "slowest_case_s": 1.5497700380000001,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "fee5ee250363efebb929b56271cba0d97c6ce25351dae424e2fc1740f402e08e",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "current"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 2.069959838059731,
+      "checked_wall_s": 2.2293699079891667,
+      "slowest_case_s": 1.677293403,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "fee5ee250363efebb929b56271cba0d97c6ce25351dae424e2fc1740f402e08e",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "baseline"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 2.0314468019641936,
+      "checked_wall_s": 2.191589937894605,
+      "slowest_case_s": 1.658820939,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "2d63727cd050bd99f5701adeaf30daa36c38e8b8c4a86063fb0609ee563854cf",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "baseline"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 1.9290596800856292,
+      "checked_wall_s": 2.0893896319903433,
+      "slowest_case_s": 1.553063833,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "1092be83f8b22ae2b07ad205ffa7ec940a613e094bac2d19c62acf20766c7865",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "current"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 1.9491128289373592,
+      "checked_wall_s": 2.1086135120131075,
+      "slowest_case_s": 1.54696109,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6e5d87c3ea6d72e76dc9b32608881690164535ea0a87cce36d8d9d8d430c20bf"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "current"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 2.0476546860300004,
+      "checked_wall_s": 2.211886673932895,
+      "slowest_case_s": 1.666627522,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "2d63727cd050bd99f5701adeaf30daa36c38e8b8c4a86063fb0609ee563854cf",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "baseline"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 2.070141475996934,
+      "checked_wall_s": 2.229605789994821,
+      "slowest_case_s": 1.675296934,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "1092be83f8b22ae2b07ad205ffa7ec940a613e094bac2d19c62acf20766c7865",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "baseline"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 1.922390176099725,
+      "checked_wall_s": 2.0819303760072216,
+      "slowest_case_s": 1.549405567,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "2d63727cd050bd99f5701adeaf30daa36c38e8b8c4a86063fb0609ee563854cf",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "current"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 1.932384239975363,
+      "checked_wall_s": 2.092220252030529,
+      "slowest_case_s": 1.537997087,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "a56c694f1b13c1560de80398dbe215b3b808a587d31acf3f7f40497e81e85edc",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6e5d87c3ea6d72e76dc9b32608881690164535ea0a87cce36d8d9d8d430c20bf"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "current"
+    },
+    {
+      "gravity_reuses": 3,
+      "gpu_totals": {
+        "sparse_anchors": 5,
+        "solves": 1292,
+        "factorizations": 711,
+        "influence_solves": 2,
+        "host_to_device_bytes": 414874984,
+        "influence_cache_hits": 3,
+        "cache_bytes_added": 83911004,
+        "block_upload_bytes": 84877984
+      },
+      "backend": "cuda",
+      "solver": "cuda_sparse",
+      "plan_cache_hits": 3,
+      "workers": 4,
+      "solver_wall_s": 2.0652111399685964,
+      "checked_wall_s": 2.2255869189975783,
+      "slowest_case_s": 1.683955329,
+      "workspace_reuses": 0,
+      "dynamic_refreshes": 676,
+      "case_file_sha256": [
+        "fee5ee250363efebb929b56271cba0d97c6ce25351dae424e2fc1740f402e08e",
+        "137ef1845c7808e04a433ca6278421464a3bb9ea6f83d20d71bdc307831e66b7",
+        "982f743d357f8d6708ee83d697a9ac61fa6d1081e2a346aba95082c836bb472a",
+        "6a2b2c83f5c7540b31584d94cdc92a1881720dce9fa10f669bcc3a8b5925a66b"
+      ],
+      "worst": {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11,
+        "case": "pair-01"
+      },
+      "build": "baseline"
+    }
+  ],
+  "baseline_sha256": "59801876d22b8e8f45ab60bf7b44770198a963102da2333649d53b062056b130"
+}

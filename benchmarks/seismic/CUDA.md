@@ -1,6 +1,6 @@
 # Hybrid CUDA frame solves
 
-**Sparse CUDA is available for larger frames.** See [Newton correction timings](CORRECTIONS.md), [worker memory and throughput](MEMORY.md), [multi-record setup](SHARED.md), [block timings through 12,000 equations](BLOCKS.md), [recorded earthquake checks](ACTIVE_ROWS.md) and the [sparse solver limits](BACKSOLVE.md#limits-and-recovery). Short records and small systems can favor CPU. The nonlinear state, residual, Newton controller and verification remain on the host. These fixtures have no project calibration.
+**Sparse CUDA is available for larger frames.** See [direct OpenSees comparisons and force timings](FORCES.md), [Newton correction timings](CORRECTIONS.md), [worker memory and throughput](MEMORY.md), [multi-record setup](SHARED.md), [block timings through 12,000 equations](BLOCKS.md), [recorded earthquake checks](ACTIVE_ROWS.md) and the [sparse solver limits](BACKSOLVE.md#limits-and-recovery). Short records and small systems can favor CPU. The nonlinear state, residual, Newton controller and verification remain on the host. These fixtures have no project calibration.
 
 ## Try it
 
