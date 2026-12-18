@@ -61,7 +61,7 @@ impl Model {
             }
             let q = s.solve(&factor, &s.k, &b)?;
             let kq = s.multiply(&s.k, &q);
-            let mq = s.multiply(&s.m, &q);
+            let mq = s.inertia(&q);
             let norm: f64 = mq.iter().zip(&q).map(|(a, b)| a * b).sum();
             let error: f64 = kq.iter().zip(&mq).map(|(k, m)| (k * mu - m).powi(2)).sum();
             let scale: f64 = mq.iter().map(|v| v * v).sum();

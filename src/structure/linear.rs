@@ -56,6 +56,7 @@ impl Assembly {
         let mut rows = Vec::with_capacity(self.0.len());
         let mut k = Vec::with_capacity(self.0.len());
         let mut m = Vec::with_capacity(self.0.len());
+        let mut mass_terms = Vec::new();
         for ((j, i), [a, b]) in self.0 {
             ensure!(
                 a.is_finite() && b.is_finite(),
@@ -66,6 +67,9 @@ impl Assembly {
             rows.push(i);
             k.push(a);
             m.push(b);
+            if b != 0. {
+                mass_terms.push((i, j, b));
+            }
         }
         for i in 0..n {
             ptr[i + 1] += ptr[i];
@@ -96,6 +100,7 @@ impl Assembly {
             k,
             m,
             symbolic,
+            mass_terms,
             #[cfg(feature = "cuda")]
             plans: Default::default(),
         })
@@ -130,11 +135,22 @@ pub struct System {
     pub k: Vec<f64>,
     pub m: Vec<f64>,
     symbolic: SymbolicLu<usize>,
+    mass_terms: Vec<(usize, usize, f64)>,
     #[cfg(feature = "cuda")]
     pub plans: std::sync::OnceLock<super::cuda::Plans>,
 }
 
 impl System {
+    /// Nodal mass occupies a small subset of the tangent graph. Preserve
+    /// CSC order and all off-diagonal terms from the constraint transform.
+    pub fn inertia(&self, x: &[f64]) -> Vec<f64> {
+        let mut y = vec![0.; x.len()];
+        for &(i, j, m) in &self.mass_terms {
+            y[i] += m * x[j];
+        }
+        y
+    }
+
     pub fn multiply(&self, values: &[f64], x: &[f64]) -> Vec<f64> {
         let mut y = vec![0.; x.len()];
         for (j, &v) in x.iter().enumerate() {
@@ -238,6 +254,20 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inertia_preserves_eccentric_coupling_in_constraint_order() {
+        let mut a = Assembly::default();
+        for i in 0..3 {
+            a.add(&vec![(i, 1.)], &vec![(i, 1.)], 1., 0.);
+        }
+        let offset = vec![(0, 1.), (2, -3.)];
+        a.add(&offset, &offset, 0., 2.);
+        let s = a.finish(&["x".into(), "y".into(), "rz".into()]).unwrap();
+        let x = [2., 100., -1.];
+        assert_eq!(s.inertia(&x), [10., 0., -30.]);
+        assert_eq!(s.inertia(&x), s.multiply(&s.m, &x));
+    }
+
     #[test]
     fn compensated_rows_recover_cancellation_and_product_roundoff() {
         let mut a = Assembly::default();

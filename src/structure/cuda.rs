@@ -436,13 +436,18 @@ impl Lu {
         }
     }
 
+    fn retry_full(&mut self, s: &System, values: &[f64], reason: String) -> Result<()> {
+        // If the dense fallback cannot fit, reject this correction without
+        // disabling the sparse path for a possible smaller time step.
+        ensure!(
+            s.graph.ncols() <= MAX_EQUATIONS,
+            "{reason}, dense CUDA retry limited to {MAX_EQUATIONS} equations"
+        );
+        self.device.stats.full_retry = Some(reason);
+        self.factor_full(s, values)
+    }
+
     fn factor_full(&mut self, s: &System, values: &[f64]) -> Result<()> {
-        if let Some(reason) = &self.device.stats.full_retry {
-            ensure!(
-                s.graph.ncols() <= MAX_EQUATIONS,
-                "{reason}, dense CUDA retry limited to {MAX_EQUATIONS} equations"
-            );
-        }
         self.clear_blocks();
         if matches!(self.anchor, Anchor::Empty) {
             self.anchor =
@@ -483,7 +488,7 @@ impl Lu {
                 if pivot == 0 {
                     return Ok(());
                 }
-                self.device.stats.full_retry = Some(format!("singular reduced pivot {pivot}"));
+                return self.retry_full(s, values, format!("singular reduced pivot {pivot}"));
             } else {
                 ensure!(!self.sparse, "missing elastic anchor for new step");
                 u.anchor(values, h);
@@ -544,8 +549,7 @@ impl Lu {
             if (self.sparse || self.update.as_ref().is_some_and(|u| u.active))
                 && self.device.stats.full_retry.is_none()
             {
-                self.device.stats.full_retry = Some(err.to_string());
-                self.factor_full(s, values)?;
+                self.retry_full(s, values, err.to_string())?;
                 return s.check_solution(values, rhs, self.solve(rhs)?, timer);
             }
         }
@@ -685,6 +689,10 @@ mod tests {
             err.contains("linear residual") && err.contains("retry limited"),
             "{err}"
         );
+        assert!(lu.stats().full_retry.is_none());
+        lu.factor(&s, &s.k, 0.5, Some(&s.k)).unwrap();
+        let rhs = s.multiply(&s.k, &expected);
+        lu.checked_solve(&s, &s.k, &rhs, None).unwrap();
     }
 
     #[test]

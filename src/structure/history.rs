@@ -126,6 +126,7 @@ struct Integrator<'a> {
     worker: Worker,
     model: &'a Model,
     damping: Vec<f64>,
+    elastic: Vec<f64>,
     gravity: Vec<f64>,
     influence: [Vec<f64>; 2],
     cache: Option<Factors>,
@@ -196,6 +197,7 @@ impl<'a> Integrator<'a> {
             worker,
             model,
             damping,
+            elastic: Vec::new(),
             gravity,
             influence,
             cache: None,
@@ -267,16 +269,22 @@ impl<'a> Integrator<'a> {
                             .ne(trials.iter().map(|trial| trial.tangent))))
         }) {
             let start = self.profile.as_ref().map(|_| Instant::now());
-            let mut values = s.k.clone();
-            if h > 0. {
-                for (i, v) in values.iter_mut().enumerate() {
-                    *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
+            // Only the nonlinear terms change at fixed h. Rebuild the
+            // elastic operator on first use, cutback, or return to a
+            // longer step. Damping belongs to this record.
+            let new_step = self.cache.as_ref().is_none_or(|c| c.h != h);
+            if new_step {
+                // Keep the cached step and its elastic operator consistent
+                // even if the new factorization fails.
+                self.cache = None;
+                self.elastic.clone_from(&s.k);
+                if h > 0. {
+                    for (i, v) in self.elastic.iter_mut().enumerate() {
+                        *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
+                    }
                 }
             }
-            #[cfg(feature = "cuda")]
-            let elastic = (matches!(self.linear_solver, LinearSolver::CudaSparse)
-                && self.cache.as_ref().is_none_or(|c| c.h != h))
-            .then(|| values.clone());
+            let mut values = self.elastic.clone();
             effects.tangent(q, trials, &mut values);
             if let (Some(profile), Some(t)) = (&mut self.profile, start) {
                 profile.assemble_s += t.elapsed().as_secs_f64();
@@ -287,10 +295,9 @@ impl<'a> Integrator<'a> {
                     let rows = effects.update_rows(s);
                     let lu = match self.cache.take() {
                         Some(Factors {
-                            h: previous,
                             lu: Numeric::Condensed(mut lu),
                             ..
-                        }) if previous == h => {
+                        }) => {
                             lu.update(s, rows, &values)?;
                             lu
                         }
@@ -314,9 +321,8 @@ impl<'a> Integrator<'a> {
                     }
                     // Invalidate the old factor before any in-place writes.
                     self.cache = None;
-                    gpu.as_mut()
-                        .unwrap()
-                        .factor(s, &values, h, elastic.as_deref())?;
+                    let elastic = (sparse && new_step).then_some(self.elastic.as_slice());
+                    gpu.as_mut().unwrap().factor(s, &values, h, elastic)?;
                     Numeric::Device
                 }
             };
@@ -396,7 +402,7 @@ impl<'a> Integrator<'a> {
                 .effects
                 .evaluate(&q, &prev.springs, &mut internal)?;
             let viscous = s.multiply(&self.damping, &v);
-            let inertia = s.multiply(&s.m, &a);
+            let inertia = s.inertia(&a);
             let mut rhs = Vec::with_capacity(n);
             let mut residual_inf: f64 = 0.;
             let mut worst = (0., 0);
@@ -404,7 +410,7 @@ impl<'a> Integrator<'a> {
                 let r = load[i] - internal[i] - viscous[i] - inertia[i];
                 let scale = load[i].abs() + internal[i].abs() + viscous[i].abs() + inertia[i].abs();
                 ensure!(
-                    r.is_finite() && scale.is_finite(),
+                    r.is_finite() && scale.is_finite() && a[i].is_finite(),
                     "nonfinite residual at equation {i}"
                 );
                 let ratio = r.abs() / (1e-7 + self.equilibrium_rtol * scale);
@@ -493,7 +499,7 @@ impl Energy {
             self.damping_j += du * (prev.viscous[i] + next.viscous[i]);
             self.internal_work_j += du * (prev.internal[i] + next.internal[i]);
         }
-        let mv = s.multiply(&s.m, &next.v);
+        let mv = s.inertia(&next.v);
         self.kinetic_j = 0.5 * mv.iter().zip(&next.v).map(|(a, b)| a * b).sum::<f64>();
         self.balance_j = self.input_j - self.internal_work_j - self.damping_j - self.kinetic_j;
         ensure!(self.balance_j.is_finite(), "nonfinite energy");
