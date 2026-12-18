@@ -1,0 +1,96 @@
+# Structural response histories on CPU
+
+The quickest check is a three-story steel frame shaken in two directions at once. Its 27 columns include P–Δ effects. Twelve beam-end springs yield and unload. All inputs are synthetic and use SI units. The examples test numerical agreement with OpenSees. They have no project calibration or design approval.
+
+From the repository root, run the following commands. Choose a fresh output directory each time.
+
+```sh
+cargo build --release --locked
+target/release/fast-fea --analysis structure --backend cpu \
+  --model benchmarks/seismic/s1-nonlinear.json \
+  --suite benchmarks/seismic/s1-nonlinear-suite.json --out runs/s1
+python3 - <<'PY'
+import json
+from pathlib import Path
+folder = Path("runs/s1")
+case = json.loads((folder / "manifest.json").read_text())["cases"][0]
+h = json.loads((folder / case["file"]).read_text())["history"]
+for d in h["drifts"]:
+    print(d["nodes"], "peak signed X drift", d["peak"][0])
+print("First yielding time in seconds", min(
+    s["first_yield_s"] for s in h["springs"].values() if s["first_yield_s"] is not None
+))
+PY
+```
+
+## Checked examples
+
+| Model | Suite | What to inspect |
+|---|---|---|
+| [B0](b0.json) | [Tip load and mode](b0-suite.json) | +5.625 mm tip displacement, −30 kN·m base moment and a single finite period of 0.516216348859 s. |
+| [B1](b1.json) | [Portal](b1-suite.json) | Joint reactions and signed local member actions. The Rust tests also rotate the frame, release a beam end and remove the restraints. |
+| [D1](d1.json) | [Two-story response](d1-suite.json) | Two lateral coordinates under a pulse and free vibration. A separate analytic B0 oscillator test halves the step twice. |
+| [S1](s1.json) | [Roof load and nine modes](s1-suite.json) · [Elastic motion](s1-motion-suite.json) | Three rigid floors with eccentric mass, center and corner motion, drift and floor shear. |
+| [Nonlinear S1](s1-nonlinear.json) | [Same paired motion](s1-nonlinear-suite.json) | 48 joints, 63 beams and columns, 12 hinges and 102 independent equations. Compare first yielding, reversal, plastic work and shear on all three stories. |
+
+The S1 pulse uses a 1.2 s sine-squared envelope, frequencies of 1.75 and 2.25 Hz and a 0.6 s zero-acceleration tail. The sampling interval is 0.02 s. The last drift sample is the response at 1.8 s. Free vibration can still be present at that time.
+
+## Version 1 input
+
+Each model has `version`, `units` set to `"SI"`, `nodes` and `members`. Constraints and springs are optional. IDs are strings. Global Z points up. The six components are always X, Y, Z, RX, RY and RZ. Use metres, radians, seconds, kilograms and newtons. Unknown fields and unsupported versions fail decoding.
+
+- **Nodes** supply `id`, `xyz`, optional `fixed` names such as `["x","ry"]` and optional diagonal `mass` in kg and kg·m². Members have no implicit weight or mass.
+- **Members** supply `id`, two ordered `nodes` and a `section`. A `beam` uses `e`, `g`, `area`, `iy`, `iz`, torsion constant `j` and a global `y` reference vector. Local X runs from I to J. Project Y normal to X and take Z = X × Y. A `truss` takes only `e` and `area`. Restrain unused rotations explicitly.
+- **Beam options** include global rigid arm vectors `offsets` from each joint to its end, and two lists of released local rotations such as `"releases": [["rz"], []]`. Setting `p_delta` to true adds the small-rotation chord shear `N Δ / L` using current axial force, positive in tension. The consistent tangent includes changes in axial force. This formulation omits local curvature amplification within an element.
+- **Constraints** of kind `equal` tie selected `dofs` on one `slave` to the same coordinates on a `master`. A `diaphragm` ties in-plane motion and RZ of a list of coplanar `slaves` to one `master`. Mass and forces pass through the same constraint transformation. Duplicate assignments and cycles are errors.
+- **Springs** connect distinct coincident `nodes` about a global `axis` of `rx`, `ry` or `rz`. Supply an `id`, initial stiffness `k` in N·m/rad, positive `yield_moment` in N·m and post-yield stiffness ratio `0 ≤ b < 1`. Rotation is J minus I. Tie other coordinates separately. The bilinear law has kinematic hardening without degradation. Both spring and beam flexibility contribute.
+
+A suite has `version` set to 1 and a nonempty ordered `cases` array. Each case needs a unique `id` and a `kind`.
+
+- `static` takes a `loads` map from joint ID to six global force and moment components. Results include full joint residuals before constraint elimination, so tied joints can report constraint forces. Local actions are the forces and moments applied to the member at its two ends.
+- `modal` takes a positive `count`. The solver forms a symmetric flexibility problem from at most 1,024 active physical mass entries. Results contain mass-normalized shapes, periods in seconds and effective translational masses. Massless coordinates remain in equilibrium.
+- `history` takes the `input` object below. This is the supported case for springs and P–Δ members. Static and modal cases use linear models.
+
+| History field | Meaning and default |
+|---|---|
+| `dt_s`, `ground_xy_m_s2` | Positive sample interval and at least two simultaneous global XY acceleration pairs. Start at [0, 0]. Explicitly include any zero tail. |
+| `watch` | Nonempty list of unique joint IDs. Output contains six relative displacement components `u` and horizontal absolute acceleration `absolute_xy_m_s2`. |
+| `scale_xy`, `gravity` | Signed component factors, default [1, 1]. Gravity is a constant nodal load map, default empty. Apply gravity first, then maintain it during motion. |
+| `rayleigh` | Nonnegative [α, η] in s⁻¹ and s. Use `C = α M + η K_initial`, including initial spring stiffness. Both coefficients default to zero. |
+| `drifts` | Optional [bottom, top] joint pairs at identical plan coordinates. Output contains signed XY displacement differences divided by height and the largest absolute drift with its sign and time on each axis. |
+| `story_cuts` | Optional map of cut names to member IDs. List all crossing members once, bottom to top, spanning the same elevations. Sum the horizontal forces those members exert on their lower joints. This excludes separate viscous forces. |
+| `subdivisions`, `max_cutbacks` | 1 to 4,096 nominal steps per sample interval, default 1. Each rejected step can be bisected to depth 0 through 12, default 0. Interpolate acceleration linearly at each trial time. |
+| `max_iterations`, `newton` | 1 to 100 corrections per dynamic attempt, default 20. The default `full` rebuilds a nonlinear tangent every correction. `modified` freezes geometry within one attempt and refreshes when a spring changes branch or the residual fails to halve. Gravity uses full Newton. |
+| `linear_solver`, `profile` | Pivoted `sparse` LU by default. Optional `dense` LU for up to 512 independent equations. Both check the solution against the assembled sparse operator. Set `profile` to true for per-phase seconds. |
+
+The integrator uses average-acceleration Newmark with β = ¼ and γ = ½. It starts at zero relative velocity and acceleration after gravity equilibrium. Nonlinear gravity uses ten increments. Each Newton trial evaluates every spring from the last accepted state. The force or moment residual on each reduced equation must be at most `1e-7 + 1e-10 × sum of absolute load, internal, damping and inertia terms` in SI units. A failed attempt discards the trial. Failure to converge does not classify collapse.
+
+## Reading a run
+
+The one-line stdout summary points to `manifest.json`. Cases retain their input order even when `--threads` runs several records concurrently. Each successful case has a file named by its index. A failure produces a nonzero process exit and a manifest error. Check the manifest before reading results. Model and schema errors can stop setup before a directory is created.
+
+A history result lists the accepted time steps, residual norms, corrections, failed attempts that triggered cutbacks and numeric factorization count after gravity. The `history` object samples the original record grid, including time zero. Drift peaks and first yielding include intermediate accepted steps. The work ledger integrates external, internal and damping forces by trapezoidal work on displacement increments. Kinetic energy uses the reduced mass. The balance checks discrete equilibrium. Hinge `dissipated_j` is cumulative plastic work and is already represented in the internal response. Do not add it again to the ledger.
+
+The driver keeps selected histories in memory. Exhausted retries report the last accepted time and attempted step. Persistent restart, residual drift windows, a structural CUDA path and design-code checks remain open.
+
+## Verification and timing
+
+```sh
+cargo test --release --locked --workspace
+python3 benchmarks/seismic/measure.py --out runs/s1-single
+python3 benchmarks/seismic/measure.py --out runs/s1-repeat --copies 11 --threads 8 --repeat 3
+```
+
+The ordinary tests use [checked-in references](../../tests/reference/seismic) and require no Python. [The measurement script](measure.py) uses Python 3.10 or later and the release binary. It rotates the order of four CPU configurations and runs profiling separately. Each timed process must produce a complete result inventory, match the reporting grid and pass the per-channel checks. See the [local CPU measurements](MEASUREMENTS.md).
+
+To regenerate the inputs and independent OpenSees outputs on Linux, use an isolated environment. The generator constructs OpenSees elements, transformations and load patterns directly from the fixtures. It reads no fast-fea results.
+
+```sh
+python3.12 -m venv .venv-seismic
+.venv-seismic/bin/python -m pip install openseespy==3.8.0.0
+.venv-seismic/bin/python benchmarks/seismic/cases.py
+.venv-seismic/bin/python benchmarks/seismic/reference.py
+git diff -- benchmarks/seismic tests/reference/seismic
+```
+
+OpenSees 3.8.0 uses elasticBeamColumn, PDelta, zeroLength with Steel01 and Rayleigh damping enabled, Transformation constraints, UmfPack, Newton and Newmark. The modal reference uses fullGenLapack for these small models. Review regenerated changes before accepting them. The tests check reactions, periods, mass participation, complete selected time series, plastic work, first yield, cutback rollback and single-worker versus concurrent behavior.

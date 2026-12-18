@@ -2,19 +2,23 @@
 
 [Technical design](design.md) · [Research and project examples](../../research/seismic/README.md) · [OpenSees profiling experiment](../../research/seismic/PROBE.md)
 
-**Status on 17 December 2026.** The solids backends and OpenSees CPU profiles exist. Structural analysis in fast-fea is planned. Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
+**Status on 17 December 2026.** M1 and M2 pass the public CPU regression cases. M3 includes a working nonlinear S1 simulation, checked hinge histories, story shears and CPU timings. Restart after process exit, residual drift windows and a larger benchmark remain open. [Run S1](../../benchmarks/seismic/README.md) · [Inspect the measurements](../../benchmarks/seismic/MEASUREMENTS.md). Check off an item when its evidence is in the repository or a reproducible, approved private benchmark record. Milestones depend on results rather than calendar dates.
 
 **First demonstration.** Run the same nonlinear 3D steel moment frame on CPU and CUDA under a pair of horizontal motions. Reproduce independent OpenSees histories, including the response after yielding and unloading.
 
 **Pilot target.** Deliver a complete checked suite at least **3× faster** than a tuned parallel CPU workflow on each of two representative models. A 10× improvement is a stretch goal. These are proposed business targets. Neither has been measured for fast-fea building models.
 
-## Start here
+## Current priorities
 
-Make the first change small enough to diagnose an incorrect force sign before introducing an integrator or GPU.
+1. Persist committed states and test a failed-step restart during unloading. Compare every sample and accumulator with an uninterrupted run.
+2. Scale beyond the 102-equation fixture. Measure sparse fill, factor memory, numerical phase costs and the time spent checking records. Test distinct paired motions.
+3. Use those results to select a CUDA experiment. The small S1 profile favors testing factorization and batched solves first.
 
-- [ ] **Change 1 — one beam.** Add a shared, allocation-free 12-DOF elastic frame element and local basis construction under `crates/mechanics/src/structure/`. Test six rigid-body modes, axial extension, torsion, both bending axes, a rotated member and invalid geometry. Solve the six free tip equations for B0 with a small independent test solver.
-- [ ] **Change 2 — one model.** Read the B0 model and static load case through the proposed structural CLI. Compile IDs, restraints and the reduced sparse graph. Export signed tip motion and support reactions. Fail with the originating IDs on a mechanism, bad section or bad reference.
-- [ ] **Change 3 — one independent comparison.** Check in a small OpenSees reference generator, its exact inputs, solver version and compact expected results. Compare B0 and the portal case B1 without requiring OpenSees in the default Rust test suite. Select the production CPU sparse solver using the B1 and indefinite-system tests.
+## Foundation
+
+- [x] **Change 1 — one beam.** Add a shared, allocation-free 12-DOF elastic frame element and local basis construction under `crates/mechanics/src/structure/`. Test six rigid-body modes, axial extension, torsion, both bending axes, a rotated member and invalid geometry. Solve the six free tip equations for B0 with a small independent test solver.
+- [x] **Change 2 — one model.** Read the B0 model and static load case through the proposed structural CLI. Compile IDs, restraints and the reduced sparse graph. Export signed tip motion and support reactions. Fail with the originating IDs on a mechanism, bad section or bad reference.
+- [x] **Change 3 — one independent comparison.** Check in a small OpenSees reference generator, its exact inputs, solver version and compact expected results. Compare B0 and the portal case B1 without requiring OpenSees in the default Rust test suite. Select the production CPU sparse solver using the B1 and indefinite-system tests.
 
 Start collecting anonymized run logs and example results from potential pilot teams alongside these changes. Record active equations, element mix, motions, retries, hardware, parallel slots, output volume and time spent preparing results. Build a read-only comparison of case inventories and reported demands while the solver is under development. No partner data is required to begin the public fixtures.
 
@@ -45,26 +49,31 @@ A tip load of +10,000 N along Y gives the following targets.
 | Support force Y | `−F` | −10,000 N |
 | Support moment Z | `−F L` | −30,000 N·m |
 
-For the separate modal test, remove the tip load and assign 12,000 kg only to tip Y. Use zero member mass. The one finite period is `2π √(m L³ / (3 E Iz)) = 0.516216348859 s`. The static targets and period were cross-checked with OpenSees 3.8.0 while preparing this roadmap. The fast-fea implementation is pending.
+For the separate modal test, remove the tip load and assign 12,000 kg only to tip Y. Use zero member mass. The one finite period is `2π √(m L³ / (3 E Iz)) = 0.516216348859 s`. The static targets and period were cross-checked with OpenSees 3.8.0 while preparing this roadmap. The [beam tests](../../crates/mechanics/tests/structure.rs) and [CLI regression tests](../../tests/structure.rs) reproduce the targets.
 
 ## Delivery sequence
 
 ### M1 — Elastic CPU model
 
-- [ ] Complete the first three changes, add trusses and general 3D member orientation, and compare dense and sparse solutions on small cases.
-- [ ] Implement equal-DOF ties, rigid diaphragms, eccentric mass transformation and massless-DOF handling. Report periods, effective modal masses and reactions.
-- [ ] **Exit** when B0, B1 and the elastic modal subset of S1 pass. Demonstrate that rotating a model rotates its response and that an unstable frame produces an actionable diagnostic.
+[Shared mechanics](../../crates/mechanics/src/structure/mod.rs) · [Sparse and dense checks](../../src/structure/linear.rs) · [OpenSees generator](../../benchmarks/seismic/reference.py) · [Frame tests](../../tests/structure.rs)
+
+- [x] Complete the first three changes, add trusses and general 3D member orientation, and compare dense and sparse solutions on small cases.
+- [x] Implement equal-DOF ties, rigid diaphragms, eccentric mass transformation and massless-DOF handling. Report periods, effective modal masses and reactions.
+- [x] **Exit** when B0, B1 and the elastic modal subset of S1 pass. Demonstrate that rotating a model rotates its response and that an unstable frame produces an actionable diagnostic.
 
 ### M2 — Implicit earthquake response
 
-- [ ] Add gravity snapshots, P–Δ contributions, damping, uniform two-component excitation, fixed-step Newmark and full Newton. Test signs, record scaling, time alignment and absolute floor acceleration.
-- [ ] Implement bounded step subdivision, trial rollback, per-step diagnostics, drift and energy checks. Make the reporting grid independent of rejected attempts.
-- [ ] **Exit** when D1 and elastic S1 meet the verification gates. Demonstrate unchanged gravity equilibrium under zero motion and reproduce a forced cutback with the same accepted substeps prescribed manually.
+[Implicit solver and cutback replay test](../../src/structure/history.rs) · [Geometric tangent check](../../src/structure/nonlinear.rs) · [D1 and S1 reference histories](../../tests/reference/seismic)
+
+- [x] Add gravity snapshots, P–Δ contributions, damping, uniform two-component excitation, fixed-step Newmark and full Newton. Test signs, record scaling, time alignment and absolute floor acceleration.
+- [x] Implement bounded step subdivision, trial rollback, per-step diagnostics, drift and energy checks. Make the reporting grid independent of rejected attempts.
+- [x] **Exit** when D1 and elastic S1 meet the verification gates. Demonstrate unchanged gravity equilibrium under zero motion and reproduce a forced cutback with the same accepted substeps prescribed manually.
 
 ### M3 — Nonlinear steel frame on CPU
 
-- [ ] Add coincident-node links, cyclic rotational hinges and committed-state restart. Freeze the S1 section, spring, mass, load, damping and motion definitions in both implementations.
-- [ ] Independently compare hinge loops, first yield, energy dissipation, residual drift, floor accelerations, story shear and complete selected histories. Test failures during unloading.
+- [x] Add coincident-node rotational links and cyclic bilinear hinges. Freeze the [S1 model](../../benchmarks/seismic/s1-nonlinear.json) and [paired record](../../benchmarks/seismic/s1-nonlinear-suite.json) for both implementations.
+- [x] Compare hinge loops, first yield, energy dissipation, floor accelerations, story shear, drift histories and selected joint motions with [OpenSees](../../tests/reference/seismic/s1-nonlinear.json). [Measure full and modified Newton](../../benchmarks/seismic/MEASUREMENTS.md).
+- [ ] Persist committed state, restart a failed run during unloading and verify residual drift over a defined measurement window.
 - [ ] **Exit** when nonlinear S1 passes, including a yielding reversal and a failed-step restart. Publish the CPU profile and numerical discrepancies. Establish a tuned CPU baseline with both full and modified Newton before optimizing GPU code.
 
 ### M4 — First verified CUDA frame

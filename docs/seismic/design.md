@@ -1,6 +1,8 @@
 # Nonlinear earthquake analysis for fast-fea
 
-**Proposed design · 17 December 2026**
+**Design and implementation status · 17 December 2026**
+
+The [CPU prototype](../../benchmarks/seismic/README.md) supports static and modal cases for elastic frames and implicit nonlinear histories for the S1 subset. [CPU measurements](../../benchmarks/seismic/MEASUREMENTS.md) identify factorization as the largest timed phase on S1. Checkpoint restart, larger frame studies, structural CUDA and partner validation are planned. The sections below describe the target design.
 
 [Implementation roadmap](roadmap.md) · [Industry research](../../research/seismic/README.md) · [Local CPU profiles](../../research/seismic/PROBE.md)
 
@@ -27,14 +29,14 @@ The current [Grid and element code](../../crates/mechanics/src/lib.rs) generates
 | `src/main.rs` and `src/structure/mod.rs` | Dispatch a structural input before cube-specific checks. Keep static and explicit defaults and JSON output backward compatible. |
 | `src/structure/model.rs` | Parse and validate versioned data, normalize units, compile constraints, number equations and plan sparse assembly. |
 | `crates/mechanics/src/structure/` | Share allocation-free FP64 element, transformation, section and material functions between host and device. Use fixed layouts with explicit validity checks at the device boundary. |
-| `src/structure/analysis.rs` and `linear.rs` | Own gravity, modal and response-history procedures, step acceptance, retries and the sparse solver interface. Keep the reference CPU implementation usable without CUDA. |
+| `src/structure/history.rs`, `nonlinear.rs`, `modal.rs` and `linear.rs` | Own gravity, modal and response-history procedures, step acceptance, retries and the sparse solver interface. Keep the reference CPU implementation usable without CUDA. |
 | `src/structure/cpu.rs`, `cuda.rs` and `kernels/src/structure.rs` | Implement element batches, assembly and vector operations. Follow the [current CUDA wrapper](../../src/gpu.rs) and [PTX build](../../build.rs). Keep external solver handles on the host. |
 | `src/structure/suite.rs` and `results.rs` | Schedule records, track resource limits, checkpoint accepted states and write per-record results and the suite manifest. |
-| `tests/structure/` and `benchmarks/seismic/` | Use an integration-test entry point in `tests/`, checked-in small reference fixtures, regeneration scripts and a separate suite benchmark. |
+| `tests/structure.rs` and `benchmarks/seismic/` | Use an integration-test entry point in `tests/`, checked-in small reference fixtures, regeneration scripts and a separate suite benchmark. |
 
-### Proposed user interface
+### User interface
 
-These commands illustrate the intended interface. They are not implemented.
+The first command is available for the [version 1 CPU input](../../benchmarks/seismic/README.md#version-1-input). The second shows the planned CUDA interface. The CLI currently rejects CUDA for structural cases.
 
 ```sh
 fast-fea --analysis structure --model frame.json --suite suite.json --backend cpu --out runs/frame-cpu
@@ -56,7 +58,7 @@ Normalize to metres, newtons, kilograms, seconds and radians. Preserve original 
 
 1. **Map joints to equations.** Use right-handed global axes with Z up and joint order `ux, uy, uz, rx, ry, rz`. Define local x from the first node to the second. Project the supplied local y reference into its normal plane and compute local z by the right-hand rule. Reject zero-length beams, collinear references and contradictory restraints. Zero-length links have explicit axes.
 2. **Eliminate constraints.** For fixed supports and time-independent ties, build the map `u = T q` from independent to physical relative coordinates. Reduce forces with `Tᵀ` and matrices with `Tᵀ A T`. Compute support reactions from full residuals before elimination. For a rigid floor, use `ux = ux₀ − Δy rz₀`, `uy = uy₀ + Δx rz₀` and `rz = rz₀`. Leave vertical displacement and bending rotations independent. Transform the original masses to preserve eccentricity and rotational inertia. Reject cycles and unconnected active DOFs. [Rigid diaphragm convention](https://opensees.github.io/OpenSeesDocumentation/user/manual/model/mp_constraint/rigidDiaphragm.html)
-3. **Compile connectivity once.** Group elements by formulation and integration layout, precompute reduced scatter locations and store a scalar compressed sparse row graph. Constraint elimination can break six-by-six blocks. Check index widths and buffer sizes before allocation. Retain reverse maps to original object IDs. Cache the linear elastic contribution only where orientation and stiffness remain constant.
+3. **Compile connectivity once.** Group elements by formulation and integration layout, precompute reduced scatter locations and store a scalar compressed sparse graph (compressed columns for the CPU LU solver). Constraint elimination can break six-by-six blocks. Check index widths and buffer sizes before allocation. Retain reverse maps to original object IDs. Cache the linear elastic contribution only where orientation and stiffness remain constant.
 4. **Separate shared and private data.** Geometry, graph, immutable properties and compatible gravity snapshots can be shared. Each motion owns its kinematics, committed and trial component histories, matrix values, numeric factors, time controller and output accumulators. A property variant that changes equilibrium requires a fresh gravity solution. Never start one motion from the last state of another.
 
 ### Member behavior
