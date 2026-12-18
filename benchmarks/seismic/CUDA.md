@@ -1,6 +1,6 @@
 # Hybrid CUDA frame solves
 
-**Sparse CUDA is available for larger frames.** See [multi-record timings and memory](SHARED.md), [block timings through 12,000 equations](BLOCKS.md), [recorded earthquake checks](ACTIVE_ROWS.md) and the [sparse solver limits](BACKSOLVE.md#limits-and-recovery). Short records and small systems can favor CPU. The nonlinear state, residual, Newton controller and verification remain on the host. These fixtures have no project calibration.
+**Sparse CUDA is available for larger frames.** See [worker memory and throughput](MEMORY.md), [multi-record setup](SHARED.md), [block timings through 12,000 equations](BLOCKS.md), [recorded earthquake checks](ACTIVE_ROWS.md) and the [sparse solver limits](BACKSOLVE.md#limits-and-recovery). Short records and small systems can favor CPU. The nonlinear state, residual, Newton controller and verification remain on the host. These fixtures have no project calibration.
 
 ## Try it
 
@@ -33,7 +33,13 @@ At a fixed time increment and fixed damping, only [hinge and geometric stiffness
 3. For each correction solve `A₀ y = b`, then `(I + B H) z = B y`. Every row outside `S` reads `z[i] = 0`, so solve for the components in `S` and restore zeros elsewhere. Recover `x = y − H z`. Substitution gives `A x = b` without forming a full frame inverse. When the tangent equals the anchor, skip the reduced solve.
 4. Check the full original sparse equations on the host. A singular reduced pivot or failed recovery check on CUDA within the 4,096-equation dense limit triggers a full pivoted GPU factorization for the current and remaining refreshes of the record. A failed full solve or unavailable dense retry propagates to the step controller. CUDA errors never switch a record to CPU.
 
-Gravity, a changed step size including a cutback, a fresh motion and a checkpoint restore all invalidate the active factor. Sparse workers in a multi-record suite can share an immutable device operator when every elastic coefficient matches. Reusing its influence columns also requires the same ordered equation IDs. See [what can be shared](SHARED.md#what-can-be-shared) for the gravity and synchronization rules. Each suite worker keeps one stream, cuSOLVER handle and compatible allocations between successful records. A failed analysis drops its workspace. The default is one CUDA worker. Each allocation is checked against available memory, but simultaneous workers can compete for resources. A device-wide memory scheduler remains open.
+Gravity, a changed step size including a cutback, a fresh motion and a checkpoint restore all invalidate the active factor. Sparse workers in a multi-record suite can share an immutable device operator when every elastic coefficient matches. Reusing its influence columns also requires the same ordered equation IDs. See [what can be shared](SHARED.md#what-can-be-shared) for the gravity and synchronization rules. Each suite worker keeps one stream, cuSOLVER handle and compatible allocations between successful records. A failed analysis drops its workspace. The default is one CUDA worker.
+
+## GPU memory and concurrency
+
+Use `--threads N` to run up to N motions concurrently. Set `--cuda-memory-mib M` to reduce that count according to the [solver memory estimate](MEMORY.md#worker-admission). For example, use `--threads 11 --cuda-memory-mib 768` with an eleven-motion suite. The budget is in MiB **above the CUDA context**. It controls admission at startup. Other GPU users, library allocations and allocator behavior can change the actual peak. For a firm process limit leave additional headroom.
+
+The CLI preserves an inherited `CUBLAS_WORKSPACE_CONFIG`. Otherwise, structural CUDA runs set `:4096:1` before initializing threads or CUDA. Pass `--cuda-library-defaults` with that variable unset to restore the previous library policy. CPU and solid analyses reject both CUDA-specific options. The manifest reports the workspace policy in `cuda_workspace`, the admitted count in `workers` and, when budgeting is enabled, the calculation in `cuda_memory`. An estimate too large for even one worker fails before the output directory is created. Every admitted motion keeps its original time step, convergence tests and retry policy.
 
 [GPU wrapper](../../src/structure/cuda.rs) · [Sparse blocks](../../src/structure/cuda/blocks.rs) · [Row updates](../../src/structure/cuda/update.rs) · [Rust PTX kernels](../../kernels/src/structure.rs) · [CPU comparison](../../src/structure/condensed.rs) · [Recovery and isolation tests](../../tests/structure.rs)
 
