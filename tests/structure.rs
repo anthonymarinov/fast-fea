@@ -729,6 +729,7 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
     modified["id"] = json!("modified");
     modified["input"]["newton"] = json!("modified");
     suite["cases"].as_array_mut().unwrap().push(modified);
+    suite["cases"][0]["input"]["linear_solver"] = json!("dense");
     let run = Run::new(&model, &suite);
     let out = run.run(&["--backend", "cuda", "--threads", "2"]);
     assert!(
@@ -744,12 +745,23 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
     let target = &reference("s1-nonlinear")["pulse"];
     for i in 0..2 {
         let result = run.read(&format!("case-{i:04}.json"));
-        assert_eq!(result["linear_solver"], "cuda_dense");
+        assert_eq!(result["linear_solver"], ["cuda_dense", "cuda_condensed"][i]);
         let gpu = &result["gpu"];
         let calls = gpu["factorizations"].as_u64().unwrap();
         let solves = gpu["solves"].as_u64().unwrap();
         assert!(calls >= 90 && solves >= calls);
-        assert_eq!(gpu["status_reads"], calls + solves);
+        let reduced = gpu["reduced_solves"].as_u64().unwrap();
+        let influence = gpu["influence_solves"].as_u64().unwrap();
+        assert_eq!(gpu["status_reads"], calls + solves + reduced + influence);
+        assert!(gpu.get("full_retry").is_none());
+        if i == 1 {
+            assert_eq!(gpu["update_rows"], 27);
+            assert_eq!(influence, 2);
+            assert_eq!(gpu["reduced_factorizations"], calls - 2);
+            assert!(reduced > 90);
+        } else {
+            assert_eq!(reduced + influence, 0);
+        }
         assert!(gpu["host_to_device_bytes"].as_u64().unwrap() > 0);
         assert!(gpu["device_to_host_bytes"].as_u64().unwrap() > 0);
         assert_eq!(result["cutbacks"], json!([]));

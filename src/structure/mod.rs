@@ -95,7 +95,7 @@ pub fn run(
             let Case::History { input, .. } = case else {
                 anyhow::bail!("static or modal analysis requires --backend cpu")
             };
-            input.use_cuda()?;
+            input.use_cuda(&model)?;
         }
         let id = case.id();
         ensure!(

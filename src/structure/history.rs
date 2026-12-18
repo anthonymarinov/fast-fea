@@ -40,6 +40,9 @@ enum LinearSolver {
     #[cfg(feature = "cuda")]
     #[serde(skip_deserializing)]
     CudaDense,
+    #[cfg(feature = "cuda")]
+    #[serde(skip_deserializing)]
+    CudaCondensed,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -246,12 +249,16 @@ impl<'a> Integrator<'a> {
                 LinearSolver::Dense => Numeric::Host(Box::new(s.dense_factor(&values)?)),
                 LinearSolver::Sparse => Numeric::Host(Box::new(s.factor(&values)?)),
                 #[cfg(feature = "cuda")]
-                LinearSolver::CudaDense => {
+                LinearSolver::CudaDense | LinearSolver::CudaCondensed => {
                     let mut lu = match self.cache.take().map(|c| c.lu) {
                         Some(Numeric::Device(previous)) => previous,
-                        _ => Box::new(super::cuda::Lu::new(s)?),
+                        _ => {
+                            let rows = matches!(self.linear_solver, LinearSolver::CudaCondensed)
+                                .then(|| effects.update_rows(s));
+                            Box::new(super::cuda::Lu::new(s, rows)?)
+                        }
                     };
-                    lu.factor(&values)?;
+                    lu.factor(&values, h)?;
                     Numeric::Device(lu)
                 }
             };
@@ -271,7 +278,7 @@ impl<'a> Integrator<'a> {
         let result = match &mut c.lu {
             Numeric::Host(lu) => s.solve(lu, &c.values, rhs),
             #[cfg(feature = "cuda")]
-            Numeric::Device(lu) => s.check_solution(&c.values, rhs, lu.solve(rhs)?),
+            Numeric::Device(lu) => lu.checked_solve(s, &c.values, rhs),
         };
         if let (Some(profile), Some(t)) = (&mut self.profile, start) {
             profile.solve_check_s += t.elapsed().as_secs_f64();
@@ -639,7 +646,7 @@ impl Report {
 }
 
 impl Input {
-    pub(super) fn use_cuda(&mut self) -> Result<()> {
+    pub(super) fn use_cuda(&mut self, _model: &Model) -> Result<()> {
         #[cfg(not(feature = "cuda"))]
         anyhow::bail!("structural CUDA requires a build with --features cuda");
         #[cfg(feature = "cuda")]
@@ -648,7 +655,18 @@ impl Input {
                 !matches!(self.linear_solver, Some(LinearSolver::Sparse)),
                 "CUDA histories require dense LU, omit linear_solver or choose dense"
             );
-            self.linear_solver = Some(LinearSolver::CudaDense);
+            self.linear_solver = Some(
+                if self.linear_solver.is_none()
+                    && _model
+                        .effects
+                        .update_rows(&_model.system)
+                        .eligible(_model.system.graph.ncols())
+                {
+                    LinearSolver::CudaCondensed
+                } else {
+                    LinearSolver::CudaDense
+                },
+            );
             Ok(())
         }
     }
@@ -706,7 +724,10 @@ impl Input {
             );
         }
         #[cfg(feature = "cuda")]
-        if matches!(self.linear_solver, Some(LinearSolver::CudaDense)) {
+        if matches!(
+            self.linear_solver,
+            Some(LinearSolver::CudaDense | LinearSolver::CudaCondensed)
+        ) {
             super::cuda::validate_size(model.system.graph.ncols())?;
         }
         let window = self.residual_window()?;
@@ -820,7 +841,7 @@ impl Input {
         }
         #[cfg(feature = "cuda")]
         let gpu = match solver.cache.as_ref().map(|c| &c.lu) {
-            Some(Numeric::Device(lu)) => serde_json::to_value(&lu.stats)?,
+            Some(Numeric::Device(lu)) => serde_json::to_value(lu.stats())?,
             _ => Value::Null,
         };
         #[cfg(not(feature = "cuda"))]
