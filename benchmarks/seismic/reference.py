@@ -77,6 +77,7 @@ def transient(model, tags, data):
     ops.loadConst("-time", 0.0)
     ops.wipeAnalysis()
     dt = data["dt_s"]
+    divisions = data.get("subdivisions", 1)
     record = [[a * s for a, s in zip(pair, data["scale_xy"])] for pair in data["ground_xy_m_s2"]]
     for d in range(2):
         ops.timeSeries("Path", 2 + d, "-dt", dt, "-values", *[v[d] for v in record], 0.0)
@@ -96,7 +97,7 @@ def transient(model, tags, data):
     shears = {name: [] for name in data.get("story_cuts", {})}
     hinges = {s["id"]: [] for s in model.get("springs", [])}
     for i, ground in enumerate(record):
-        if i and ops.analyze(1, dt):
+        if i and ops.analyze(divisions, dt / divisions):
             raise RuntimeError(f"step {i}")
         for n, outputs in joints.items():
             outputs["u"].append(ops.nodeDisp(tags[n]))

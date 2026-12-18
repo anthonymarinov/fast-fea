@@ -1,10 +1,12 @@
 """Generate a two-component recorded-motion regression and independent OpenSees data."""
 
 import argparse
+import copy
 import gzip
 import hashlib
 import json
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
 
 from cases import HERE, write
@@ -72,9 +74,53 @@ def build(source):
     write("ridgecrest-suite", suite)
 
 
+def half_step_events(model, case):
+    """Observe midpoints directly in a separate 200 Hz OpenSees run."""
+    from reference import evaluate, ops
+
+    refined = copy.deepcopy(case)
+    data = refined["input"]
+    data["dt_s"] /= 2
+    ground = data["ground_xy_m_s2"]
+    dense = [ground[0]]
+    for a, b in pairwise(ground):
+        dense.append([(x + y) / 2 for x, y in zip(a, b, strict=True)])
+        dense.append(b)
+    data["ground_xy_m_s2"] = dense
+    target = evaluate(model, refined)
+    ops.wipe()
+    drifts = []
+    for values in target["drifts"]:
+        axes = []
+        for d in range(2):
+            index = max(range(len(values)), key=lambda i: abs(values[i][d]))
+            axes.append({"index": index, "value": values[index][d]})
+        drifts.append(axes)
+    springs = {}
+    for spring in model["springs"]:
+        name = spring["id"]
+        k, b = spring["k"], spring["b"]
+        plastic = [(r - m / k) / (1 - b) for r, m in target["springs"][name]]
+        increments = [abs(y - x) for x, y in pairwise([0.0, *plastic])]
+        springs[name] = {
+            "first_yield_index": next((i for i, x in enumerate(increments) if x > 1e-12), None),
+            "dissipated_j": (1 - b) * spring["yield_moment"] * sum(increments),
+        }
+    return {
+        "opensees": ops.version(),
+        "dt_s": data["dt_s"],
+        "samples": len(dense),
+        "drift_peaks": drifts,
+        "springs": springs,
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="Rebuild inputs from the pinned CICLC.v1")
+    parser.add_argument(
+        "--events", type=Path, help="Also generate half-step extrema and hinge events"
+    )
     parser.add_argument(
         "--out", type=Path, required=True, help="New gzip JSON with inputs and all OpenSees samples"
     )
@@ -93,3 +139,7 @@ if __name__ == "__main__":
         gzip.GzipFile(filename="", mode="wb", fileobj=file, mtime=0) as archive,
     ):
         archive.write(json.dumps(data, separators=(",", ":"), allow_nan=False).encode())
+    if args.events:
+        events = half_step_events(model, case)
+        with args.events.open("x") as file:
+            file.write(json.dumps(events, indent=2, allow_nan=False) + "\n")

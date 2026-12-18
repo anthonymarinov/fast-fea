@@ -571,6 +571,57 @@ fn recorded_ridgecrest_motion_matches_independent_opensees_history() {
     check_ridgecrest("cpu", "condensed");
 }
 
+#[test]
+fn substeps_preserve_peaks_and_yield_events_between_saved_samples() {
+    let (model, mut suite) = fixture("ridgecrest");
+    let events: Value = serde_json::from_slice(
+        &fs::read("tests/reference/seismic/ridgecrest-events.json").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(events["opensees"], "3.8.0");
+    let input = &mut suite["cases"][0]["input"];
+    input["subdivisions"] = json!(2);
+    input["linear_solver"] = json!("condensed");
+    let dt = input["dt_s"].as_f64().unwrap() / 2.;
+    assert_eq!(events["dt_s"], dt);
+    let output = Run::new(&model, &suite).ok();
+    let h = &output["history"];
+    let steps = events["samples"].as_u64().unwrap() - 1;
+    assert_eq!(output["steps"], steps);
+    assert_eq!(output["cutbacks"], json!([]));
+    assert_eq!(h["time_s"].as_array().unwrap().len() as u64 * 2, steps + 2);
+    let peaks = events["drift_peaks"].as_array().unwrap();
+    assert_eq!(peaks.len(), h["drifts"].as_array().unwrap().len());
+    let mut off_grid_peaks = 0;
+    for (i, axes) in peaks.iter().enumerate() {
+        for d in 0..2 {
+            let peak = &h["drifts"][i]["peak"][d];
+            let index = axes[d]["index"].as_u64().unwrap();
+            check(&peak["time_s"], index as f64 * dt, 1e-12);
+            check(&peak["value"], axes[d]["value"].as_f64().unwrap(), 1e-10);
+            off_grid_peaks += index % 2;
+        }
+    }
+    let mut off_grid_yields = 0;
+    let hinges = events["springs"].as_object().unwrap();
+    assert_eq!(hinges.len(), h["springs"].as_object().unwrap().len());
+    for (id, target) in hinges {
+        let hinge = &h["springs"][id];
+        if let Some(i) = target["first_yield_index"].as_u64() {
+            check(&hinge["first_yield_s"], i as f64 * dt, 1e-12);
+            off_grid_yields += i % 2;
+        } else {
+            assert!(hinge["first_yield_s"].is_null());
+        }
+        check(
+            hinge["dissipated_j"].as_array().unwrap().last().unwrap(),
+            target["dissipated_j"].as_f64().unwrap(),
+            1e-5,
+        );
+    }
+    assert!(off_grid_peaks > 0 && off_grid_yields > 0);
+}
+
 #[cfg(feature = "cuda")]
 #[test]
 fn recorded_ridgecrest_motion_matches_opensees_on_sparse_cuda() {
