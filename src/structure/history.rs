@@ -9,7 +9,25 @@ use faer::sparse::linalg::solvers::Lu;
 use mechanics::structure::SpringTrial;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Instant};
+
+#[derive(Copy, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Newton {
+    #[default]
+    Full,
+    Modified,
+}
+
+#[derive(Default, Serialize)]
+struct Profile {
+    gravity_s: f64,
+    residual_s: f64,
+    assemble_s: f64,
+    factor_s: f64,
+    solve_check_s: f64,
+    recover_s: f64,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +46,10 @@ pub struct Input {
     max_iterations: u32,
     #[serde(default)]
     max_cutbacks: u32,
+    #[serde(default)]
+    newton: Newton,
+    #[serde(default)]
+    profile: bool,
     watch: Vec<String>,
     #[serde(default)]
     drifts: Vec<[String; 2]>,
@@ -62,12 +84,15 @@ struct Integrator<'a> {
     influence: [Vec<f64>; 2],
     cache: Option<Factors>,
     factorizations: usize,
+    newton: Newton,
+    profile: Option<Profile>,
 }
 
 struct Factors {
     h: f64,
     values: Vec<f64>,
     lu: Lu<usize, f64>,
+    spring_tangents: Vec<f64>,
 }
 
 #[derive(Default, Serialize)]
@@ -80,6 +105,7 @@ struct Step {
 
 impl<'a> Integrator<'a> {
     fn new(model: &'a Model, input: &Input) -> Result<(Self, State)> {
+        let start = Instant::now();
         let s = &model.system;
         let n = s.graph.ncols();
         let gravity = model.reduce(&model.load(&input.gravity)?);
@@ -114,6 +140,8 @@ impl<'a> Integrator<'a> {
             influence,
             cache: None,
             factorizations: 0,
+            newton: Newton::Full,
+            profile: None,
         };
         let increments = if model.effects.active() { 10 } else { 1 };
         for j in 1..=increments {
@@ -126,6 +154,13 @@ impl<'a> Integrator<'a> {
         }
         solver.factorizations = 0;
         solver.cache = None;
+        solver.newton = input.newton;
+        if input.profile {
+            solver.profile = Some(Profile {
+                gravity_s: start.elapsed().as_secs_f64(),
+                ..Default::default()
+            });
+        }
         Ok((solver, state))
     }
 
@@ -135,10 +170,23 @@ impl<'a> Integrator<'a> {
         trials: &[SpringTrial],
         rhs: &[f64],
         h: f64,
+        refresh: bool,
     ) -> Result<Vec<f64>> {
         let s = &self.model.system;
         let effects = &self.model.effects;
-        if effects.active() || self.cache.as_ref().is_none_or(|c| c.h != h) {
+        // The modified strategy freezes geometry only within this attempt.
+        // A changed material branch always invalidates the numeric factors.
+        if self.cache.as_ref().is_none_or(|c| {
+            c.h != h
+                || (effects.active()
+                    && (refresh
+                        || self.newton == Newton::Full
+                        || c.spring_tangents
+                            .iter()
+                            .copied()
+                            .ne(trials.iter().map(|trial| trial.tangent))))
+        }) {
+            let start = self.profile.as_ref().map(|_| Instant::now());
             let mut values = s.k.clone();
             if h > 0. {
                 for (i, v) in values.iter_mut().enumerate() {
@@ -146,12 +194,29 @@ impl<'a> Integrator<'a> {
                 }
             }
             effects.tangent(q, trials, &mut values);
+            if let (Some(profile), Some(t)) = (&mut self.profile, start) {
+                profile.assemble_s += t.elapsed().as_secs_f64();
+            }
+            let start = self.profile.as_ref().map(|_| Instant::now());
             let lu = s.factor(&values)?;
+            if let (Some(profile), Some(t)) = (&mut self.profile, start) {
+                profile.factor_s += t.elapsed().as_secs_f64();
+            }
             self.factorizations += 1;
-            self.cache = Some(Factors { h, values, lu });
+            self.cache = Some(Factors {
+                h,
+                values,
+                lu,
+                spring_tangents: trials.iter().map(|trial| trial.tangent).collect(),
+            });
         }
         let c = self.cache.as_ref().unwrap();
-        s.solve(&c.lu, &c.values, rhs)
+        let start = self.profile.as_ref().map(|_| Instant::now());
+        let result = s.solve(&c.lu, &c.values, rhs);
+        if let (Some(profile), Some(t)) = (&mut self.profile, start) {
+            profile.solve_check_s += t.elapsed().as_secs_f64();
+        }
+        result
     }
 
     /// h = 0 denotes a static gravity increment. On a failed attempt all trial
@@ -180,7 +245,9 @@ impl<'a> Integrator<'a> {
                 a[i] = -4. / h * prev.v[i] - prev.a[i];
             }
         }
+        let mut previous_residual = 0.;
         for corrections in 0..=limit {
+            let start = self.profile.as_ref().map(|_| Instant::now());
             let mut internal = s.multiply(&s.k, &q);
             let springs = self
                 .model
@@ -204,6 +271,9 @@ impl<'a> Integrator<'a> {
                 }
                 residual_inf = residual_inf.max(r.abs());
                 rhs.push(r);
+            }
+            if let (Some(profile), Some(t)) = (&mut self.profile, start) {
+                profile.residual_s += t.elapsed().as_secs_f64();
             }
             if worst.0 <= 1. {
                 let step = Step {
@@ -231,7 +301,9 @@ impl<'a> Integrator<'a> {
                 worst.1,
                 rhs[worst.1]
             );
-            let dq = self.correct(&q, &springs, &rhs, h)?;
+            let refresh = corrections == 0 || residual_inf >= 0.5 * previous_residual;
+            let dq = self.correct(&q, &springs, &rhs, h, refresh)?;
+            previous_residual = residual_inf;
             for i in 0..n {
                 q[i] += dq[i];
                 if h > 0. {
@@ -519,6 +591,7 @@ impl Input {
                     );
                     match solver.advance(&state, ground, dt, self.max_iterations) {
                         Ok((next, mut step)) => {
+                            let start = solver.profile.as_ref().map(|_| Instant::now());
                             energy.accept(&model.system, &state, &next)?;
                             report.sample(
                                 model,
@@ -527,6 +600,9 @@ impl Input {
                                 ground,
                                 hi == 1. && j + 1 == self.subdivisions,
                             )?;
+                            if let (Some(profile), Some(t)) = (&mut solver.profile, start) {
+                                profile.recover_s += t.elapsed().as_secs_f64();
+                            }
                             state = next;
                             step.time_s = t;
                             accepted.push(step);
@@ -551,7 +627,7 @@ impl Input {
         }
         Ok(
             json!({"history":report,"steps":accepted.len(),"accepted":accepted,"cutbacks":rejected,
-            "dynamic_factorizations":solver.factorizations}),
+            "dynamic_factorizations":solver.factorizations,"newton":self.newton,"profile":solver.profile}),
         )
     }
 }

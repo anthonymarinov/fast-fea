@@ -463,3 +463,63 @@ fn p_delta_and_reversing_hinges_match_opensees() {
     }
     assert!(reversals >= 8);
 }
+
+#[test]
+fn modified_newton_refreshes_on_reversal_and_matches_reference() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    suite["cases"][0]["input"]["newton"] = json!("modified");
+    suite["cases"][0]["input"]["profile"] = json!(true);
+    let r = Run::new(&model, &suite).ok();
+    let target = &reference("s1-nonlinear")["pulse"];
+    check_record(&r["history"], target, &suite["cases"][0]["input"]);
+    let steps = r["accepted"].as_array().unwrap();
+    let corrections: u64 = steps
+        .iter()
+        .map(|s| s["corrections"].as_u64().unwrap())
+        .sum();
+    let factors = r["dynamic_factorizations"].as_u64().unwrap();
+    assert!(factors > steps.len() as u64 && factors < corrections);
+    assert_eq!(r["newton"], "modified");
+    assert!(r["profile"]["factor_s"].as_f64().unwrap() > 0.);
+    assert_eq!(r["cutbacks"], json!([]));
+    for (id, loop_data) in target["springs"].as_object().unwrap() {
+        for (i, pair) in loop_data.as_array().unwrap().iter().enumerate() {
+            check(
+                &r["history"]["springs"][id]["moment_nm"][i],
+                pair[1].as_f64().unwrap(),
+                1e-4,
+            );
+        }
+    }
+}
+
+#[test]
+fn concurrent_suite_preserves_order_and_isolates_failed_records() {
+    let (model, mut suite) = fixture("d1");
+    let single = Run::new(&model, &suite).ok();
+    let mut cases = vec![];
+    for i in 0..11 {
+        let mut case = suite["cases"][0].clone();
+        case["id"] = json!(format!("record-{i}"));
+        if i == 4 {
+            case["input"]["watch"] = json!(["nonexistent"]);
+        }
+        cases.push(case);
+    }
+    suite["cases"] = json!(cases);
+    let run = Run::new(&model, &suite);
+    run.error(&["--threads", "4"], "1 structural cases failed");
+    let manifest = run.read("manifest.json");
+    assert_eq!(manifest["workers"], 4);
+    for i in 0..11 {
+        let c = &manifest["cases"][i];
+        assert_eq!(c["id"], format!("record-{i}"));
+        if i == 4 {
+            assert_eq!(c["status"], "failed");
+            assert!(c["error"].as_str().unwrap().contains("nonexistent"));
+        } else {
+            assert_eq!(c["status"], "ok");
+            assert_eq!(single, run.read(c["file"].as_str().unwrap()));
+        }
+    }
+}
