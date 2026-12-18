@@ -1004,6 +1004,10 @@ fn sparse_cuda_matches_elastic_and_nonlinear_records_and_shares_only_matching_pl
             assert_eq!(gpu["permutation_builds"], 0);
             assert!(gpu.get("full_retry").is_none());
             assert!(gpu["block_entries"].as_u64().unwrap() > 0);
+            // No couplings exist for a single band. Only the two local
+            // triangular operators run, including on the elastic path.
+            assert_eq!(gpu["block_groups"], 1);
+            assert_eq!(gpu["block_stages"], 2);
             assert_eq!(gpu["factorizations"], gpu["reduced_factorizations"]);
             assert_eq!(
                 gpu["reduced_solves"].as_u64().unwrap() > 0,
