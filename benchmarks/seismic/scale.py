@@ -12,11 +12,15 @@ from cases import motion, nonlinear
 from measure import HERE, ROOT, check, require
 
 
+def read_reference(path):
+    with gzip.open(path) if path.suffix == ".gz" else path.open("rb") as file:
+        return json.load(file)
+
+
 def recorded():
     model = json.loads((HERE / "ridgecrest.json").read_text())
     suite = json.loads((HERE / "ridgecrest-suite.json").read_text())
-    with gzip.open(ROOT / "tests/reference/seismic/ridgecrest.json.gz") as archive:
-        reference = json.load(archive)
+    reference = read_reference(ROOT / "tests/reference/seismic/ridgecrest.json.gz")
     require(
         reference["model"] == model and reference["case"] == suite["cases"][0],
         "recorded reference input mismatch",
@@ -103,7 +107,7 @@ def main():
     model_path.write_text(json.dumps(model))
     case = suite["cases"][0]
     if args.reference:
-        reference = json.loads(args.reference.read_text())
+        reference = read_reference(args.reference)
         require(
             reference["model"] == model and reference["case"] == case,
             "reference input mismatch",

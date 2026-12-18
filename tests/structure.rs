@@ -504,12 +504,76 @@ fn check_hinges(model: &Value, record: &Value, target: &Value) -> usize {
     reversals
 }
 
-fn check_ridgecrest(backend: &str, method: &str) {
+fn archived_history(name: &str) -> Value {
     use flate2::read::GzDecoder;
-    let (model, mut suite) = fixture("ridgecrest");
-    let file = fs::File::open("tests/reference/seismic/ridgecrest.json.gz").unwrap();
+    let file = fs::File::open(format!("tests/reference/seismic/{name}.json.gz")).unwrap();
     let reference: Value = serde_json::from_reader(GzDecoder::new(file)).unwrap();
     assert_eq!(reference["opensees"], "3.8.0");
+    reference
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "large numerical regression, run in release mode"
+)]
+fn large_frame_matches_opensees_beyond_the_dense_cuda_limit() {
+    let reference = archived_history("frame-48-8");
+    let model = &reference["model"];
+    let target = &reference["response"];
+    let mut suite = json!({"version":1, "cases":[reference["case"]]});
+    let (backend, solver, reported) = if cfg!(feature = "cuda") {
+        ("cuda", "sparse", "cuda_sparse")
+    } else {
+        ("cpu", "condensed", "condensed")
+    };
+    let input = &mut suite["cases"][0]["input"];
+    input["newton"] = json!("modified");
+    input["linear_solver"] = json!(solver);
+    input["equilibrium_rtol"] = json!(1e-12);
+    let run = Run::new(model, &suite);
+    let result = run.ok_with(&["--backend", backend]);
+    let manifest = run.read("manifest.json");
+    assert_eq!(manifest["equations"], 12000);
+    assert_eq!(manifest["members"], 10800);
+    assert_eq!(manifest["backend"], backend);
+    assert_eq!(result["linear_solver"], reported);
+    assert_eq!(result["steps"], 90);
+    assert_eq!(result["cutbacks"], json!([]));
+    let accepted = result["accepted"].as_array().unwrap();
+    assert_eq!(accepted.len(), 90);
+    for (i, step) in accepted.iter().enumerate() {
+        assert_eq!(step["dt_s"], 0.02);
+        assert_eq!(step["time_s"], (i + 1) as f64 * 0.02);
+        assert!(step["residual_inf"].as_f64().unwrap().is_finite());
+    }
+    if backend == "cuda" {
+        let gpu = &result["gpu"];
+        assert!(gpu.get("full_retry").is_none());
+        assert!(gpu["block_groups"].as_u64().unwrap() > 1);
+        assert_eq!(gpu["influence_solves"], 2);
+        assert_eq!(gpu["update_rows"], 432);
+        assert_eq!(gpu["factorizations"], gpu["reduced_factorizations"]);
+    }
+    let h = &result["history"];
+    assert_eq!(h["story_shears"].as_object().unwrap().len(), 48);
+    assert_eq!(h["drifts"].as_array().unwrap().len(), 49);
+    check_record(h, target, &suite["cases"][0]["input"]);
+    assert_eq!(check_hinges(model, h, target), 44);
+    let hinges = h["springs"].as_object().unwrap();
+    assert_eq!(hinges.len(), 192);
+    assert_eq!(
+        hinges
+            .values()
+            .filter(|s| !s["first_yield_s"].is_null())
+            .count(),
+        72
+    );
+}
+
+fn check_ridgecrest(backend: &str, method: &str) {
+    let (model, mut suite) = fixture("ridgecrest");
+    let reference = archived_history("ridgecrest");
     assert_eq!(reference["model"], model);
     assert_eq!(reference["case"], suite["cases"][0]);
     suite["cases"][0]["input"]["linear_solver"] = json!(method);
