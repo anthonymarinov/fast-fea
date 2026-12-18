@@ -61,12 +61,21 @@ struct Cached {
     operator: Arc<Operator>,
 }
 
+#[derive(Default)]
+enum Slot {
+    #[default]
+    Idle,
+    Prepared(Vec<f64>, Plan),
+    Claimed,
+    Resident(Cached),
+}
+
 /// Cache only immutable data for one compiled model. Gravity and the first
 /// dynamic matrix have separate slots. Other step sizes and damping values
 /// may use private operators without evicting either shared one.
 #[derive(Default)]
 pub struct Plans {
-    slots: [Mutex<Option<Cached>>; 2],
+    slots: [Mutex<Slot>; 2],
     common_gravity: bool,
 }
 
@@ -78,6 +87,32 @@ impl Plans {
         }
     }
 
+    /// A worker waiting for another record's gravity solve can build one
+    /// CPU plan concurrently with device initialization. Prefer the dynamic
+    /// plan because its entire build can overlap gravity even on two workers.
+    /// Never wait for another helper, and never publish speculative errors.
+    pub fn prepare(&self, s: &System, dynamic: impl FnOnce() -> Vec<f64>) {
+        if !self.common_gravity {
+            return;
+        }
+        for i in [1, 0] {
+            let Ok(mut slot) = self.slots[i].try_lock() else {
+                continue;
+            };
+            if !matches!(*slot, Slot::Idle) {
+                continue;
+            }
+            *slot = Slot::Claimed;
+            let elastic = if i == 0 { s.k.clone() } else { dynamic() };
+            if elastic.iter().all(|v| v.is_finite()) {
+                if let Ok(plan) = Plan::new(s, &elastic) {
+                    *slot = Slot::Prepared(elastic, plan);
+                }
+            }
+            return;
+        }
+    }
+
     fn get(
         &self,
         d: &mut Device,
@@ -85,15 +120,12 @@ impl Plans {
         elastic: &[f64],
         h: f64,
     ) -> Result<Arc<Operator>> {
-        if h == 0. && self.common_gravity {
-            return Operator::upload(d, system, elastic, false);
-        }
         let start = Instant::now();
         let mut slot = self.slots[usize::from(h != 0.)]
             .lock()
             .map_err(|_| anyhow::anyhow!("sparse plan cache poisoned"))?;
         d.stats.setup.cache_wait_s += start.elapsed().as_secs_f64();
-        if let Some(entry) = &*slot {
+        if let Slot::Resident(entry) = &*slot {
             if elastic == entry.elastic
                 && d.handle.stream().context() == entry.operator.ptr.stream().context()
             {
@@ -101,10 +133,18 @@ impl Plans {
                 return Ok(entry.operator.clone());
             }
             drop(slot);
-            return Operator::upload(d, system, elastic, false);
+            return Operator::upload(d, system, elastic, false, None);
         }
-        let operator = Operator::upload(d, system, elastic, true)?;
-        *slot = Some(Cached {
+        let prepared = match std::mem::replace(&mut *slot, Slot::Claimed) {
+            Slot::Prepared(key, plan) if elastic == key => Some(plan),
+            _ => None,
+        };
+        if h == 0. && self.common_gravity {
+            drop(slot);
+            return Operator::upload(d, system, elastic, false, prepared);
+        }
+        let operator = Operator::upload(d, system, elastic, true, prepared)?;
+        *slot = Slot::Resident(Cached {
             elastic: elastic.to_vec(),
             operator: operator.clone(),
         });
@@ -363,10 +403,22 @@ struct Operator {
 }
 
 impl Operator {
-    fn upload(d: &mut Device, system: &System, elastic: &[f64], shared: bool) -> Result<Arc<Self>> {
-        let start = Instant::now();
-        let plan = Plan::new(system, elastic)?;
-        d.stats.setup.plan_build_s += start.elapsed().as_secs_f64();
+    fn upload(
+        d: &mut Device,
+        system: &System,
+        elastic: &[f64],
+        shared: bool,
+        prepared: Option<Plan>,
+    ) -> Result<Arc<Self>> {
+        let plan = if let Some(plan) = prepared {
+            d.stats.setup.prepared_plans += 1;
+            plan
+        } else {
+            let start = Instant::now();
+            let plan = Plan::new(system, elastic)?;
+            d.stats.setup.plan_build_s += start.elapsed().as_secs_f64();
+            plan
+        };
         let start = Instant::now();
         let bytes = 4 * (plan.target.len() + plan.ptr.len()) + 12 * plan.val.len();
         let s = d.handle.stream();
@@ -433,7 +485,7 @@ impl Blocks {
         );
         let operator = match system.plans.get() {
             Some(cache) => cache.get(d, system, elastic, h)?,
-            None => Operator::upload(d, system, elastic, false)?,
+            None => Operator::upload(d, system, elastic, false, None)?,
         };
         let n = system.graph.ncols();
         let s = d.handle.stream();
@@ -638,6 +690,33 @@ mod tests {
             }
             let x = s.check_solution(&s.k, &load, rhs, None).unwrap();
             assert!(x.iter().zip(&expected).all(|(a, b)| (a - b).abs() < 1e-12));
+        }
+    }
+
+    #[test]
+    fn prepared_operators_are_rechecked_before_use() {
+        for same in [true, false] {
+            let s = branched_system();
+            let plans = s.plans.get_or_init(|| Plans::for_suite(true));
+            // The waiting record can have a different dynamic step size.
+            // Reject even a one-ULP discrepancy in its predicted operator.
+            plans.prepare(&s, || {
+                let mut base = s.k.clone();
+                if !same {
+                    base[0] = base[0].next_up();
+                }
+                base
+            });
+            plans.prepare(&s, || panic!("gravity uses the static matrix"));
+            let mut lu = super::super::Lu::new(&s, None, true).unwrap();
+            let rhs = vec![1.; s.graph.ncols()];
+            for h in [0., 0.02] {
+                lu.factor(&s, &s.k, h, Some(&s.k)).unwrap();
+                lu.checked_solve(&s, &s.k, &rhs, None).unwrap();
+            }
+            assert!(lu.stats().full_retry.is_none());
+            assert_eq!(lu.stats().setup.prepared_plans, 1 + u32::from(same));
+            assert_eq!(lu.stats().plan_cache_hits, 0);
         }
     }
 

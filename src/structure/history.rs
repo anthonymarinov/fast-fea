@@ -26,6 +26,7 @@ enum Newton {
 struct Profile {
     gravity_s: f64,
     gravity_wait_s: f64,
+    gravity_plan_s: f64,
     #[cfg(feature = "cuda")]
     #[serde(skip_serializing_if = "Option::is_none")]
     cuda_setup: Option<super::cuda::Setup>,
@@ -145,6 +146,7 @@ struct Integrator<'a> {
     gravity: Vec<f64>,
     gravity_reused: bool,
     gravity_wait_s: f64,
+    gravity_plan_s: f64,
     influence: [Vec<f64>; 2],
     cache: Option<Factors>,
     linear_solver: LinearSolver,
@@ -219,6 +221,7 @@ impl<'a> Integrator<'a> {
             gravity,
             gravity_reused: false,
             gravity_wait_s: 0.,
+            gravity_plan_s: 0.,
             influence,
             cache: None,
             linear_solver: input.linear_solver.unwrap_or_default(),
@@ -227,6 +230,16 @@ impl<'a> Integrator<'a> {
             newton: input.newton,
             profile: input.profile.then(Profile::default),
         })
+    }
+
+    fn set_elastic(&mut self, h: f64) {
+        let s = &self.model.system;
+        self.elastic.clone_from(&s.k);
+        if h > 0. {
+            for (i, v) in self.elastic.iter_mut().enumerate() {
+                *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
+            }
+        }
     }
 
     fn gravity_state(&mut self, input: &Input) -> Result<State> {
@@ -241,11 +254,29 @@ impl<'a> Integrator<'a> {
         let Some(cache) = self.model.gravity_cache.as_ref().filter(|_| eligible) else {
             return self.solve_gravity();
         };
-        let start = Instant::now();
-        let mut slot = cache
-            .lock()
-            .map_err(|_| anyhow::anyhow!("gravity cache poisoned"))?;
-        self.gravity_wait_s = start.elapsed().as_secs_f64();
+        let mut slot = match cache.try_lock() {
+            Ok(slot) => slot,
+            Err(_) => {
+                #[cfg(feature = "cuda")]
+                if self.linear_solver == LinearSolver::CudaSparse {
+                    let s = &self.model.system;
+                    if let Some(plans) = s.plans.get() {
+                        let start = Instant::now();
+                        plans.prepare(s, || {
+                            self.set_elastic(input.dt_s / f64::from(input.subdivisions));
+                            std::mem::take(&mut self.elastic)
+                        });
+                        self.gravity_plan_s = start.elapsed().as_secs_f64();
+                    }
+                }
+                let start = Instant::now();
+                let slot = cache
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("gravity cache poisoned"))?;
+                self.gravity_wait_s = start.elapsed().as_secs_f64();
+                slot
+            }
+        };
         if let Some(entry) = &*slot {
             if entry.solver == self.linear_solver
                 && entry.rtol == self.equilibrium_rtol
@@ -317,6 +348,7 @@ impl<'a> Integrator<'a> {
             solver.profile = Some(Profile {
                 gravity_s: start.elapsed().as_secs_f64(),
                 gravity_wait_s: solver.gravity_wait_s,
+                gravity_plan_s: solver.gravity_plan_s,
                 ..Default::default()
             });
         }
@@ -354,12 +386,7 @@ impl<'a> Integrator<'a> {
                 // Keep the cached step and its elastic operator consistent
                 // even if the new factorization fails.
                 self.cache = None;
-                self.elastic.clone_from(&s.k);
-                if h > 0. {
-                    for (i, v) in self.elastic.iter_mut().enumerate() {
-                        *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
-                    }
-                }
+                self.set_elastic(h);
             }
             let mut values = self.elastic.clone();
             effects.tangent(q, trials, &mut values);

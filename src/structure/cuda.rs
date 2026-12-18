@@ -30,6 +30,7 @@ const MAX_EQUATIONS: usize = 4096;
 pub(super) struct Setup {
     device_init_s: f64,
     plan_build_s: f64,
+    prepared_plans: u32,
     block_upload_s: f64,
     influence_build_s: f64,
     cache_wait_s: f64,
