@@ -1,4 +1,4 @@
-"""Compare CPU and CUDA row updates for eleven signed two-component pulses."""
+"""Compare CPU and CUDA row updates for up to eleven signed two-component pulses."""
 
 import argparse
 import copy
@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from measure import ROOT, check, require
-from scale import generate
+from scale import generate, read_reference
 
 
 def motions(case, pulses=1):
@@ -38,7 +38,7 @@ def motions(case, pulses=1):
 
 def references(args, model, cases):
     if args.reference:
-        saved = json.loads(args.reference.read_text())
+        saved = read_reference(args.reference)
         require(saved["model"] == model and saved["cases"] == cases, "reference input mismatch")
     else:
         from reference import evaluate, ops
@@ -50,6 +50,52 @@ def references(args, model, cases):
         saved = {"model": model, "cases": cases, "responses": responses, "opensees": ops.version()}
         (args.out / "reference.json").write_text(json.dumps(saved, allow_nan=False))
     return saved
+
+
+def sharing(results, solver):
+    """Check only the uniform-gravity, fixed-step suites generated here."""
+    count = len(results)
+    shared = "gravity_reused" in results[0]
+    require(all(("gravity_reused" in r) == shared for r in results), "mixed result formats")
+    reuse = sum(int(r.get("gravity_reused", False)) for r in results)
+    expected = count - 1 if shared and solver in ("condensed", "cuda_sparse") else 0
+    require(reuse == expected, "unexpected gravity reuse")
+    summary = {"gravity_reuses": reuse}
+    if solver != "cuda_sparse":
+        return summary
+
+    devices = [r["gpu"] for r in results]
+    for record, gpu in zip(results, devices, strict=True):
+        anchors = 2 - int(record.get("gravity_reused", False))
+        require(
+            gpu["sparse_anchors"] == anchors and gpu["block_entries"] > 0, "missing sparse anchor"
+        )
+        require(
+            gpu["influence_solves"] + gpu.get("influence_cache_hits", 0) == anchors,
+            "missing influence columns",
+        )
+    keys = [
+        "sparse_anchors",
+        "solves",
+        "factorizations",
+        "influence_solves",
+        "host_to_device_bytes",
+    ]
+    if shared:
+        keys += ["influence_cache_hits", "cache_bytes_added", "block_upload_bytes"]
+    totals = {k: sum(g[k] for g in devices) for k in keys}
+    require(
+        sum(g["plan_cache_hits"] for g in devices) == totals["sparse_anchors"] - 2,
+        "expected one gravity and one dynamic plan per suite",
+    )
+    if shared:
+        require(
+            totals["influence_solves"] == 2 and totals["influence_cache_hits"] == count - 1,
+            "expected only two influence solves",
+        )
+        require(totals["block_upload_bytes"] > 0, "missing device upload")
+        require((totals["cache_bytes_added"] > 0) == (count > 1), "incorrect cache size")
+    return dict(summary, gpu_totals=totals)
 
 
 def run(args, binary, folder, backend, workers, cases, targets):
@@ -83,7 +129,7 @@ def run(args, binary, folder, backend, workers, cases, targets):
     )
     errors = []
     reuse = 0
-    anchors = 0
+    records = []
     hits = 0
     factors = 0
     for status, case in zip(manifest["cases"], cases, strict=True):
@@ -93,15 +139,12 @@ def run(args, binary, folder, backend, workers, cases, targets):
         require(
             result["linear_solver"] == solver and result["newton"] == "modified", "wrong method"
         )
+        records.append({k: result[k] for k in ("gpu", "gravity_reused") if k in result})
         if backend == "cuda":
             gpu = result["gpu"]
             require("full_retry" not in gpu and gpu["reduced_solves"] > 0, "missing CUDA update")
             reuse += int(gpu["workspace_reused"])
             if args.cuda_solver == "sparse":
-                require(
-                    gpu["sparse_anchors"] == 2 and gpu["block_entries"] > 0, "missing sparse anchor"
-                )
-                anchors += gpu["sparse_anchors"]
                 hits += gpu["plan_cache_hits"]
         data = case["input"]
         try:
@@ -114,9 +157,9 @@ def run(args, binary, folder, backend, workers, cases, targets):
         factors += result["dynamic_factorizations"]
     if backend == "cuda":
         require(reuse >= len(cases) - workers, "unexpected workspace reallocation")
-        if args.cuda_solver == "sparse":
-            require(hits == anchors - 2, "expected one gravity and one dynamic plan per suite")
+    summary = sharing(records, solver)
     return {
+        **summary,
         "backend": backend,
         "solver": solver,
         "plan_cache_hits": hits,
@@ -141,16 +184,27 @@ def main():
     parser.add_argument("--stories", type=int, default=12)
     parser.add_argument("--bays", type=int, default=6)
     parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument(
+        "--motions", type=int, choices=range(1, 12), default=11, help="First N motion pairs"
+    )
     parser.add_argument("--pulses", type=int, default=1, help="Continuous cycles per motion")
-    parser.add_argument("--workers", nargs="+", type=int, default=[1, 2, 4, 8])
+    parser.add_argument("--workers", nargs="+", type=int)
+    parser.add_argument(
+        "--cuda-only", action="store_true", help="Time GPU builds without CPU trials"
+    )
     parser.add_argument("--cuda-solver", choices=("condensed", "sparse"), default="condensed")
     args = parser.parse_args()
+    if args.workers is None:
+        args.workers = [w for w in (1, 2, 4, 8) if w <= args.motions]
     require(args.pulses > 0, "pulses must be positive")
-    require(args.repeat > 0 and all(1 <= w <= 11 for w in args.workers), "invalid trial counts")
+    require(
+        args.repeat > 0 and all(1 <= w <= args.motions for w in args.workers),
+        "invalid trial counts",
+    )
     require(len(set(args.workers)) == len(args.workers), "duplicate worker counts")
     args.out.mkdir(parents=True, exist_ok=False)
     model, suite = generate(args.stories, args.bays)
-    cases = motions(suite["cases"][0], args.pulses)
+    cases = motions(suite["cases"][0], args.pulses)[: args.motions]
     ref = references(args, model, cases)
     for case in cases:
         case["input"].update(newton="modified", equilibrium_rtol=1e-12, linear_solver="condensed")
@@ -183,9 +237,8 @@ def main():
     if args.baseline_binary:
         builds["baseline"] = args.baseline_binary
         report["baseline_sha256"] = hashlib.sha256(args.baseline_binary.read_bytes()).hexdigest()
-    trials = [
-        (build, backend, w) for w in args.workers for build in builds for backend in ("cpu", "cuda")
-    ]
+    backends = ("cuda",) if args.cuda_only else ("cpu", "cuda")
+    trials = [(build, backend, w) for w in args.workers for build in builds for backend in backends]
     for i in range(args.repeat):
         for build, backend, workers in trials:
             prefix = "baseline-" if build == "baseline" else ""

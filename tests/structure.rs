@@ -520,8 +520,7 @@ fn archived_history(name: &str) -> Value {
 fn large_frame_matches_opensees_beyond_the_dense_cuda_limit() {
     let reference = archived_history("frame-48-8");
     let model = &reference["model"];
-    let target = &reference["response"];
-    let mut suite = json!({"version":1, "cases":[reference["case"]]});
+    let mut suite = json!({"version":1, "cases":[reference["cases"][0]]});
     let (backend, solver, reported) = if cfg!(feature = "cuda") {
         ("cuda", "sparse", "cuda_sparse")
     } else {
@@ -538,6 +537,17 @@ fn large_frame_matches_opensees_beyond_the_dense_cuda_limit() {
     assert_eq!(manifest["members"], 10800);
     assert_eq!(manifest["backend"], backend);
     assert_eq!(result["linear_solver"], reported);
+    assert_eq!(result["gravity_reused"], false);
+    if backend == "cuda" {
+        assert_eq!(result["gpu"]["influence_solves"], 2);
+        assert_eq!(result["gpu"]["cache_bytes_added"], 0);
+    }
+    check_large(&reference, &suite["cases"][0], &result, (72, 44));
+}
+
+fn check_large(reference: &Value, case: &Value, result: &Value, events: (usize, usize)) {
+    let model = &reference["model"];
+    let target = &reference["responses"][case["id"].as_str().unwrap()];
     assert_eq!(result["steps"], 90);
     assert_eq!(result["cutbacks"], json!([]));
     let accepted = result["accepted"].as_array().unwrap();
@@ -547,28 +557,77 @@ fn large_frame_matches_opensees_beyond_the_dense_cuda_limit() {
         assert_eq!(step["time_s"], (i + 1) as f64 * 0.02);
         assert!(step["residual_inf"].as_f64().unwrap().is_finite());
     }
-    if backend == "cuda" {
+    if result["linear_solver"] == "cuda_sparse" {
         let gpu = &result["gpu"];
         assert!(gpu.get("full_retry").is_none());
         assert!(gpu["block_groups"].as_u64().unwrap() > 1);
-        assert_eq!(gpu["influence_solves"], 2);
         assert_eq!(gpu["update_rows"], 432);
         assert_eq!(gpu["factorizations"], gpu["reduced_factorizations"]);
     }
     let h = &result["history"];
     assert_eq!(h["story_shears"].as_object().unwrap().len(), 48);
     assert_eq!(h["drifts"].as_array().unwrap().len(), 49);
-    check_record(h, target, &suite["cases"][0]["input"]);
-    assert_eq!(check_hinges(model, h, target), 44);
+    check_record(h, target, &case["input"]);
+    let reversals = check_hinges(model, h, target);
     let hinges = h["springs"].as_object().unwrap();
     assert_eq!(hinges.len(), 192);
-    assert_eq!(
-        hinges
-            .values()
-            .filter(|s| !s["first_yield_s"].is_null())
-            .count(),
-        72
-    );
+    let yielded = hinges
+        .values()
+        .filter(|s| !s["first_yield_s"].is_null())
+        .count();
+    assert_eq!((yielded, reversals), events);
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "large numerical regression, run in release mode"
+)]
+fn concurrent_wide_frame_motions_match_independent_opensees_histories() {
+    let reference = archived_history("frame-48-8");
+    let mut suite = json!({"version":1, "cases":reference["cases"]});
+    let cases = suite["cases"].as_array_mut().unwrap();
+    assert_eq!(cases.len(), 4);
+    for case in cases {
+        let input = &mut case["input"];
+        input["newton"] = json!("modified");
+        input["linear_solver"] = json!("sparse");
+        input["equilibrium_rtol"] = json!(1e-12);
+        input["profile"] = json!(true);
+    }
+    let run = Run::new(&reference["model"], &suite);
+    run.ok_with(&["--backend", "cuda", "--threads", "4"]);
+    let manifest = run.read("manifest.json");
+    assert_eq!(manifest["workers"], 4);
+    let mut totals = [0u64; 5];
+    for (i, events) in [(72, 44), (62, 28), (66, 0), (68, 24)]
+        .into_iter()
+        .enumerate()
+    {
+        let status = &manifest["cases"][i];
+        let case = &suite["cases"][i];
+        assert_eq!(status["id"], case["id"]);
+        let r = run.read(status["file"].as_str().unwrap());
+        assert_eq!(r["linear_solver"], "cuda_sparse");
+        check_large(&reference, case, &r, events);
+        let gpu = &r["gpu"];
+        let reused = u64::from(r["gravity_reused"].as_bool().unwrap());
+        assert_eq!(gpu["sparse_anchors"], 2 - reused);
+        totals[0] += reused;
+        for (j, key) in [
+            "sparse_anchors",
+            "plan_cache_hits",
+            "influence_solves",
+            "influence_cache_hits",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            totals[j + 1] += gpu[key].as_u64().unwrap();
+        }
+    }
+    assert_eq!(totals, [3, 5, 3, 2, 3]);
 }
 
 fn check_ridgecrest(backend: &str, method: &str) {
