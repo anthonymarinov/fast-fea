@@ -3,6 +3,7 @@
 use core::ops::{Add, Mul, Sub};
 
 pub mod dynamics;
+pub mod structure;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
