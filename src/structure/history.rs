@@ -22,9 +22,13 @@ enum Newton {
     Modified,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize)]
 struct Profile {
     gravity_s: f64,
+    gravity_wait_s: f64,
+    #[cfg(feature = "cuda")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cuda_setup: Option<super::cuda::Setup>,
     residual_s: f64,
     assemble_s: f64,
     factor_s: f64,
@@ -140,6 +144,7 @@ struct Integrator<'a> {
     elastic: Vec<f64>,
     gravity: Vec<f64>,
     gravity_reused: bool,
+    gravity_wait_s: f64,
     influence: [Vec<f64>; 2],
     cache: Option<Factors>,
     linear_solver: LinearSolver,
@@ -213,6 +218,7 @@ impl<'a> Integrator<'a> {
             elastic: Vec::new(),
             gravity,
             gravity_reused: false,
+            gravity_wait_s: 0.,
             influence,
             cache: None,
             linear_solver: input.linear_solver.unwrap_or_default(),
@@ -235,9 +241,11 @@ impl<'a> Integrator<'a> {
         let Some(cache) = self.model.gravity_cache.as_ref().filter(|_| eligible) else {
             return self.solve_gravity();
         };
+        let start = Instant::now();
         let mut slot = cache
             .lock()
             .map_err(|_| anyhow::anyhow!("gravity cache poisoned"))?;
+        self.gravity_wait_s = start.elapsed().as_secs_f64();
         if let Some(entry) = &*slot {
             if entry.solver == self.linear_solver
                 && entry.rtol == self.equilibrium_rtol
@@ -308,6 +316,7 @@ impl<'a> Integrator<'a> {
         if input.profile {
             solver.profile = Some(Profile {
                 gravity_s: start.elapsed().as_secs_f64(),
+                gravity_wait_s: solver.gravity_wait_s,
                 ..Default::default()
             });
         }
@@ -795,6 +804,14 @@ impl Report {
 }
 
 impl Input {
+    #[cfg(feature = "cuda")]
+    pub(super) fn same_gravity(&self, other: &Self) -> bool {
+        self.linear_solver == other.linear_solver
+            && self.equilibrium_rtol == other.equilibrium_rtol
+            && self.rayleigh == other.rayleigh
+            && self.gravity == other.gravity
+    }
+
     pub(super) fn use_cuda(&mut self, _model: &Model) -> Result<()> {
         #[cfg(not(feature = "cuda"))]
         anyhow::bail!("structural CUDA requires a build with --features cuda");
@@ -1013,7 +1030,11 @@ impl Input {
         #[cfg(feature = "cuda")]
         let gpu = match solver.cache.as_ref().map(|c| &c.lu) {
             Some(Numeric::Device) => {
-                serde_json::to_value(solver.worker.gpu.as_ref().unwrap().stats())?
+                let stats = solver.worker.gpu.as_ref().unwrap().stats();
+                if let Some(profile) = &mut solver.profile {
+                    profile.cuda_setup = Some(stats.setup);
+                }
+                serde_json::to_value(stats)?
             }
             _ => Value::Null,
         };

@@ -19,6 +19,7 @@ use faer::{
     Par, Side,
 };
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 // Keep the wide, branching end of the tree shallow to control inverse
 // fill. Deeper bands along the tail reduce dependent kernel launches.
@@ -64,9 +65,19 @@ struct Cached {
 /// dynamic matrix have separate slots. Other step sizes and damping values
 /// may use private operators without evicting either shared one.
 #[derive(Default)]
-pub struct Plans([Mutex<Option<Cached>>; 2]);
+pub struct Plans {
+    slots: [Mutex<Option<Cached>>; 2],
+    common_gravity: bool,
+}
 
 impl Plans {
+    pub fn for_suite(common_gravity: bool) -> Self {
+        Self {
+            common_gravity,
+            ..Self::default()
+        }
+    }
+
     fn get(
         &self,
         d: &mut Device,
@@ -74,9 +85,14 @@ impl Plans {
         elastic: &[f64],
         h: f64,
     ) -> Result<Arc<Operator>> {
-        let mut slot = self.0[usize::from(h != 0.)]
+        if h == 0. && self.common_gravity {
+            return Operator::upload(d, system, elastic, false);
+        }
+        let start = Instant::now();
+        let mut slot = self.slots[usize::from(h != 0.)]
             .lock()
             .map_err(|_| anyhow::anyhow!("sparse plan cache poisoned"))?;
+        d.stats.setup.cache_wait_s += start.elapsed().as_secs_f64();
         if let Some(entry) = &*slot {
             if elastic == entry.elastic
                 && d.handle.stream().context() == entry.operator.ptr.stream().context()
@@ -348,7 +364,10 @@ struct Operator {
 
 impl Operator {
     fn upload(d: &mut Device, system: &System, elastic: &[f64], shared: bool) -> Result<Arc<Self>> {
+        let start = Instant::now();
         let plan = Plan::new(system, elastic)?;
+        d.stats.setup.plan_build_s += start.elapsed().as_secs_f64();
+        let start = Instant::now();
         let bytes = 4 * (plan.target.len() + plan.ptr.len()) + 12 * plan.val.len();
         let s = d.handle.stream();
         budget(bytes, s.context().mem_get_info()?.0)?;
@@ -368,6 +387,7 @@ impl Operator {
             s.synchronize()?;
             d.stats.cache_bytes_added += bytes;
         }
+        d.stats.setup.block_upload_s += start.elapsed().as_secs_f64();
         d.stats.block_upload_bytes += bytes as u64;
         d.stats.host_to_device_bytes += bytes as u64;
         Ok(operator)
@@ -448,6 +468,7 @@ impl Blocks {
         ids: &[u32],
         initialize: impl FnOnce(&mut CudaSlice<f64>) -> Result<()>,
     ) -> Result<Arc<CudaSlice<f64>>> {
+        let start = Instant::now();
         let operator = self.operator.clone();
         let mut slot = operator
             .influence
@@ -455,6 +476,7 @@ impl Blocks {
             .map(|cache| cache.lock())
             .transpose()
             .map_err(|_| anyhow::anyhow!("influence cache poisoned"))?;
+        d.stats.setup.cache_wait_s += start.elapsed().as_secs_f64();
         if let Some(Some(entry)) = slot.as_deref() {
             if ids == entry.ids {
                 d.stats.influence_cache_hits += 1;
@@ -463,6 +485,7 @@ impl Blocks {
             // An alternate row selection cannot displace the primary set.
             slot = None;
         }
+        let start = Instant::now();
         let count = self.n as usize * ids.len();
         let bytes = 8 * count;
         let s = d.handle.stream();
@@ -486,6 +509,7 @@ impl Blocks {
             self.bytes += bytes;
             d.stats.allocated_bytes += bytes;
         }
+        d.stats.setup.influence_build_s += start.elapsed().as_secs_f64();
         d.stats.influence_solves += 1;
         Ok(columns)
     }

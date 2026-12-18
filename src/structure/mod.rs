@@ -99,10 +99,6 @@ pub fn run(
     if suite.cases.len() > 1 {
         model.gravity_cache = Some(Mutex::default());
     }
-    #[cfg(feature = "cuda")]
-    if cuda && suite.cases.len() > 1 {
-        model.system.plans.get_or_init(Default::default);
-    }
     let mut ids = HashSet::new();
     for case in &mut suite.cases {
         if cuda {
@@ -116,6 +112,18 @@ pub fn run(
             !id.trim().is_empty() && ids.insert(id),
             "empty or duplicate case ID {id}"
         );
+    }
+    #[cfg(feature = "cuda")]
+    if cuda && suite.cases.len() > 1 {
+        // Uniform sparse histories will clone the same converged state.
+        // They never need to keep a second device operator for gravity.
+        let common = matches!(&suite.cases[0], Case::History { input, .. }
+            if suite.cases.iter().all(|c| matches!(c, Case::History { input: other, .. }
+                if input.same_gravity(other))));
+        model
+            .system
+            .plans
+            .get_or_init(|| cuda::Plans::for_suite(common));
     }
     let recovery = checkpoint::Recovery::new(&model_bytes, &suite, checkpoint_every, resume_from)?;
     drop(model_bytes);

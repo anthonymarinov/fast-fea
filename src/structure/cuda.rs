@@ -19,12 +19,26 @@ use cudarc::{
 use serde::Serialize;
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::time::Instant;
 use update::Update;
 
 const MAX_EQUATIONS: usize = 4096;
 
+/// Host wall measurements. Some setup calls enqueue asynchronous work.
+/// Keep timers separate from the deterministic device counters.
+#[derive(Copy, Clone, Serialize, Default)]
+pub(super) struct Setup {
+    device_init_s: f64,
+    plan_build_s: f64,
+    block_upload_s: f64,
+    influence_build_s: f64,
+    cache_wait_s: f64,
+}
+
 #[derive(Serialize, Default)]
 pub struct Stats {
+    #[serde(skip)]
+    pub(super) setup: Setup,
     device: String,
     allocated_bytes: usize,
     cache_bytes_added: usize,
@@ -385,6 +399,7 @@ impl Lu {
             }),
             "CUDA driver, cuBLAS and cuSOLVER shared libraries are required"
         );
+        let start = Instant::now();
         let ctx = CudaContext::new(0)?;
         // Mutable buffers use one stream per worker. The only cross-stream
         // reads are immutable sparse operators and influence columns. Blocks
@@ -408,6 +423,7 @@ impl Lu {
         let update = rows
             .map(|rows| Update::new(&mut device, &module, rows, n, sparse))
             .transpose()?;
+        device.stats.setup.device_init_s = start.elapsed().as_secs_f64();
         Ok(Self {
             device,
             module,

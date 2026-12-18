@@ -1153,10 +1153,15 @@ fn sparse_cuda_matches_elastic_and_nonlinear_records_and_shares_only_matching_pl
             assert_eq!(total("sparse_anchors"), 3);
             assert_eq!(total("influence_solves"), 2);
             assert_eq!(total("influence_cache_hits"), 1);
-            assert_eq!(
-                total("cache_bytes_added"),
-                total("block_upload_bytes") + 2 * 8 * 102 * 27
-            );
+            // Only the dynamic matrix and its 27 columns stay cached.
+            let dynamic = [&a, &b]
+                .into_iter()
+                .find(|r| r["gravity_reused"] == true)
+                .unwrap();
+            let bytes = total("cache_bytes_added");
+            assert!(bytes > 8 * 102 * 27);
+            assert!(bytes < total("block_upload_bytes") + 8 * 102 * 27);
+            assert_eq!(dynamic["gpu"]["sparse_anchors"], 1);
         }
     }
 }
