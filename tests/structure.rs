@@ -171,3 +171,98 @@ fn failed_case_does_not_hide_successful_cases() {
     assert_eq!(manifest["cases"][1]["status"], "failed");
     assert!(!run.0.join("out/case-0001.json").exists());
 }
+
+fn reference(name: &str) -> Value {
+    let path = format!("tests/reference/seismic/{name}.json");
+    let data: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(data["opensees"], "3.8.0");
+    data["cases"].clone()
+}
+
+fn compare_vectors(actual: &Value, expected: &Value, tol: f64) {
+    let a = actual.as_array().unwrap();
+    let b = expected.as_array().unwrap();
+    assert_eq!(a.len(), b.len());
+    for (value, target) in a.iter().zip(b) {
+        check(value, target.as_f64().unwrap(), tol);
+    }
+}
+
+#[test]
+fn elastic_frames_match_opensees() {
+    for name in ["b0", "b1", "s1"] {
+        let (m, s) = fixture(name);
+        let run = Run::new(&m, &s);
+        run.ok();
+        let expected = reference(name);
+        for (i, case) in s["cases"].as_array().unwrap().iter().enumerate() {
+            let result = run.read(&format!("case-{i:04}.json"));
+            let target = &expected[case["id"].as_str().unwrap()];
+            if case["kind"] == "modal" {
+                let modes = target["modes"].as_array().unwrap();
+                assert_eq!(result["modes"].as_array().unwrap().len(), modes.len());
+                for (j, mode) in modes.iter().enumerate() {
+                    let got = &result["modes"][j];
+                    check(&got["period_s"], mode["period_s"].as_f64().unwrap(), 1e-10);
+                    compare_vectors(&got["effective_mass"], &mode["effective_mass"], 1e-6);
+                }
+                if name == "s1" {
+                    for d in 0..2 {
+                        let sum: f64 = result["modes"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|v| v["effective_mass"][d].as_f64().unwrap())
+                            .sum();
+                        assert!((sum - 405000.).abs() < 1e-6);
+                    }
+                }
+            } else {
+                for (key, entries) in target.as_object().unwrap() {
+                    let tol = if key == "displacements" { 1e-11 } else { 1e-6 };
+                    for (id, vector) in entries.as_object().unwrap() {
+                        compare_vectors(&result[key][id], vector, tol);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn portal_response_rotates_and_local_actions_are_invariant() {
+    let (mut m, mut s) = fixture("b1");
+    let mut expected = Run::new(&m, &s).ok();
+    let rotate = |v: &mut Value| {
+        for triple in v.as_array_mut().unwrap().chunks_exact_mut(3) {
+            let (x, y) = (triple[0].as_f64().unwrap(), triple[1].as_f64().unwrap());
+            triple[0] = json!(0.6 * x - 0.8 * y);
+            triple[1] = json!(0.8 * x + 0.6 * y);
+        }
+    };
+    for node in m["nodes"].as_array_mut().unwrap() {
+        rotate(&mut node["xyz"]);
+    }
+    for member in m["members"].as_array_mut().unwrap() {
+        rotate(&mut member["section"]["y"]);
+    }
+    for force in s["cases"][0]["loads"].as_object_mut().unwrap().values_mut() {
+        rotate(force);
+    }
+    let result = Run::new(&m, &s).ok();
+    for key in ["reactions", "displacements", "local_actions"] {
+        for (id, v) in expected[key].as_object_mut().unwrap() {
+            if key != "local_actions" {
+                rotate(v);
+            }
+            compare_vectors(
+                &result[key][id],
+                v,
+                if key == "displacements" { 1e-11 } else { 1e-6 },
+            );
+        }
+    }
+    m["nodes"][0]["fixed"] = json!([]);
+    m["nodes"][1]["fixed"] = json!([]);
+    Run::new(&m, &s).error(&[], "mechanism");
+}

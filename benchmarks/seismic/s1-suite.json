@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "cases": [
+    {"id": "roof", "kind": "static", "loads": {"322": [20000, -15000, -100000, 0, 0, 0]}},
+    {"id": "modes", "kind": "modal", "count": 9}
+  ]
+}

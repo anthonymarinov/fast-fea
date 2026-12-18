@@ -132,9 +132,12 @@ impl System {
             }
         }
         let ax = self.multiply(values, &x);
+        // Cancellation can leave whole rows at roundoff in symmetric frames.
+        // Bound that noise by the scale of this solve, including for tiny loads.
+        let noise = 128. * f64::EPSILON * scale.iter().copied().fold(0., f64::max);
         for (i, &b) in rhs.iter().enumerate() {
             ensure!(
-                scale[i].is_finite() && (ax[i] - b).abs() <= 1e-9 * (scale[i] + b.abs()).max(1e-14),
+                scale[i].is_finite() && (ax[i] - b).abs() <= 1e-9 * (scale[i] + b.abs()) + noise,
                 "linear residual check failed at equation {i}"
             );
         }
@@ -145,6 +148,27 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn portal_matches_dense_solve() {
+        let input: crate::structure::model::Input =
+            serde_json::from_str(include_str!("../../benchmarks/seismic/b1.json")).unwrap();
+        let model = input.compile().unwrap();
+        let s = &model.system;
+        let n = s.graph.ncols();
+        let mut dense = faer::Mat::<f64>::zeros(n, n);
+        for j in 0..n {
+            for p in s.graph.col_range(j) {
+                dense[(s.graph.row_idx()[p], j)] = s.k[p];
+            }
+        }
+        let rhs: Vec<_> = (1..=n).map(|i| 1000. * i as f64).collect();
+        let expected = dense.partial_piv_lu().solve(Col::from_fn(n, |i| rhs[i]));
+        let actual = s.solve(&s.factor(&s.k).unwrap(), &s.k, &rhs).unwrap();
+        for (i, v) in actual.iter().enumerate() {
+            assert!((v - expected[i]).abs() < 1e-12);
+        }
+    }
+
     #[test]
     fn pivoted_solve_handles_indefinite_and_rejects_singular() {
         let mut a = Assembly::default();
