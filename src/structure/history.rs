@@ -6,6 +6,7 @@ use super::{
 };
 use anyhow::{ensure, Context, Result};
 use faer::sparse::linalg::solvers::Lu;
+use mechanics::structure::SpringTrial;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -23,11 +24,18 @@ pub struct Input {
     rayleigh: [f64; 2],
     #[serde(default = "one")]
     subdivisions: u32,
+    #[serde(default = "default_limit")]
+    max_iterations: u32,
+    #[serde(default)]
+    max_cutbacks: u32,
     watch: Vec<String>,
     #[serde(default)]
     drifts: Vec<[String; 2]>,
 }
 
+fn default_limit() -> u32 {
+    20
+}
 fn one() -> u32 {
     1
 }
@@ -42,16 +50,30 @@ struct State {
     load: Vec<f64>,
     internal: Vec<f64>,
     viscous: Vec<f64>,
+    springs: Vec<SpringTrial>,
 }
 
 struct Integrator<'a> {
-    s: &'a System,
+    model: &'a Model,
     damping: Vec<f64>,
     gravity: Vec<f64>,
     influence: [Vec<f64>; 2],
-    effective: Vec<f64>,
-    factor: Lu<usize, f64>,
+    cache: Option<Factors>,
+    factorizations: usize,
+}
+
+struct Factors {
     h: f64,
+    values: Vec<f64>,
+    lu: Lu<usize, f64>,
+}
+
+#[derive(Default, Serialize)]
+struct Step {
+    time_s: f64,
+    dt_s: f64,
+    corrections: u32,
+    residual_inf: f64,
 }
 
 impl<'a> Integrator<'a> {
@@ -59,14 +81,14 @@ impl<'a> Integrator<'a> {
         let s = &model.system;
         let n = s.graph.ncols();
         let gravity = model.reduce(&model.load(&input.gravity)?);
-        let q = s.solve(&s.factor(&s.k)?, &s.k, &gravity)?;
-        let state = State {
-            internal: s.multiply(&s.k, &q),
-            q,
+        let mut state = State {
+            internal: vec![0.; n],
+            q: vec![0.; n],
             v: vec![0.; n],
             a: vec![0.; n],
-            load: gravity.clone(),
+            load: vec![0.; n],
             viscous: vec![0.; n],
+            springs: vec![SpringTrial::default(); model.effects.springs.len()],
         };
         // Reduce physical inertia loads, preserving torques from eccentric masses.
         let influence = std::array::from_fn(|d| {
@@ -76,76 +98,164 @@ impl<'a> Integrator<'a> {
             }
             f
         });
-        let h = input.dt_s / f64::from(input.subdivisions);
+        // Rayleigh damping references the initial, unstressed elastic stiffness.
         let [alpha, eta] = input.rayleigh;
-        let damping: Vec<_> =
+        let damping =
             s.k.iter()
                 .zip(&s.m)
                 .map(|(k, m)| alpha * m + eta * k)
                 .collect();
-        let effective: Vec<_> = (0..s.k.len())
-            .map(|i| s.k[i] + 2. / h * damping[i] + 4. / (h * h) * s.m[i])
-            .collect();
-        let factor = s.factor(&effective)?;
-        Ok((
-            Self {
-                s,
-                damping,
-                gravity,
-                influence,
-                effective,
-                factor,
-                h,
-            },
-            state,
-        ))
+        let mut solver = Self {
+            model,
+            damping,
+            gravity,
+            influence,
+            cache: None,
+            factorizations: 0,
+        };
+        let increments = if model.effects.active() { 10 } else { 1 };
+        for j in 1..=increments {
+            let p = solver
+                .gravity
+                .iter()
+                .map(|f| f * f64::from(j) / f64::from(increments))
+                .collect();
+            state = solver.equilibrate(&state, p, 0., 30)?.0;
+        }
+        solver.factorizations = 0;
+        solver.cache = None;
+        Ok((solver, state))
     }
 
-    fn advance(&self, prev: &State, ground: [f64; 2]) -> Result<State> {
-        let h = self.h;
+    fn correct(
+        &mut self,
+        q: &[f64],
+        trials: &[SpringTrial],
+        rhs: &[f64],
+        h: f64,
+    ) -> Result<Vec<f64>> {
+        let s = &self.model.system;
+        let effects = &self.model.effects;
+        if effects.active() || self.cache.as_ref().is_none_or(|c| c.h != h) {
+            let mut values = s.k.clone();
+            if h > 0. {
+                for (i, v) in values.iter_mut().enumerate() {
+                    *v += 2. / h * self.damping[i] + 4. / (h * h) * s.m[i];
+                }
+            }
+            effects.tangent(q, trials, &mut values);
+            let lu = s.factor(&values)?;
+            self.factorizations += 1;
+            self.cache = Some(Factors { h, values, lu });
+        }
+        let c = self.cache.as_ref().unwrap();
+        s.solve(&c.lu, &c.values, rhs)
+    }
+
+    /// h = 0 denotes a static gravity increment. On a failed attempt all trial
+    /// values are dropped. The caller alone can install a new committed state.
+    fn equilibrate(
+        &mut self,
+        prev: &State,
+        load: Vec<f64>,
+        h: f64,
+        limit: u32,
+    ) -> Result<(State, Step)> {
         let n = prev.q.len();
-        let load: Vec<_> = (0..n)
+        let s = &self.model.system;
+        let mut q: Vec<_> = (0..n)
+            .map(|i| prev.q[i] + h * prev.v[i] + 0.25 * h * h * prev.a[i])
+            .collect();
+        let mut v: Vec<_> = (0..n).map(|i| prev.v[i] + 0.5 * h * prev.a[i]).collect();
+        let mut a = vec![0.; n];
+        // A free predictor can jump across both corners of a yielded spring
+        // on reversal. Start at the committed deformation in that case, with
+        // the matching Newmark velocity and acceleration for zero increment.
+        if h > 0. && !prev.springs.is_empty() {
+            for i in 0..n {
+                q[i] = prev.q[i];
+                v[i] = -prev.v[i];
+                a[i] = -4. / h * prev.v[i] - prev.a[i];
+            }
+        }
+        for corrections in 0..=limit {
+            let mut internal = s.multiply(&s.k, &q);
+            let springs = self
+                .model
+                .effects
+                .evaluate(&q, &prev.springs, &mut internal)?;
+            let viscous = s.multiply(&self.damping, &v);
+            let inertia = s.multiply(&s.m, &a);
+            let mut rhs = Vec::with_capacity(n);
+            let mut residual_inf: f64 = 0.;
+            let mut worst = (0., 0);
+            for i in 0..n {
+                let r = load[i] - internal[i] - viscous[i] - inertia[i];
+                let scale = load[i].abs() + internal[i].abs() + viscous[i].abs() + inertia[i].abs();
+                ensure!(
+                    r.is_finite() && scale.is_finite(),
+                    "nonfinite residual at equation {i}"
+                );
+                let ratio = r.abs() / (1e-7 + 1e-10 * scale);
+                if ratio > worst.0 {
+                    worst = (ratio, i);
+                }
+                residual_inf = residual_inf.max(r.abs());
+                rhs.push(r);
+            }
+            if worst.0 <= 1. {
+                let step = Step {
+                    time_s: 0.,
+                    dt_s: h,
+                    corrections,
+                    residual_inf,
+                };
+                return Ok((
+                    State {
+                        q,
+                        v,
+                        a,
+                        load,
+                        internal,
+                        viscous,
+                        springs,
+                    },
+                    step,
+                ));
+            }
+            ensure!(
+                corrections < limit,
+                "Newton limit {limit} reached at equation {}, residual {}",
+                worst.1,
+                rhs[worst.1]
+            );
+            let dq = self.correct(&q, &springs, &rhs, h)?;
+            for i in 0..n {
+                q[i] += dq[i];
+                if h > 0. {
+                    a[i] += 4. / (h * h) * dq[i];
+                    v[i] += 2. / h * dq[i];
+                }
+            }
+        }
+        unreachable!()
+    }
+
+    fn advance(
+        &mut self,
+        prev: &State,
+        ground: [f64; 2],
+        h: f64,
+        limit: u32,
+    ) -> Result<(State, Step)> {
+        let load = (0..prev.q.len())
             .map(|i| {
                 self.gravity[i]
                     - self.influence[0][i] * ground[0]
                     - self.influence[1][i] * ground[1]
             })
             .collect();
-        // Average acceleration Newmark. Solve for the correction to the
-        // predictor to avoid subtracting two large displacements to recover a.
-        let mut q: Vec<_> = (0..n)
-            .map(|i| prev.q[i] + h * prev.v[i] + 0.25 * h * h * prev.a[i])
-            .collect();
-        let mut v: Vec<_> = (0..n).map(|i| prev.v[i] + 0.5 * h * prev.a[i]).collect();
-        let kq = self.s.multiply(&self.s.k, &q);
-        let cv = self.s.multiply(&self.damping, &v);
-        let rhs: Vec<_> = (0..n).map(|i| load[i] - kq[i] - cv[i]).collect();
-        let correction = self.s.solve(&self.factor, &self.effective, &rhs)?;
-        let mut a = vec![0.; n];
-        for i in 0..n {
-            q[i] += correction[i];
-            a[i] = 4. / (h * h) * correction[i];
-            v[i] += 0.5 * h * a[i];
-        }
-        let internal = self.s.multiply(&self.s.k, &q);
-        let viscous = self.s.multiply(&self.damping, &v);
-        let inertia = self.s.multiply(&self.s.m, &a);
-        for i in 0..n {
-            let r = load[i] - internal[i] - viscous[i] - inertia[i];
-            let scale = load[i].abs() + internal[i].abs() + viscous[i].abs() + inertia[i].abs();
-            ensure!(
-                r.is_finite() && r.abs() <= 1e-7 + 1e-9 * scale,
-                "unbalanced equation {i}, residual {r}"
-            );
-        }
-        Ok(State {
-            q,
-            v,
-            a,
-            load,
-            internal,
-            viscous,
-        })
+        self.equilibrate(prev, load, h, limit)
     }
 }
 
@@ -200,7 +310,16 @@ struct Drift {
 }
 
 #[derive(Default, Serialize)]
+struct SpringHistory {
+    rotation_rad: Vec<f64>,
+    moment_nm: Vec<f64>,
+    dissipated_j: Vec<f64>,
+    first_yield_s: Option<f64>,
+}
+
+#[derive(Default, Serialize)]
 struct Report {
+    springs: BTreeMap<String, SpringHistory>,
     time_s: Vec<f64>,
     joints: BTreeMap<String, Joint>,
     drifts: Vec<Drift>,
@@ -240,6 +359,10 @@ impl Report {
                 peak: Default::default(),
             });
         }
+        for spring in &model.effects.springs {
+            out.springs
+                .insert(spring.id.clone(), SpringHistory::default());
+        }
         Ok(out)
     }
 
@@ -263,6 +386,17 @@ impl Report {
             }
             if emit {
                 drift.xy.push(xy);
+            }
+        }
+        for (spring, trial) in model.effects.springs.iter().zip(&state.springs) {
+            let record = self.springs.get_mut(&spring.id).unwrap();
+            if trial.state.dissipated > 0. && record.first_yield_s.is_none() {
+                record.first_yield_s = Some(t);
+            }
+            if emit {
+                record.rotation_rad.push(trial.rotation);
+                record.moment_nm.push(trial.moment);
+                record.dissipated_j.push(trial.state.dissipated);
             }
         }
         if emit {
@@ -299,28 +433,132 @@ impl Input {
             self.rayleigh.iter().all(|x| *x >= 0.),
             "negative Rayleigh coefficient"
         );
+        ensure!(
+            (1..=100).contains(&self.max_iterations) && self.max_cutbacks <= 12,
+            "invalid Newton or cutback limits"
+        );
         let mut report = Report::new(model, self)?;
-        let (solver, mut state) = Integrator::new(model, self)?;
+        let (mut solver, mut state) =
+            Integrator::new(model, self).context("gravity equilibrium")?;
         let mut energy = Energy::default();
+        let mut accepted = vec![];
+        let mut rejected = vec![];
         report.sample(model, &state, 0., [0.; 2], true)?;
         report.energy.push(Energy::default());
+        let divisions = f64::from(self.subdivisions);
+        let h = self.dt_s / divisions;
+        ensure!(
+            (4. / (h * h)).is_finite() && h * h > 0. && (h * h).is_finite(),
+            "invalid time increment"
+        );
+        let mut pending = Vec::new();
         for (i, pair) in self.ground_xy_m_s2.windows(2).enumerate() {
-            for j in 1..=self.subdivisions {
-                let f = f64::from(j) / f64::from(self.subdivisions);
-                let t = (i as f64 + f) * self.dt_s;
-                let ground = std::array::from_fn(|d| {
-                    ((1. - f) * pair[0][d] + f * pair[1][d]) * self.scale_xy[d]
-                });
-                let next = solver
-                    .advance(&state, ground)
-                    .with_context(|| format!("history step ending at {t} s"))?;
-                energy.accept(&model.system, &state, &next)?;
-                report.sample(model, &next, t, ground, j == self.subdivisions)?;
-                state = next;
+            for j in 0..self.subdivisions {
+                // Dyadic coordinates within a nominal step. Always attempt the left
+                // child first and land exactly on the original reporting grid.
+                pending.push((0., 1., 0));
+                while let Some((lo, hi, depth)) = pending.pop() {
+                    let fraction = (f64::from(j) + hi) / divisions;
+                    let t = (i as f64 + fraction) * self.dt_s;
+                    let dt = h * (hi - lo);
+                    let ground = std::array::from_fn(|d| {
+                        ((1. - fraction) * pair[0][d] + fraction * pair[1][d]) * self.scale_xy[d]
+                    });
+                    ensure!(
+                        ground.iter().all(|a| a.is_finite()),
+                        "nonfinite scaled acceleration"
+                    );
+                    match solver.advance(&state, ground, dt, self.max_iterations) {
+                        Ok((next, mut step)) => {
+                            energy.accept(&model.system, &state, &next)?;
+                            report.sample(
+                                model,
+                                &next,
+                                t,
+                                ground,
+                                hi == 1. && j + 1 == self.subdivisions,
+                            )?;
+                            state = next;
+                            step.time_s = t;
+                            accepted.push(step);
+                        }
+                        Err(err) => {
+                            let start = (i as f64 + (f64::from(j) + lo) / divisions) * self.dt_s;
+                            if depth == self.max_cutbacks {
+                                return Err(err).with_context(|| format!(
+                                    "last accepted time {start} s, failed dt {dt} s at depth {depth}"));
+                            }
+                            rejected.push(
+                                json!({"start_s":start,"dt_s":dt,"error":format!("{err:#}")}),
+                            );
+                            let mid = 0.5 * (lo + hi);
+                            pending.push((mid, hi, depth + 1));
+                            pending.push((lo, mid, depth + 1));
+                        }
+                    }
+                }
             }
             report.energy.push(energy.clone());
         }
-        let steps = (report.time_s.len() - 1) * self.subdivisions as usize;
-        Ok(json!({"history":report,"steps":steps,"dynamic_factorizations":1}))
+        Ok(
+            json!({"history":report,"steps":accepted.len(),"accepted":accepted,"cutbacks":rejected,
+            "dynamic_factorizations":solver.factorizations}),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::structure::{model, Case, Suite};
+
+    #[test]
+    fn rejected_yield_trials_match_prescribed_substeps() {
+        let model: model::Input =
+            serde_json::from_str(include_str!("../../benchmarks/seismic/s1-nonlinear.json"))
+                .unwrap();
+        let model = model.compile().unwrap();
+        let mut suite: Suite = serde_json::from_str(include_str!(
+            "../../benchmarks/seismic/s1-nonlinear-suite.json"
+        ))
+        .unwrap();
+        let Case::History { mut input, .. } = suite.cases.pop().unwrap() else {
+            panic!()
+        };
+        input.ground_xy_m_s2.truncate(25);
+        input.max_iterations = 2;
+        input.max_cutbacks = 3;
+        let adaptive = input.run(&model).unwrap();
+        assert_eq!(adaptive["cutbacks"].as_array().unwrap().len(), 3);
+        assert_eq!(adaptive["steps"], 27);
+        let result = &adaptive["history"];
+        assert_eq!(result["time_s"].as_array().unwrap().len(), 25);
+
+        // Independently prescribe the same accepted grid with a full iteration
+        // budget and no rejected trials or retry logic.
+        let (mut solver, mut state) = Integrator::new(&model, &input).unwrap();
+        let mut work = Energy::default();
+        for (i, pair) in input.ground_xy_m_s2.windows(2).enumerate() {
+            let n = if i == 23 { 4 } else { 1 };
+            for j in 1..=n {
+                let f = f64::from(j) / f64::from(n);
+                let ground = std::array::from_fn(|d| {
+                    ((1. - f) * pair[0][d] + f * pair[1][d]) * input.scale_xy[d]
+                });
+                let (next, _) = solver
+                    .advance(&state, ground, input.dt_s / f64::from(n), 20)
+                    .unwrap();
+                work.accept(&model.system, &state, &next).unwrap();
+                state = next;
+            }
+        }
+        assert_eq!(json!(work), result["energy"][24]);
+        for (spring, trial) in model.effects.springs.iter().zip(&state.springs) {
+            let record = &result["springs"][&spring.id];
+            assert_eq!(record["rotation_rad"][24], trial.rotation);
+            assert_eq!(record["moment_nm"][24], trial.moment);
+            assert_eq!(record["dissipated_j"][24], trial.state.dissipated);
+        }
+        assert!(state.springs.iter().any(|x| x.state.dissipated > 0.));
     }
 }

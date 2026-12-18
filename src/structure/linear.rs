@@ -41,6 +41,14 @@ impl Assembly {
         }
     }
 
+    pub fn reserve(&mut self, row: &Row, col: &Row) {
+        for &(j, _) in col {
+            for &(i, _) in row {
+                self.0.entry((j, i)).or_default();
+            }
+        }
+    }
+
     pub fn finish(self, labels: &[String]) -> Result<System> {
         let n = labels.len();
         ensure!(n > 0, "no independent equations");

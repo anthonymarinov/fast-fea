@@ -70,6 +70,40 @@ def frame():
     return dict(version=1, units="SI", nodes=nodes, members=members, constraints=constraints)
 
 
+def nonlinear():
+    model = frame()
+    model["springs"] = []
+    xyz = {node["id"]: node["xyz"] for node in model["nodes"]}
+    for member in model["members"]:
+        a, b = member["nodes"]
+        if a[0] != b[0]:
+            member["p_delta"] = True
+            continue
+        # Add flexibility at the ends framing into each floor's middle column.
+        # Those column joints are retained nodes in both constraint handlers.
+        for i, end in enumerate([a, b]):
+            if end[1:] != "11":
+                continue
+            axis = "ry" if xyz[a][0] != xyz[b][0] else "rx"
+            duplicate = f"end-{member['id']}"
+            model["nodes"].append(dict(id=duplicate, xyz=xyz[end]))
+            member["nodes"][i] = duplicate
+            model["springs"].append(
+                dict(
+                    id=f"h-{member['id']}",
+                    nodes=[end, duplicate],
+                    axis=axis,
+                    k=2e8,
+                    yield_moment=125000.0,
+                    b=0.03,
+                )
+            )
+            model["constraints"].append(
+                dict(kind="equal", master=end, slave=duplicate, dofs=[d for d in DOFS if d != axis])
+            )
+    return model
+
+
 def oscillator():
     section = dict(
         kind="beam", e=200e9, g=77e9, area=0.03, iy=0.00008, iz=0.00012, j=0.00005, y=[1, 0, 0]
@@ -130,11 +164,11 @@ if __name__ == "__main__":
     )
     write("d1", oscillator())
     write("d1-suite", motion(oscillator(), ["1", "2"], [["0", "1"], ["1", "2"]]))
-    write(
-        "s1-motion-suite",
-        motion(
-            frame(),
-            ["311", "322"],
-            [["011", "111"], ["111", "211"], ["211", "311"], ["222", "322"]],
-        ),
+    write("s1-nonlinear", nonlinear())
+    record = motion(
+        frame(),
+        ["311", "322"],
+        [["011", "111"], ["111", "211"], ["211", "311"], ["222", "322"]],
     )
+    write("s1-motion-suite", record)
+    write("s1-nonlinear-suite", record)

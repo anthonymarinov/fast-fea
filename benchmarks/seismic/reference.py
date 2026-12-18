@@ -31,11 +31,31 @@ def build(model):
         x = [q - p for p, q in zip(ops.nodeCoord(a), ops.nodeCoord(b))]
         y = s["y"]
         z = [x[k - 2] * y[k - 1] - x[k - 1] * y[k - 2] for k in range(3)]
-        ops.geomTransf("Linear", i, *z)
+        ops.geomTransf("PDelta" if member.get("p_delta") else "Linear", i, *z)
         ops.element(
             "elasticBeamColumn", i, a, b, s["area"], s["e"], s["g"], s["j"], s["iy"], s["iz"], i
         )
+    for tag, spring in enumerate(model.get("springs", []), len(model["members"]) + 1):
+        a, b = [tags[n] for n in spring["nodes"]]
+        ops.uniaxialMaterial("Steel01", tag, spring["yield_moment"], spring["k"], spring["b"])
+        ops.element(
+            "zeroLength",
+            tag,
+            a,
+            b,
+            "-mat",
+            tag,
+            "-dir",
+            DOFS.index(spring["axis"]) + 1,
+            "-doRayleigh",
+            1,
+        )
     for c in model.get("constraints", []):
+        if c["kind"] == "equal":
+            ops.equalDOF(
+                tags[c["master"]], tags[c["slave"]], *[DOFS.index(d) + 1 for d in c["dofs"]]
+            )
+            continue
         assert c["kind"] == "diaphragm"
         ops.rigidDiaphragm(3, tags[c["master"]], *(tags[n] for n in c["slaves"]))
     ops.constraints("Transformation")
@@ -44,7 +64,7 @@ def build(model):
     return tags
 
 
-def transient(tags, data):
+def transient(model, tags, data):
     ops.timeSeries("Linear", 1)
     ops.pattern("Plain", 1, 1)
     for n, f in data["gravity"].items():
@@ -73,6 +93,7 @@ def transient(tags, data):
     ops.analysis("Transient")
     joints = {n: dict(u=[], absolute_xy_m_s2=[]) for n in data["watch"]}
     drifts = [[] for _ in data["drifts"]]
+    hinges = {s["id"]: [] for s in model.get("springs", [])}
     for i, ground in enumerate(record):
         if i and ops.analyze(1, dt):
             raise RuntimeError(f"step {i}")
@@ -84,13 +105,20 @@ def transient(tags, data):
         for row, (a, b) in zip(drifts, data["drifts"]):
             h = ops.nodeCoord(tags[b], 3) - ops.nodeCoord(tags[a], 3)
             row.append([(ops.nodeDisp(tags[b], d) - ops.nodeDisp(tags[a], d)) / h for d in (1, 2)])
-    return dict(joints=joints, drifts=drifts)
+        for tag, spring in enumerate(model.get("springs", []), len(model["members"]) + 1):
+            rotation = ops.eleResponse(tag, "deformation")[0]
+            moment = ops.eleResponse(tag, "material", 1, "stress")[0]
+            hinges[spring["id"]].append([rotation, moment])
+    result = dict(joints=joints, drifts=drifts)
+    if hinges:
+        result["springs"] = hinges
+    return result
 
 
 def evaluate(model, case):
     tags = build(model)
     if case["kind"] == "history":
-        return transient(tags, case["input"])
+        return transient(model, tags, case["input"])
     if case["kind"] == "modal":
         eigen = ops.eigen("-fullGenLapack", case["count"])
         modes = []
@@ -135,7 +163,7 @@ def evaluate(model, case):
 
 
 if __name__ == "__main__":
-    for name in ("b0", "b1", "s1", "d1", "s1-motion"):
+    for name in ("b0", "b1", "s1", "d1", "s1-motion", "s1-nonlinear"):
         model_name = name.removesuffix("-motion")
         model = json.loads((HERE / f"{model_name}.json").read_text())
         suite = json.loads((HERE / f"{name}-suite.json").read_text())

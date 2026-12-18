@@ -414,3 +414,47 @@ fn paired_response_matches_opensees_at_every_sample() {
         );
     }
 }
+
+#[test]
+fn p_delta_and_reversing_hinges_match_opensees() {
+    let (model, suite) = fixture("s1-nonlinear");
+    let result = Run::new(&model, &suite).ok();
+    let target = &reference("s1-nonlinear")["pulse"];
+    let record = &result["history"];
+    check_record(record, target, &suite["cases"][0]["input"]);
+    assert_eq!(result["cutbacks"], json!([]));
+    assert_eq!(record["springs"].as_object().unwrap().len(), 12);
+    let mut reversals = 0;
+    for spring in model["springs"].as_array().unwrap() {
+        let id = spring["id"].as_str().unwrap();
+        let k = spring["k"].as_f64().unwrap();
+        let my = spring["yield_moment"].as_f64().unwrap();
+        let b = spring["b"].as_f64().unwrap();
+        let got = &record["springs"][id];
+        let mut first = None;
+        let mut dissipated = 0.;
+        let mut previous = 0.;
+        let mut signs = [false; 2];
+        // Infer plastic work from the independent Steel01 deformation and stress.
+        for (i, sample) in target["springs"][id].as_array().unwrap().iter().enumerate() {
+            let angle = sample[0].as_f64().unwrap();
+            let moment = sample[1].as_f64().unwrap();
+            check(&got["rotation_rad"][i], angle, 1e-10);
+            check(&got["moment_nm"][i], moment, 1e-4);
+            let plastic = (angle - moment / k) / (1. - b);
+            let dp = plastic - previous;
+            if dp.abs() > 1e-12 {
+                signs[usize::from(dp > 0.)] = true;
+                first.get_or_insert(i);
+            }
+            dissipated += (1. - b) * my * dp.abs();
+            check(&got["dissipated_j"][i], dissipated, 1e-5);
+            previous = plastic;
+        }
+        assert_eq!(got["first_yield_s"], record["time_s"][first.unwrap()]);
+        if signs == [true, true] {
+            reversals += 1;
+        }
+    }
+    assert!(reversals >= 8);
+}

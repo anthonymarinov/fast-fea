@@ -3,6 +3,7 @@ mod history;
 mod linear;
 mod modal;
 mod model;
+mod nonlinear;
 use anyhow::{ensure, Context, Result};
 use model::{Input, Model, Nodal};
 use rayon::prelude::*;
@@ -38,6 +39,10 @@ impl Case {
         }
     }
     fn solve(&self, model: &Model) -> Result<Value> {
+        ensure!(
+            !model.effects.active() || matches!(self, Self::History { .. }),
+            "P-delta and springs currently require a history case"
+        );
         match self {
             Self::Static { loads, .. } => model.elastic_static(loads),
             Self::Modal { count, .. } => model.modes(*count),

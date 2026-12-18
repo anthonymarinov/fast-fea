@@ -1,4 +1,5 @@
 use super::linear::{dot, scatter, Assembly, Row, System};
+use super::nonlinear::{project, Effects, SpringInput};
 use anyhow::{bail, ensure, Context, Result};
 use mechanics::{
     structure::{action, axial, Basis, Ends, Section, Stiffness},
@@ -20,6 +21,8 @@ pub struct Input {
     members: Vec<MemberInput>,
     #[serde(default)]
     constraints: Vec<Constraint>,
+    #[serde(default)]
+    springs: Vec<SpringInput>,
 }
 
 #[derive(Deserialize)]
@@ -57,6 +60,8 @@ struct MemberInput {
     offsets: [[f64; 3]; 2],
     #[serde(default)]
     releases: [Vec<String>; 2],
+    #[serde(default)]
+    p_delta: bool,
 }
 
 #[derive(Deserialize)]
@@ -82,6 +87,7 @@ pub struct Member {
     pub nodes: [usize; 2],
     local: Stiffness,
     transform: Stiffness,
+    geometric: Option<f64>,
 }
 
 impl Member {
@@ -114,6 +120,7 @@ impl Member {
                 (b, s.elastic(b.length).map_err(anyhow::Error::msg)?)
             }
             Property::Truss { e, area } => {
+                ensure!(!input.p_delta, "P-delta requires a beam");
                 ensure!(e > 0. && area > 0., "truss properties must be positive");
                 let d = j - i;
                 let reference = if d.0[0].abs() < d.0[1].abs() {
@@ -164,6 +171,7 @@ impl Member {
             nodes: ends,
             local,
             transform,
+            geometric: input.p_delta.then_some(local[0][0] / basis.length),
         })
     }
 
@@ -171,7 +179,18 @@ impl Member {
         self.nodes[dof / 6] * 6 + dof % 6
     }
 
-    fn assemble(&self, map: &[Row], a: &mut Assembly) {
+    fn assemble(&self, map: &[Row], a: &mut Assembly, effects: &mut Effects) {
+        if let Some(stiffness) = self.geometric {
+            let chord = std::array::from_fn(|d| {
+                project((0..12).map(|i| {
+                    (
+                        &map[self.index(i)],
+                        self.transform[6 + d][i] - self.transform[d][i],
+                    )
+                }))
+            });
+            effects.add_geometry(chord, stiffness, a);
+        }
         for j in 0..12 {
             let column = action(&self.local, &self.transform.map(|row| row[j]));
             for i in 0..12 {
@@ -199,6 +218,7 @@ pub struct Model {
     pub ids: HashMap<String, usize>,
     pub map: Vec<Row>,
     pub system: System,
+    pub effects: Effects,
 }
 
 pub fn lookup(ids: &HashMap<String, usize>, id: &str) -> Result<usize> {
@@ -207,7 +227,7 @@ pub fn lookup(ids: &HashMap<String, usize>, id: &str) -> Result<usize> {
         .with_context(|| format!("unknown joint {id}"))
 }
 
-fn coord(name: &str) -> Result<usize> {
+pub fn coord(name: &str) -> Result<usize> {
     DOFS.iter()
         .position(|&s| s == name)
         .with_context(|| format!("unknown DOF {name}"))
@@ -328,6 +348,7 @@ impl Input {
         let (map, labels) = constraints(&self.nodes, &ids, self.constraints)?;
         let mut seen = HashSet::new();
         let mut a = Assembly::default();
+        let mut effects = Effects::default();
         let mut members = vec![];
         for data in self.members {
             let id = data.id.clone();
@@ -337,19 +358,33 @@ impl Input {
             );
             let m =
                 Member::compile(data, &ids, &self.nodes).with_context(|| format!("member {id}"))?;
-            m.assemble(&map, &mut a);
+            m.assemble(&map, &mut a, &mut effects);
             members.push(m);
+        }
+        for spring in self.springs {
+            let id = spring.id.clone();
+            ensure!(
+                !id.trim().is_empty() && seen.insert(id.clone()),
+                "empty or duplicate spring ID {id}"
+            );
+            effects.springs.push(
+                spring
+                    .compile(&ids, &self.nodes, &map, &mut a)
+                    .with_context(|| format!("spring {id}"))?,
+            );
         }
         for (i, row) in map.iter().enumerate() {
             a.add(row, row, 0., self.nodes[i / 6].mass[i % 6]);
         }
         let system = a.finish(&labels)?;
+        effects.bind(&system)?;
         Ok(Model {
             nodes: self.nodes,
             members,
             ids,
             map,
             system,
+            effects,
         })
     }
 }
