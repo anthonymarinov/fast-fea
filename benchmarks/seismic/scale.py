@@ -1,6 +1,7 @@
 """Generate a larger frame, check signed histories and time fresh processes."""
 
 import argparse
+import hashlib
 import json
 import subprocess
 import time
@@ -36,7 +37,13 @@ def main():
     parser.add_argument(
         "--reference", type=Path, help="Existing OpenSees output for this exact input"
     )
-    parser.add_argument("--dense", action="store_true")
+    config = parser.add_mutually_exclusive_group()
+    config.add_argument("--dense", action="store_true")
+    config.add_argument(
+        "--compare-cuda",
+        action="store_true",
+        help="Rotate CPU and hybrid CUDA trials using one binary",
+    )
     args = parser.parse_args()
     require(args.repeat >= 1, "repeat must be positive")
     model, suite = generate(args.stories, args.bays)
@@ -63,61 +70,95 @@ def main():
         ops.wipe()
     target = reference["response"]
     data = case["input"]
-    method = "dense" if args.dense else "sparse"
+    methods = ["dense" if args.dense else "sparse"]
+    if args.compare_cuda:
+        # Three unconstrained coordinates per physical joint plus the three
+        # master coordinates and four independent spring rotations per floor.
+        n = args.stories * (3 * (args.bays + 1) ** 2 + 7)
+        if n <= 512:
+            methods.append("dense")
+        methods.append("cuda_dense")
     results = {
         "stories": args.stories,
         "bays": args.bays,
         "opensees": reference["opensees"],
+        "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+        "model_sha256": hashlib.sha256(model_path.read_bytes()).hexdigest(),
+        "reference_sha256": hashlib.sha256(json.dumps(target, sort_keys=True).encode()).hexdigest(),
         "runs": [],
+        "profiles": [],
     }
-    data.update(newton="modified", linear_solver=method, equilibrium_rtol=1e-12)
     for k in range(args.repeat + 1):
-        profile = k == args.repeat
-        data["profile"] = profile
-        folder = out / ("profile" if profile else f"run-{k}")
-        path = folder.with_suffix(".json")
-        path.write_text(json.dumps(suite))
-        start = time.perf_counter()
-        subprocess.run(
-            [
-                args.binary,
-                "--analysis",
-                "structure",
-                "--model",
-                model_path,
-                "--suite",
-                path,
-                "--out",
-                folder,
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-        )
-        wall = time.perf_counter() - start
-        m = json.loads((folder / "manifest.json").read_text())
-        case_result = json.loads((folder / m["cases"][0]["file"]).read_text())
-        require(
-            m["failed"] == 0 and case_result["linear_solver"] == method,
-            "backend or status mismatch",
-        )
-        error = check(case_result, target, len(data["ground_xy_m_s2"]), data["dt_s"])
-        row = {
-            "solver_wall_s": wall,
-            "checked_wall_s": time.perf_counter() - start,
-            "factors": case_result["dynamic_factorizations"],
-            "error": error,
-        }
-        if profile:
-            results.update(
-                profile=case_result["profile"],
-                solver=method,
-                equations=m["equations"],
-                entries=m["entries"],
-                members=m["members"],
-                springs=len(model["springs"]),
+        for method in methods:
+            backend = "cuda" if method == "cuda_dense" else "cpu"
+            profile = k == args.repeat
+            data.update(
+                newton="modified",
+                linear_solver="dense" if backend == "cuda" else method,
+                equilibrium_rtol=1e-12,
+                profile=profile,
             )
-        else:
-            results["runs"].append(row)
+            folder = out / (f"profile-{method}" if profile else f"run-{k}-{method}")
+            path = folder.with_suffix(".json")
+            path.write_text(json.dumps(suite))
+            start = time.perf_counter()
+            subprocess.run(
+                [
+                    args.binary,
+                    "--analysis",
+                    "structure",
+                    "--backend",
+                    backend,
+                    "--model",
+                    model_path,
+                    "--suite",
+                    path,
+                    "--out",
+                    folder,
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+            wall = time.perf_counter() - start
+            m = json.loads((folder / "manifest.json").read_text())
+            require(
+                m["failed"] == 0
+                and len(m["cases"]) == 1
+                and m["cases"][0]["id"] == case["id"]
+                and m["cases"][0]["status"] == "ok"
+                and m["backend"] == backend,
+                "backend or status mismatch",
+            )
+            result = json.loads((folder / m["cases"][0]["file"]).read_text())
+            require(
+                result["linear_solver"] == method and result["newton"] == "modified",
+                "solver mismatch",
+            )
+            if backend == "cuda":
+                require(
+                    result["gpu"]["solves"] > 0 and result["gpu"]["factorizations"] > 0,
+                    "no device work",
+                )
+            error = check(result, target, len(data["ground_xy_m_s2"]), data["dt_s"])
+            row = {
+                "solver": method,
+                "solver_wall_s": wall,
+                "checked_wall_s": time.perf_counter() - start,
+                "factors": result["dynamic_factorizations"],
+                "error": error,
+            }
+            if profile:
+                row.update(phases=result["profile"], gpu=result["gpu"])
+                results.update(
+                    equations=m["equations"],
+                    entries=m["entries"],
+                    members=m["members"],
+                    springs=len(model["springs"]),
+                )
+                results["profiles"].append(row)
+            else:
+                results["runs"].append(row)
+        methods.append(methods.pop(0))
     (out / "results.json").write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
     print(out / "results.json")
 
