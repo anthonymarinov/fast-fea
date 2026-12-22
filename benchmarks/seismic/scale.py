@@ -120,7 +120,13 @@ def main():
         type=Path,
         help="Prior build for --compare-active or prior dense anchor for --compare-sparse-cuda",
     )
+    parser.add_argument(
+        "--elastic-cpu",
+        action="store_true",
+        help="Also time the current CPU elastic Cholesky anchor with --compare-active",
+    )
     args = parser.parse_args()
+    require(not args.elastic_cpu or args.compare_active, "--elastic-cpu requires --compare-active")
     require(min(args.repeat, args.pulses) >= 1, "repeat and pulses must be positive")
     reference = None
     if args.recorded:
@@ -178,6 +184,8 @@ def main():
             methods.append("cuda_condensed")
     if args.compare_active:
         methods = ["condensed", "cuda_sparse"]
+        if args.elastic_cpu:
+            methods.append("elastic_condensed")
         if args.baseline_binary:
             methods += ["baseline_condensed", "baseline_cuda_sparse"]
     elif args.baseline_binary:

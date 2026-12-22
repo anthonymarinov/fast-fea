@@ -58,7 +58,9 @@ def sharing(results, solver):
     shared = "gravity_reused" in results[0]
     require(all(("gravity_reused" in r) == shared for r in results), "mixed result formats")
     reuse = sum(int(r.get("gravity_reused", False)) for r in results)
-    expected = count - 1 if shared and solver in ("condensed", "cuda_sparse") else 0
+    expected = (
+        count - 1 if shared and solver in ("condensed", "elastic_condensed", "cuda_sparse") else 0
+    )
     require(reuse == expected, "unexpected gravity reuse")
     summary = {"gravity_reuses": reuse}
     if solver != "cuda_sparse":
@@ -140,7 +142,7 @@ def run(args, binary, folder, backend, workers, cases, targets):
         payload = (folder / status["file"]).read_bytes()
         file_hashes.append(hashlib.sha256(payload).hexdigest())
         result = json.loads(payload)
-        solver = f"cuda_{args.cuda_solver}" if backend == "cuda" else "condensed"
+        solver = f"cuda_{args.cuda_solver}" if backend == "cuda" else args.cpu_solver
         require(
             result["linear_solver"] == solver and result["newton"] == "modified", "wrong method"
         )
@@ -198,6 +200,9 @@ def main():
     parser.add_argument(
         "--cuda-only", action="store_true", help="Time GPU builds without CPU trials"
     )
+    parser.add_argument(
+        "--cpu-solver", choices=("condensed", "elastic_condensed"), default="condensed"
+    )
     parser.add_argument("--cuda-solver", choices=("condensed", "sparse"), default="condensed")
     args = parser.parse_args()
     if args.workers is None:
@@ -213,7 +218,9 @@ def main():
     cases = motions(suite["cases"][0], args.pulses)[: args.motions]
     ref = references(args, model, cases)
     for case in cases:
-        case["input"].update(newton="modified", equilibrium_rtol=1e-12, linear_solver="condensed")
+        case["input"].update(
+            newton="modified", equilibrium_rtol=1e-12, linear_solver=args.cpu_solver
+        )
     suite["cases"] = cases
     model_path = args.out / "model.json"
     suite_path = args.out / "cpu-suite.json"

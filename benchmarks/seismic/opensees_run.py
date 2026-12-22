@@ -15,7 +15,16 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--algorithm", choices=["Newton", "ModifiedNewton"], default="Newton")
     parser.add_argument("--max-iterations", type=int, default=30)
+    parser.add_argument("--threads", type=int)
+    parser.add_argument("--system", choices=["UmfPack", "SuperLU"], default="UmfPack")
+    parser.add_argument("--numberer", choices=["RCM", "Plain"], default="RCM")
     args = parser.parse_args()
+    if args.threads is not None:
+        if args.threads < 1:
+            parser.error("threads must be positive")
+        ops.setNumThreads(args.threads)
+        if ops.getNumThreads() != args.threads:
+            raise RuntimeError("OpenSees did not accept the requested thread count")
     model = json.loads(args.model.read_bytes())
     (case,) = json.loads(args.suite.read_bytes())["cases"]
     if case["kind"] != "history" or case["input"].get("subdivisions", 1) != 1:
@@ -26,9 +35,10 @@ def main():
     timing = {}
     try:
         start = time.perf_counter()
-        tags = build(model)
+        tags = build(model, system=args.system, numberer=args.numberer)
         timing["model_s"] = time.perf_counter() - start
         start = time.perf_counter()
+        cpu_start = time.process_time()
         response = transient(
             model,
             tags,
@@ -36,13 +46,18 @@ def main():
             algorithm=args.algorithm,
             max_iterations=args.max_iterations,
             timing=timing,
+            system=args.system,
+            numberer=args.numberer,
         )
+        timing["history_cpu_s"] = time.process_time() - cpu_start
         timing["history_s"] = time.perf_counter() - start
         result = {
             "id": case["id"],
             "opensees": ops.version(),
             "algorithm": args.algorithm,
-            "system": "UmfPack",
+            "system": args.system,
+            "numberer": args.numberer,
+            "threads": ops.getNumThreads(),
             "max_iterations": args.max_iterations,
             "timing": timing,
             "response": response,

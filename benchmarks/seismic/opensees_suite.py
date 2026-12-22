@@ -52,7 +52,7 @@ def compare(experiment, out, workers):
     # including queueing and termination. Leave all validation outside.
     start = time.perf_counter()
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(launch, *args) for args in inputs]
+        futures = [pool.submit(launch, *args, threads=1) for args in inputs]
         elapsed = [f.result() for f in futures]
     wall = time.perf_counter() - start
 
@@ -65,7 +65,11 @@ def compare(experiment, out, workers):
         record_trial(model, path, name, folder, duration)
         trial, response = reference(folder, model, path, case)
         require(
-            trial["algorithm"] == "Newton" and trial["max_iterations"] == 30,
+            trial["algorithm"] == "Newton"
+            and trial["max_iterations"] == 30
+            and trial["system"] == "UmfPack"
+            and trial["numberer"] == "RCM"
+            and trial["threads"] == 1,
             "wrong OpenSees solver",
         )
         ops.append({"id": case["id"], **trial})

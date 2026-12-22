@@ -39,7 +39,12 @@ def read_cases(folder, cases, workers, backend, file_hashes=None):
         except ValueError as exc:
             raise ValueError(f"invalid JSON in {path}: {exc}") from exc
         require(
-            record["linear_solver"] == ("cuda_sparse" if backend == "cuda" else "condensed")
+            record["linear_solver"]
+            == (
+                "cuda_sparse"
+                if backend == "cuda"
+                else case.get("input", {}).get("linear_solver", "condensed")
+            )
             and record["newton"] == "modified",
             "wrong solver",
         )
@@ -213,8 +218,11 @@ def main():
         and all(mib > 0 for mib in args.budgets_mib),
         "invalid memory budgets",
     )
+    cpu_cases = json.loads((args.experiment / "cpu-suite.json").read_text())["cases"]
     trials = {
-        backend: verify_trials(args.experiment, data, cases, args.workers, backend)
+        backend: verify_trials(
+            args.experiment, data, cases if backend == "cuda" else cpu_cases, args.workers, backend
+        )
         for backend in sorted({r["backend"] for r in data["runs"]})
     }
     args.out.mkdir(parents=True, exist_ok=False)

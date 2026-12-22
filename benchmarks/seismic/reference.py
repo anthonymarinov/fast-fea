@@ -11,7 +11,7 @@ from cases import DOFS, HERE, history_text
 TARGET = Path(__file__).resolve().parents[2] / "tests/reference/seismic"
 
 
-def build(model):
+def build(model, *, system="UmfPack", numberer="RCM"):
     ops.wipe()
     ops.model("basic", "-ndm", 3, "-ndf", 6)
     tags = {}
@@ -59,12 +59,22 @@ def build(model):
         assert c["kind"] == "diaphragm"
         ops.rigidDiaphragm(3, tags[c["master"]], *(tags[n] for n in c["slaves"]))
     ops.constraints("Transformation")
-    ops.numberer("RCM")
-    ops.system("UmfPack")
+    ops.numberer(numberer)
+    ops.system(system)
     return tags
 
 
-def transient(model, tags, data, *, algorithm="Newton", max_iterations=30, timing=None):
+def transient(
+    model,
+    tags,
+    data,
+    *,
+    algorithm="Newton",
+    max_iterations=30,
+    timing=None,
+    system="UmfPack",
+    numberer="RCM",
+):
     ops.timeSeries("Linear", 1)
     ops.pattern("Plain", 1, 1)
     for n, f in data["gravity"].items():
@@ -90,8 +100,8 @@ def transient(model, tags, data, *, algorithm="Newton", max_iterations=30, timin
     alpha, eta = data["rayleigh"]
     ops.rayleigh(alpha, 0.0, eta, 0.0)
     ops.constraints("Transformation")
-    ops.numberer("RCM")
-    ops.system("UmfPack")
+    ops.numberer(numberer)
+    ops.system(system)
     ops.test("NormDispIncr", 1e-12, max_iterations)
     ops.algorithm(algorithm)
     ops.integrator("Newmark", 0.5, 0.25)
