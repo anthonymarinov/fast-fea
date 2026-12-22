@@ -4,12 +4,24 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
 
 from cases import motion, nonlinear
 from measure import HERE, ROOT, check, require
+
+
+def child_cpu_time():
+    # scale.py runs only one subprocess at a time. Account for all host
+    # threads, including the CUDA driver, between two completed children.
+    if os.name != "posix":
+        return None
+    import resource
+
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
 
 
 def read_reference(path):
@@ -196,6 +208,7 @@ def main():
         methods.append("baseline_cuda_condensed")
     results = {
         "stories": args.stories,
+        "affinity": sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
         **({"motion": case["id"]} if args.recorded else {"pulses": args.pulses}),
         "bays": args.bays,
         "opensees": reference["opensees"],
@@ -223,6 +236,7 @@ def main():
             folder = out / (f"profile-{label}" if profile else f"run-{k}-{label}")
             path = folder.with_suffix(".json")
             path.write_text(json.dumps(suite))
+            cpu_start = child_cpu_time()
             start = time.perf_counter()
             subprocess.run(
                 [
@@ -242,6 +256,7 @@ def main():
                 stdout=subprocess.DEVNULL,
             )
             wall = time.perf_counter() - start
+            cpu_end = child_cpu_time()
             m = json.loads((folder / "manifest.json").read_text())
             require(
                 m["failed"] == 0
@@ -291,6 +306,8 @@ def main():
                 "factors": result["dynamic_factorizations"],
                 "error": error,
             }
+            if cpu_start is not None:
+                row["host_cpu_s"] = cpu_end - cpu_start
             if profile:
                 row.update(phases=result["profile"], gpu=result["gpu"])
                 results.update(

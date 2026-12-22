@@ -121,6 +121,18 @@ class Comparison(unittest.TestCase):
         single.save(path, {**single.read(path), "wall_s": 7.0})
         self.assertRaisesRegex(ValueError, "invalid OpenSees timing", self.replay)
 
+    def test_fast_host_cpu_time_includes_all_child_threads(self):
+        self.exp["affinity"] = [0, 1]
+        for run in self.exp["runs"]:
+            run["host_cpu_s"] = 2.5
+        single.save(self.root / "results.json", self.exp)
+        for trial in self.replay()["fast_fea"]:
+            self.assertEqual(trial["affinity"], [0, 1])
+            self.assertEqual(trial["mean_cpu_cores"], [1.25])
+        self.exp["runs"][0]["host_cpu_s"] = -1
+        single.save(self.root / "results.json", self.exp)
+        self.assertRaisesRegex(ValueError, "invalid Fast-FEA CPU time", self.replay)
+
     def test_thread_setting_is_distinct_from_observed_core_use(self):
         path = self.ops / "case-0000.json"
         record = single.read(path)

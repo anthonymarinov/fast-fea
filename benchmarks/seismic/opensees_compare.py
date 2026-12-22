@@ -174,6 +174,15 @@ def fast_trials(folder, experiment, solver, suite, references):
         wall = trial["solver_wall_s"]
         require(math.isfinite(wall) and 0 < wall <= trial["checked_wall_s"], "invalid process time")
         times.append(wall)
+    usage = {}
+    if any("host_cpu_s" in r for r in trials):
+        cpu = [r.get("host_cpu_s", -1) for r in trials]
+        require(all(math.isfinite(v) and v >= 0 for v in cpu), "invalid Fast-FEA CPU time")
+        usage = {
+            "affinity": experiment["affinity"],
+            "host_cpu_s": cpu,
+            "mean_cpu_cores": [v / w for v, w in zip(cpu, times, strict=True)],
+        }
     # The hash includes the complete history, step log, cutbacks and factor count.
     # Check every distinct OpenSees reference against this common numerical result.
     require(len(hashes) == 1, f"inconsistent {solver} histories")
@@ -183,6 +192,7 @@ def fast_trials(folder, experiment, solver, suite, references):
     return {
         "solver": solver,
         "newton": experiment["newton"],
+        **usage,
         "wall_s": times,
         "median_wall_s": statistics.median(times),
         "response_sha256": hashes.pop(),
