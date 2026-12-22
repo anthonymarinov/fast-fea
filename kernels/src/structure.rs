@@ -17,28 +17,50 @@ pub unsafe extern "ptx-kernel" fn frame_select(n: u32, rank: u32, rows: *const u
 pub unsafe extern "ptx-kernel" fn frame_project(
     n: u32,
     rank: u32,
-    matrix: u32,
+    mode: u32,
     active: *const u32,
     ptr: *const u32,
     col: *const u32,
     values: *const f64,
     x: *const f64,
+    pivots: *const i32,
     out: *mut f64,
 ) {
     let p = thread() / 32;
     let r = rank as usize;
-    if p < if matrix != 0 { r * r } else { r } {
+    if p < if mode == 1 { r * r } else { r } {
         let i = p % r;
         let j = p / r;
-        let row = *active.add(i) as usize;
-        let column = if matrix != 0 {
+        // For a short vector, gather the pivoted B y directly. Trace
+        // each destination back through the swaps in reverse order.
+        let mut source = i as u32;
+        if mode == 2 {
+            for k in (0..rank).rev() {
+                let other = (*pivots.add(k as usize) as u32).wrapping_sub(1);
+                if other < k || other >= rank {
+                    if thread() % 32 == 0 {
+                        *out.add(p) = f64::NAN;
+                    }
+                    return;
+                }
+                source = if source == k {
+                    other
+                } else if source == other {
+                    k
+                } else {
+                    source
+                };
+            }
+        }
+        let row = *active.add(source as usize) as usize;
+        let column = if mode == 1 {
             *active.add(j) as usize
         } else {
             0
         };
         let sum = warp_dot(row, ptr, col, values, x.add(column * n as usize));
         if thread() % 32 == 0 {
-            *out.add(p) = if matrix != 0 && i == j { 1. + sum } else { sum };
+            *out.add(p) = if mode == 1 && i == j { 1. + sum } else { sum };
         }
     }
 }

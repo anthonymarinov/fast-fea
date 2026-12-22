@@ -49,9 +49,9 @@ pub struct Stats {
     influence_cache_hits: u64,
     host_to_device_bytes: u64,
     device_to_host_bytes: u64,
-    factorizations: u64,
+    pub(super) factorizations: u64,
     solves: u64,
-    status_reads: u64,
+    pub(super) status_reads: u64,
     status_batches: u64,
     permutation_builds: u64,
     triangular_solves: u64,
@@ -70,7 +70,8 @@ pub struct Stats {
     reduced_rows_total: u64,
     reduced_rows_max: usize,
     reduced_rows_min: usize,
-    reduced_solves: u64,
+    pub(super) reduced_solves: u64,
+    pub(super) reduced_triangular_pairs: u64,
     influence_solves: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) full_retry: Option<String>,
@@ -368,34 +369,45 @@ impl Pivoted {
         }
         let stream = device.handle.stream();
         stream.memcpy_htod(&self.permuted, buffer)?;
-        {
-            use blas::{cublasDiagType_t::*, cublasFillMode_t::*, cublasOperation_t::CUBLAS_OP_N};
-            let (a, _a) = self.full.matrix.device_ptr(stream);
-            let (x, _x) = buffer.device_ptr_mut(stream);
-            let n = self.full.n;
-            // PA = LU. The lower triangle has implicit unit diagonal, the
-            // upper triangle owns the diagonal. Both solves run in place.
-            for (triangle, diagonal) in [
-                (CUBLAS_FILL_MODE_LOWER, CUBLAS_DIAG_UNIT),
-                (CUBLAS_FILL_MODE_UPPER, CUBLAS_DIAG_NON_UNIT),
-            ] {
-                unsafe {
-                    blas::cublasDtrsv_v2(
-                        *device.blas.handle(),
-                        triangle,
-                        CUBLAS_OP_N,
-                        diagonal,
-                        n,
-                        a as *const f64,
-                        n,
-                        x as *mut f64,
-                        1,
-                    )
-                }
-                .result()
-                .context("cuBLAS triangular solve")?;
-                device.stats.triangular_solves += 1;
+        self.full.triangular(device, buffer)?;
+        device.stats.triangular_solves += 2;
+        Ok(())
+    }
+}
+
+impl Dense {
+    /// The caller has already applied the one-based GETRF pivots to b.
+    fn triangular(&self, device: &Device, buffer: &mut impl DevicePtrMut<f64>) -> Result<()> {
+        ensure!(
+            buffer.len() == self.n as usize,
+            "invalid triangular RHS length"
+        );
+        let stream = device.handle.stream();
+        use blas::{cublasDiagType_t::*, cublasFillMode_t::*, cublasOperation_t::CUBLAS_OP_N};
+        let (a, _a) = self.matrix.device_ptr(stream);
+        let (x, _x) = buffer.device_ptr_mut(stream);
+        let n = self.n;
+        // PA = LU. The lower triangle has implicit unit diagonal, the
+        // upper triangle owns the diagonal. Both solves run in place.
+        for (triangle, diagonal) in [
+            (CUBLAS_FILL_MODE_LOWER, CUBLAS_DIAG_UNIT),
+            (CUBLAS_FILL_MODE_UPPER, CUBLAS_DIAG_NON_UNIT),
+        ] {
+            unsafe {
+                blas::cublasDtrsv_v2(
+                    *device.blas.handle(),
+                    triangle,
+                    CUBLAS_OP_N,
+                    diagonal,
+                    n,
+                    a as *const f64,
+                    n,
+                    x as *mut f64,
+                    1,
+                )
             }
+            .result()
+            .context("cuBLAS triangular solve")?;
         }
         Ok(())
     }
@@ -516,7 +528,7 @@ impl Lu {
         elastic: Option<&[f64]>,
     ) -> Result<()> {
         ensure!(
-            values.len() == s.k.len() && values.iter().all(|v| v.is_finite()),
+            values.len() == s.k.len() && super::linear::finite(values),
             "invalid CUDA tangent"
         );
         if self.device.stats.full_retry.is_some() {
@@ -559,7 +571,7 @@ impl Lu {
         match &mut self.anchor {
             Anchor::Pivoted(lu) => {
                 ensure!(
-                    rhs.len() == self.rhs.len() && rhs.iter().all(|v| v.is_finite()),
+                    rhs.len() == self.rhs.len() && crate::structure::linear::finite(rhs),
                     "invalid CUDA right-hand side"
                 );
                 lu.solve(&mut self.device, rhs, &mut self.rhs)?;
@@ -572,10 +584,12 @@ impl Lu {
             .update
             .as_mut()
             .filter(|u| u.active && self.device.stats.full_retry.is_none());
-        let check_status = reduced.is_some();
-        if let Some(u) = reduced {
+        let check_status = if let Some(u) = reduced {
             u.correct(&mut self.device, &mut self.rhs)?;
-        }
+            !u.uses_triangular_pair()
+        } else {
+            false
+        };
         let stream = self.device.handle.stream();
         let answer = stream.clone_dtoh(&self.rhs)?;
         if check_status {
@@ -644,6 +658,55 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("singular"));
+    }
+
+    #[test]
+    fn reduced_projection_composes_repeated_swaps_on_scattered_rows() {
+        let ids = [0, 2, 5];
+        let mut a = Assembly::default();
+        for i in 0..7 {
+            a.add(&vec![(i, 1.)], &vec![(i, 1.)], 1., 0.);
+        }
+        for &i in &ids {
+            for &j in &ids {
+                a.reserve(&vec![(i, 1.)], &vec![(j, 1.)]);
+            }
+        }
+        let s = a.finish(&vec![String::new(); 7]).unwrap();
+        let rows = Rows::new(
+            &s,
+            (0..s.k.len())
+                .filter(|&p| ids.contains(&s.graph.row_idx()[p]))
+                .collect(),
+        );
+        let mut lu = Lu::new(&s, Some(&rows), true).unwrap();
+        // Cycle three coordinates. The first two GETRF swaps both
+        // target row 3, so composing in the wrong order changes the load.
+        let mut values = s.k.clone();
+        for shift in [1, 2] {
+            for (i, &row) in ids.iter().enumerate() {
+                for (j, &col) in ids.iter().enumerate() {
+                    let p = s
+                        .graph
+                        .col_range(col)
+                        .find(|&p| s.graph.row_idx()[p] == row)
+                        .unwrap();
+                    values[p] = f64::from((i + shift) % 3 == j);
+                }
+            }
+            lu.factor(&s, &values, 1., (shift == 1).then_some(s.k.as_slice()))
+                .unwrap();
+            for x in [
+                [1., -7., 3., 2., 5., 8., -1.],
+                [-3., 0., 6., -2., 1., 9., 0.],
+            ] {
+                let b = s.multiply(&values, &x);
+                assert_eq!(lu.checked_solve(&s, &values, &b, None).unwrap(), x);
+            }
+        }
+        assert_eq!(lu.stats().reduced_triangular_pairs, 4);
+        assert_eq!(lu.stats().status_reads, lu.stats().factorizations);
+        assert!(lu.stats().full_retry.is_none());
     }
 
     #[test]

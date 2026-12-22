@@ -231,6 +231,95 @@ impl Member {
     }
 }
 
+/// Compiled story-cut entry. Without rigid offsets the four diagonal
+/// blocks of the transformation are the same rotation. Only the three
+/// lower-end translations can contribute to the two reported forces.
+#[derive(Clone)]
+pub(super) enum ShearMember {
+    General(usize),
+    Prismatic {
+        start: [usize; 2],
+        axes: [[f64; 3]; 3],
+        axial: [f64; 2],
+        bending: [[f64; 4]; 2],
+        geometric: Option<f64>,
+    },
+}
+
+impl ShearMember {
+    pub fn new(m: &Member, index: usize) -> Self {
+        let axes: [[f64; 3]; 3] =
+            std::array::from_fn(|i| std::array::from_fn(|j| m.transform[i][j]));
+        for (i, row) in m.transform.iter().enumerate() {
+            for (j, &v) in row.iter().enumerate() {
+                let expected = if i / 3 == j / 3 {
+                    axes[i % 3][j % 3]
+                } else {
+                    0.
+                };
+                if v != expected {
+                    return Self::General(index);
+                }
+            }
+        }
+        // The axial and two bending planes remain separate under the
+        // supported rotational releases. Keep the full path for any coupling.
+        const PLANES: [&[usize]; 3] = [&[0, 6], &[1, 5, 7, 11], &[2, 4, 8, 10]];
+        for (i, cols) in PLANES.iter().enumerate() {
+            if m.local[i]
+                .iter()
+                .enumerate()
+                .any(|(j, &v)| v != 0. && !cols.contains(&j))
+            {
+                return Self::General(index);
+            }
+        }
+        Self::Prismatic {
+            start: m.nodes.map(|n| 6 * n),
+            axes,
+            axial: [m.local[0][0], m.local[0][6]],
+            bending: std::array::from_fn(|i| {
+                let d = i + 1;
+                [d, 6 - d, 6 + d, 12 - d].map(|j| m.local[d][j])
+            }),
+            geometric: m.geometric,
+        }
+    }
+
+    pub fn recover(&self, members: &[Member], u: &[f64]) -> [f64; 2] {
+        match self {
+            Self::General(i) => members[*i].base_shear(u),
+            Self::Prismatic {
+                start,
+                axes,
+                axial,
+                bending,
+                geometric,
+            } => {
+                let local = |end: usize, component: usize| {
+                    let j = start[end] + component / 3 * 3;
+                    let a = axes[component % 3];
+                    a[0] * u[j] + a[1] * u[j + 1] + a[2] * u[j + 2]
+                };
+                let (a, b) = (local(0, 0), local(1, 0));
+                let normal = axial[0] * a + axial[1] * b;
+                let transverse = |d: usize| {
+                    let k = bending[d - 1];
+                    let (i, j) = (local(0, d), local(1, d));
+                    let mut f =
+                        k[0] * i + k[1] * local(0, 6 - d) + k[2] * j + k[3] * local(1, 6 - d);
+                    if let Some(stiffness) = geometric {
+                        f -= stiffness * (b - a) * (j - i);
+                    }
+                    f
+                };
+                let (y, z) = (transverse(1), transverse(2));
+                std::array::from_fn(|d| -(axes[0][d] * normal + axes[1][d] * y + axes[2][d] * z))
+            }
+        }
+    }
+}
+
 pub struct Model {
     pub nodes: Vec<Node>,
     pub members: Vec<Member>,
@@ -459,5 +548,58 @@ impl Model {
         Ok(
             serde_json::json!({"displacements":self.nodal(&u)?,"reactions":self.nodal(&reaction)?,"local_actions":actions}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn compiled_cuts_match_full_actions_on_inclined_members() {
+        let nodes: [Node; 2] = serde_json::from_value(json!([
+            {"id":"a","xyz":[1.,3.,-1.]},{"id":"b","xyz":[-2.,4.,6.]}
+        ]))
+        .unwrap();
+        let ids = HashMap::from([("a".into(), 0), ("b".into(), 1)]);
+        for kind in ["beam", "p_delta", "releases", "offset", "truss", "coupled"] {
+            let mut input: MemberInput = serde_json::from_value(json!({
+                "id":kind, "nodes":["a","b"],
+                "section":{"kind":"beam","e":200e9,"g":80e9,"area":0.03,
+                    "iy":0.002,"iz":0.003,"j":0.001,"y":[1.,-2.,0.]}
+            }))
+            .unwrap();
+            input.p_delta = matches!(kind, "p_delta" | "releases" | "offset");
+            match kind {
+                "releases" => input.releases = [vec!["ry".into()], vec!["rz".into()]],
+                "offset" => input.offsets[1] = [0.15, -0.05, 0.1],
+                "truss" => {
+                    input.section = Property::Truss {
+                        e: 200e9,
+                        area: 0.03,
+                    }
+                }
+                _ => {}
+            }
+            let mut m = Member::compile(input, &ids, &nodes).unwrap();
+            if kind == "coupled" {
+                m.local[0][4] = 1e6;
+            }
+            let cut = ShearMember::new(&m, 0);
+            assert_eq!(
+                matches!(cut, ShearMember::General(_)),
+                matches!(kind, "offset" | "coupled")
+            );
+            for k in 0..13 {
+                let u: Ends =
+                    std::array::from_fn(|i| ((i * 19 + k * 3) % 29) as f64 * 0.003 - 0.01);
+                assert_eq!(
+                    cut.recover(std::slice::from_ref(&m), &u),
+                    m.base_shear(&u),
+                    "{kind}"
+                );
+            }
+        }
     }
 }

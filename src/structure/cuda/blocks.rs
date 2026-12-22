@@ -649,7 +649,7 @@ impl Blocks {
     ) -> Result<()> {
         self.check_buffer(buffer)?;
         ensure!(
-            rhs.len() == buffer.len() && rhs.iter().all(|v| v.is_finite()),
+            rhs.len() == buffer.len() && crate::structure::linear::finite(rhs),
             "invalid CUDA right-hand side"
         );
         let stream = self.scratch.stream().clone();

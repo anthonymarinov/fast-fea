@@ -179,6 +179,7 @@ impl Update {
             .arg(&self.col)
             .arg(&self.values)
             .arg(self.influence.get()?)
+            .arg(&self.reduced.pivots)
             .arg(&mut self.reduced.matrix);
         // CSR columns index the n rows of H. Write count^2 column-major entries.
         unsafe {
@@ -194,23 +195,41 @@ impl Update {
         d.factor(&mut self.reduced)
     }
 
+    // Replaying all swaps per active row is quadratic. Bound that work
+    // and keep cuSOLVER GETRS for larger reduced systems.
+    pub fn uses_triangular_pair(&self) -> bool {
+        self.changed.len() <= 256
+    }
+
     pub fn correct(&mut self, d: &mut Device, y: &mut CudaSlice<f64>) -> Result<()> {
         let count = self.changed.len() as u32;
+        let mode = if self.uses_triangular_pair() {
+            2u32
+        } else {
+            0u32
+        };
         let mut call = d.handle.stream().launch_builder(&self.project);
         call.arg(&self.n)
             .arg(&count)
-            .arg(&0u32)
+            .arg(&mode)
             .arg(&self.indices)
             .arg(&self.ptr)
             .arg(&self.col)
             .arg(&self.values)
             .arg(&*y)
+            .arg(&self.reduced.pivots)
             .arg(&mut self.rhs);
         // One column of length n on input and length count on output.
         unsafe {
             call.launch(projection(count))?;
         }
-        d.solve(&self.reduced, &mut self.rhs.slice_mut(..count as usize))?;
+        if self.uses_triangular_pair() {
+            self.reduced
+                .triangular(d, &mut self.rhs.slice_mut(..count as usize))?;
+            d.stats.reduced_triangular_pairs += 1;
+        } else {
+            d.solve(&self.reduced, &mut self.rhs.slice_mut(..count as usize))?;
+        }
         let weights = if count == self.rank {
             &self.rhs
         } else {
