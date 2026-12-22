@@ -100,6 +100,8 @@ In separate profiled replays, median residual time per motion fell from 326.8 to
 
 ## Next measurement
 
+The [follow-up study](PIVOTS.md) measures thread use in OpenSees, compares a stronger CPU solver and separates GPU factorization status checks from reduced solve overhead. The measurements below describe the starting point.
+
 On the recorded 12-story motion, the updated CUDA profile spent 637 ms solving and checking corrections, including 234 ms checking the original sparse equations. Early submission took a further 23 ms, factorization took 370 ms and the entire residual took 326 ms. On the single 48-story motion, factorization led at 344 ms. Next, separate pivoted factorization and reduced solves from device synchronization and the original-equation check. Measure both one motion and a concurrent suite. A change that skips the full residual check or loses rejection on an unstable tangent is unacceptable.
 
 ## Reproduce

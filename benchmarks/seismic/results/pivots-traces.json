@@ -1,0 +1,920 @@
+{
+  "single-long": {
+    "experiment_sha256": "22b301aeded54f2141049171eb83da24b1cbbf28914b2a93c6729e442f03c16c",
+    "nsight": "NVIDIA Nsight Systems version 2026.5.2.448-265239295993v0",
+    "profiles": [
+      {
+        "solver": "baseline_cuda_sparse",
+        "total_kernel_ns": 90035975,
+        "blocks": [
+          {
+            "kernel": "frame_coupling",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 4992,
+            "time_ns": 13024890
+          },
+          {
+            "kernel": "frame_coupling_many",
+            "grid_y": 27,
+            "kind": "influence",
+            "launches": 12,
+            "time_ns": 1101762
+          },
+          {
+            "kernel": "frame_rows",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 6656,
+            "time_ns": 15663935
+          },
+          {
+            "kernel": "frame_rows_many",
+            "grid_y": 27,
+            "kind": "influence",
+            "launches": 16,
+            "time_ns": 1380643
+          }
+        ],
+        "other_kernels": {
+          "copy_info_kernel": {
+            "launches": 831,
+            "time_ns": 315552
+          },
+          "create_pivot_v2": {
+            "launches": 518,
+            "time_ns": 436579
+          },
+          "dtrsv_init": {
+            "launches": 831,
+            "time_ns": 346688
+          },
+          "dtrsv_init_up": {
+            "launches": 831,
+            "time_ns": 347840
+          },
+          "frame_expand": {
+            "launches": 831,
+            "time_ns": 537024
+          },
+          "frame_project": {
+            "launches": 1349,
+            "time_ns": 6716373
+          },
+          "frame_select": {
+            "launches": 2,
+            "time_ns": 1440
+          },
+          "getrf_pivot": {
+            "launches": 518,
+            "time_ns": 30067240
+          },
+          "ipiv_64_to_32_ker": {
+            "launches": 518,
+            "time_ns": 286176
+          },
+          "ipiv_lower_diag": {
+            "launches": 518,
+            "time_ns": 180992
+          },
+          "ipiv_lower_small": {
+            "launches": 518,
+            "time_ns": 767873
+          },
+          "kernel": {
+            "launches": 831,
+            "time_ns": 2792552
+          },
+          "laswp_kernel2": {
+            "launches": 831,
+            "time_ns": 3863590
+          },
+          "trsv_ln_exec": {
+            "launches": 831,
+            "time_ns": 4331146
+          },
+          "trsv_ln_exec_up": {
+            "launches": 831,
+            "time_ns": 7665776
+          },
+          "xxtrf4_set_info_ker": {
+            "launches": 518,
+            "time_ns": 207904
+          }
+        },
+        "influence": {
+          "launches": 28,
+          "time_ns": 2482405,
+          "applications": 2
+        },
+        "correction": {
+          "launches": 11648,
+          "time_ns": 28688825,
+          "applications": 832
+        },
+        "correction_submissions": 1092,
+        "graph_kernels": 11368,
+        "driver_api": {
+          "cuGraphAddKernelNode": {
+            "calls": 14,
+            "time_ns": 47208
+          },
+          "cuGraphInstantiateWithFlags": {
+            "calls": 1,
+            "time_ns": 142612
+          },
+          "cuGraphLaunch": {
+            "calls": 812,
+            "time_ns": 3545564
+          },
+          "cuLaunchKernel": {
+            "calls": 2490,
+            "time_ns": 9607595
+          },
+          "cuMemcpyDtoHAsync": {
+            "calls": 2181,
+            "time_ns": 48629884
+          },
+          "cuMemcpyHtoDAsync": {
+            "calls": 1879,
+            "time_ns": 8369426
+          },
+          "cuStreamSynchronize": {
+            "calls": 1351,
+            "time_ns": 1403197
+          }
+        },
+        "device_copies": {
+          "host_to_device": {
+            "copies": 1879,
+            "bytes": 42362404,
+            "time_ns": 2679779
+          },
+          "device_to_host": {
+            "copies": 2181,
+            "bytes": 12305684,
+            "time_ns": 1026401
+          }
+        }
+      },
+      {
+        "solver": "cuda_sparse",
+        "total_kernel_ns": 87891616,
+        "blocks": [
+          {
+            "kernel": "frame_coupling",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 4992,
+            "time_ns": 13018331
+          },
+          {
+            "kernel": "frame_coupling_many",
+            "grid_y": 27,
+            "kind": "influence",
+            "launches": 12,
+            "time_ns": 1107426
+          },
+          {
+            "kernel": "frame_rows",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 6656,
+            "time_ns": 15647046
+          },
+          {
+            "kernel": "frame_rows_many",
+            "grid_y": 27,
+            "kind": "influence",
+            "launches": 16,
+            "time_ns": 1380228
+          }
+        ],
+        "other_kernels": {
+          "create_pivot_v2": {
+            "launches": 518,
+            "time_ns": 420225
+          },
+          "dtrsv_init": {
+            "launches": 831,
+            "time_ns": 337442
+          },
+          "dtrsv_init_up": {
+            "launches": 831,
+            "time_ns": 342946
+          },
+          "frame_expand": {
+            "launches": 831,
+            "time_ns": 521665
+          },
+          "frame_project": {
+            "launches": 1349,
+            "time_ns": 8917017
+          },
+          "frame_select": {
+            "launches": 2,
+            "time_ns": 1312
+          },
+          "getrf_pivot": {
+            "launches": 518,
+            "time_ns": 30024932
+          },
+          "ipiv_64_to_32_ker": {
+            "launches": 518,
+            "time_ns": 285088
+          },
+          "ipiv_lower_diag": {
+            "launches": 518,
+            "time_ns": 180096
+          },
+          "ipiv_lower_small": {
+            "launches": 518,
+            "time_ns": 763968
+          },
+          "kernel": {
+            "launches": 831,
+            "time_ns": 2782306
+          },
+          "trsv_ln_exec": {
+            "launches": 831,
+            "time_ns": 4314636
+          },
+          "trsv_ln_exec_up": {
+            "launches": 831,
+            "time_ns": 7639207
+          },
+          "xxtrf4_set_info_ker": {
+            "launches": 518,
+            "time_ns": 207745
+          }
+        },
+        "influence": {
+          "launches": 28,
+          "time_ns": 2487654,
+          "applications": 2
+        },
+        "correction": {
+          "launches": 11648,
+          "time_ns": 28665377,
+          "applications": 832
+        },
+        "correction_submissions": 1092,
+        "graph_kernels": 11368,
+        "driver_api": {
+          "cuGraphAddKernelNode": {
+            "calls": 14,
+            "time_ns": 43894
+          },
+          "cuGraphInstantiateWithFlags": {
+            "calls": 1,
+            "time_ns": 138323
+          },
+          "cuGraphLaunch": {
+            "calls": 812,
+            "time_ns": 3454954
+          },
+          "cuLaunchKernel": {
+            "calls": 2490,
+            "time_ns": 9537604
+          },
+          "cuMemcpyDtoHAsync": {
+            "calls": 1350,
+            "time_ns": 43696781
+          },
+          "cuMemcpyHtoDAsync": {
+            "calls": 1879,
+            "time_ns": 8376341
+          },
+          "cuStreamSynchronize": {
+            "calls": 1351,
+            "time_ns": 1396309
+          }
+        },
+        "device_copies": {
+          "host_to_device": {
+            "copies": 1879,
+            "bytes": 42362404,
+            "time_ns": 2705384
+          },
+          "device_to_host": {
+            "copies": 1350,
+            "bytes": 12302360,
+            "time_ns": 722625
+          }
+        }
+      }
+    ]
+  },
+  "single-wide": {
+    "experiment_sha256": "455623c63c35e65b11b43022ffbe806fc9b47dc72fba10f5a7664d22e59aaa86",
+    "nsight": "NVIDIA Nsight Systems version 2026.5.2.448-265239295993v0",
+    "profiles": [
+      {
+        "solver": "baseline_cuda_sparse",
+        "total_kernel_ns": 329106901,
+        "blocks": [
+          {
+            "kernel": "frame_coupling",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 11458,
+            "time_ns": 71276761
+          },
+          {
+            "kernel": "frame_coupling_many",
+            "grid_y": 108,
+            "kind": "influence",
+            "launches": 68,
+            "time_ns": 42383676
+          },
+          {
+            "kernel": "frame_rows",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 12132,
+            "time_ns": 47697549
+          },
+          {
+            "kernel": "frame_rows_many",
+            "grid_y": 108,
+            "kind": "influence",
+            "launches": 72,
+            "time_ns": 35577388
+          }
+        ],
+        "other_kernels": {
+          "copy_info_kernel": {
+            "launches": 336,
+            "time_ns": 170881
+          },
+          "create_pivot_v2": {
+            "launches": 199,
+            "time_ns": 413825
+          },
+          "dtrsv_init": {
+            "launches": 336,
+            "time_ns": 152288
+          },
+          "dtrsv_init_up": {
+            "launches": 336,
+            "time_ns": 152288
+          },
+          "frame_expand": {
+            "launches": 336,
+            "time_ns": 227137
+          },
+          "frame_project": {
+            "launches": 535,
+            "time_ns": 26665628
+          },
+          "frame_select": {
+            "launches": 2,
+            "time_ns": 4128
+          },
+          "gemvNSP_kernel": {
+            "launches": 336,
+            "time_ns": 31729197
+          },
+          "getrf_pivot": {
+            "launches": 199,
+            "time_ns": 55717304
+          },
+          "ipiv_64_to_32_ker": {
+            "launches": 199,
+            "time_ns": 141760
+          },
+          "ipiv_lower_diag": {
+            "launches": 199,
+            "time_ns": 111201
+          },
+          "ipiv_lower_small": {
+            "launches": 199,
+            "time_ns": 1493025
+          },
+          "laswp_kernel2": {
+            "launches": 336,
+            "time_ns": 5125099
+          },
+          "trsv_ln_exec": {
+            "launches": 336,
+            "time_ns": 3958060
+          },
+          "trsv_ln_exec_up": {
+            "launches": 336,
+            "time_ns": 6000650
+          },
+          "xxtrf4_set_info_ker": {
+            "launches": 199,
+            "time_ns": 109056
+          }
+        },
+        "influence": {
+          "launches": 140,
+          "time_ns": 77961064,
+          "applications": 2
+        },
+        "correction": {
+          "launches": 23590,
+          "time_ns": 118974310,
+          "applications": 337
+        },
+        "correction_submissions": 2821,
+        "graph_kernels": 21070,
+        "driver_api": {
+          "cuGraphAddKernelNode": {
+            "calls": 70,
+            "time_ns": 104279
+          },
+          "cuGraphInstantiateWithFlags": {
+            "calls": 1,
+            "time_ns": 433886
+          },
+          "cuGraphLaunch": {
+            "calls": 301,
+            "time_ns": 4186289
+          },
+          "cuLaunchKernel": {
+            "calls": 3533,
+            "time_ns": 14448359
+          },
+          "cuMemcpyDtoHAsync": {
+            "calls": 872,
+            "time_ns": 208445733
+          },
+          "cuMemcpyHtoDAsync": {
+            "calls": 746,
+            "time_ns": 15900925
+          },
+          "cuStreamSynchronize": {
+            "calls": 537,
+            "time_ns": 1140372
+          }
+        },
+        "device_copies": {
+          "host_to_device": {
+            "copies": 746,
+            "bytes": 174857368,
+            "time_ns": 13272577
+          },
+          "device_to_host": {
+            "copies": 872,
+            "bytes": 32354140,
+            "time_ns": 2657733
+          }
+        }
+      },
+      {
+        "solver": "cuda_sparse",
+        "total_kernel_ns": 327283984,
+        "blocks": [
+          {
+            "kernel": "frame_coupling",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 11458,
+            "time_ns": 71327724
+          },
+          {
+            "kernel": "frame_coupling_many",
+            "grid_y": 108,
+            "kind": "influence",
+            "launches": 68,
+            "time_ns": 42395965
+          },
+          {
+            "kernel": "frame_rows",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 12132,
+            "time_ns": 47688613
+          },
+          {
+            "kernel": "frame_rows_many",
+            "grid_y": 108,
+            "kind": "influence",
+            "launches": 72,
+            "time_ns": 35576652
+          }
+        ],
+        "other_kernels": {
+          "create_pivot_v2": {
+            "launches": 199,
+            "time_ns": 412192
+          },
+          "dtrsv_init": {
+            "launches": 336,
+            "time_ns": 187040
+          },
+          "dtrsv_init_up": {
+            "launches": 336,
+            "time_ns": 170561
+          },
+          "frame_expand": {
+            "launches": 336,
+            "time_ns": 223520
+          },
+          "frame_project": {
+            "launches": 535,
+            "time_ns": 30088968
+          },
+          "frame_select": {
+            "launches": 2,
+            "time_ns": 6784
+          },
+          "gemvNSP_kernel": {
+            "launches": 336,
+            "time_ns": 31736388
+          },
+          "getrf_pivot": {
+            "launches": 199,
+            "time_ns": 55715600
+          },
+          "ipiv_64_to_32_ker": {
+            "launches": 199,
+            "time_ns": 130976
+          },
+          "ipiv_lower_diag": {
+            "launches": 199,
+            "time_ns": 101728
+          },
+          "ipiv_lower_small": {
+            "launches": 199,
+            "time_ns": 1490177
+          },
+          "trsv_ln_exec": {
+            "launches": 336,
+            "time_ns": 3927019
+          },
+          "trsv_ln_exec_up": {
+            "launches": 336,
+            "time_ns": 5997037
+          },
+          "xxtrf4_set_info_ker": {
+            "launches": 199,
+            "time_ns": 107040
+          }
+        },
+        "influence": {
+          "launches": 140,
+          "time_ns": 77972617,
+          "applications": 2
+        },
+        "correction": {
+          "launches": 23590,
+          "time_ns": 119016337,
+          "applications": 337
+        },
+        "correction_submissions": 2821,
+        "graph_kernels": 21070,
+        "driver_api": {
+          "cuGraphAddKernelNode": {
+            "calls": 70,
+            "time_ns": 96080
+          },
+          "cuGraphInstantiateWithFlags": {
+            "calls": 1,
+            "time_ns": 433215
+          },
+          "cuGraphLaunch": {
+            "calls": 301,
+            "time_ns": 3870086
+          },
+          "cuLaunchKernel": {
+            "calls": 3533,
+            "time_ns": 14055396
+          },
+          "cuMemcpyDtoHAsync": {
+            "calls": 536,
+            "time_ns": 206570091
+          },
+          "cuMemcpyHtoDAsync": {
+            "calls": 746,
+            "time_ns": 15388792
+          },
+          "cuStreamSynchronize": {
+            "calls": 537,
+            "time_ns": 1142147
+          }
+        },
+        "device_copies": {
+          "host_to_device": {
+            "copies": 746,
+            "bytes": 174857368,
+            "time_ns": 13601560
+          },
+          "device_to_host": {
+            "copies": 536,
+            "bytes": 32352796,
+            "time_ns": 2503426
+          }
+        }
+      }
+    ]
+  },
+  "measured-recorded-frame": {
+    "experiment_sha256": "b70dfaa17e4064bb6602952ad44fd4ab9efb8d465d09c4670e2c8e077a494b2c",
+    "nsight": "NVIDIA Nsight Systems version 2026.5.2.448-265239295993v0",
+    "profiles": [
+      {
+        "solver": "baseline_cuda_sparse",
+        "total_kernel_ns": 565258572,
+        "blocks": [
+          {
+            "kernel": "frame_coupling",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 36114,
+            "time_ns": 94185984
+          },
+          {
+            "kernel": "frame_coupling_many",
+            "grid_y": 27,
+            "kind": "influence",
+            "launches": 12,
+            "time_ns": 1104802
+          },
+          {
+            "kernel": "frame_rows",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 48152,
+            "time_ns": 113234896
+          },
+          {
+            "kernel": "frame_rows_many",
+            "grid_y": 27,
+            "kind": "influence",
+            "launches": 16,
+            "time_ns": 1381956
+          }
+        ],
+        "other_kernels": {
+          "copy_info_kernel": {
+            "launches": 6018,
+            "time_ns": 2281767
+          },
+          "create_pivot_v2": {
+            "launches": 3269,
+            "time_ns": 2712971
+          },
+          "dtrsv_init": {
+            "launches": 6018,
+            "time_ns": 2509094
+          },
+          "dtrsv_init_up": {
+            "launches": 6018,
+            "time_ns": 2519909
+          },
+          "frame_expand": {
+            "launches": 6018,
+            "time_ns": 3879401
+          },
+          "frame_project": {
+            "launches": 9287,
+            "time_ns": 37337099
+          },
+          "frame_select": {
+            "launches": 2,
+            "time_ns": 1344
+          },
+          "getrf_pivot": {
+            "launches": 3269,
+            "time_ns": 165834780
+          },
+          "ipiv_64_to_32_ker": {
+            "launches": 3269,
+            "time_ns": 1803139
+          },
+          "ipiv_lower_diag": {
+            "launches": 3269,
+            "time_ns": 1127906
+          },
+          "ipiv_lower_small": {
+            "launches": 3269,
+            "time_ns": 4758117
+          },
+          "kernel": {
+            "launches": 6018,
+            "time_ns": 20211123
+          },
+          "laswp_kernel2": {
+            "launches": 6018,
+            "time_ns": 24346839
+          },
+          "trsv_ln_exec": {
+            "launches": 6018,
+            "time_ns": 30488943
+          },
+          "trsv_ln_exec_up": {
+            "launches": 6018,
+            "time_ns": 54223937
+          },
+          "xxtrf4_set_info_ker": {
+            "launches": 3269,
+            "time_ns": 1314565
+          }
+        },
+        "influence": {
+          "launches": 28,
+          "time_ns": 2486758,
+          "applications": 2
+        },
+        "correction": {
+          "launches": 84266,
+          "time_ns": 207420880,
+          "applications": 6019
+        },
+        "correction_submissions": 6279,
+        "graph_kernels": 83986,
+        "driver_api": {
+          "cuGraphAddKernelNode": {
+            "calls": 14,
+            "time_ns": 39676
+          },
+          "cuGraphInstantiateWithFlags": {
+            "calls": 1,
+            "time_ns": 141449
+          },
+          "cuGraphLaunch": {
+            "calls": 5999,
+            "time_ns": 30267990
+          },
+          "cuLaunchKernel": {
+            "calls": 15615,
+            "time_ns": 61282387
+          },
+          "cuMemcpyDtoHAsync": {
+            "calls": 15306,
+            "time_ns": 295889296
+          },
+          "cuMemcpyHtoDAsync": {
+            "calls": 12568,
+            "time_ns": 52923820
+          },
+          "cuStreamSynchronize": {
+            "calls": 9289,
+            "time_ns": 9634804
+          }
+        },
+        "device_copies": {
+          "host_to_device": {
+            "copies": 12568,
+            "bytes": 237674188,
+            "time_ns": 14432064
+          },
+          "device_to_host": {
+            "copies": 15306,
+            "bytes": 89022044,
+            "time_ns": 7233670
+          }
+        }
+      },
+      {
+        "solver": "cuda_sparse",
+        "total_kernel_ns": 549653240,
+        "blocks": [
+          {
+            "kernel": "frame_coupling",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 36114,
+            "time_ns": 93878013
+          },
+          {
+            "kernel": "frame_coupling_many",
+            "grid_y": 27,
+            "kind": "influence",
+            "launches": 12,
+            "time_ns": 1105121
+          },
+          {
+            "kernel": "frame_rows",
+            "grid_y": 1,
+            "kind": "correction",
+            "launches": 48152,
+            "time_ns": 112814968
+          },
+          {
+            "kernel": "frame_rows_many",
+            "grid_y": 27,
+            "kind": "influence",
+            "launches": 16,
+            "time_ns": 1382853
+          }
+        ],
+        "other_kernels": {
+          "create_pivot_v2": {
+            "launches": 3269,
+            "time_ns": 2586662
+          },
+          "dtrsv_init": {
+            "launches": 6018,
+            "time_ns": 2437410
+          },
+          "dtrsv_init_up": {
+            "launches": 6018,
+            "time_ns": 2479622
+          },
+          "frame_expand": {
+            "launches": 6018,
+            "time_ns": 3750918
+          },
+          "frame_project": {
+            "launches": 9287,
+            "time_ns": 50931247
+          },
+          "frame_select": {
+            "launches": 2,
+            "time_ns": 1312
+          },
+          "getrf_pivot": {
+            "launches": 3269,
+            "time_ns": 165138104
+          },
+          "ipiv_64_to_32_ker": {
+            "launches": 3269,
+            "time_ns": 1798343
+          },
+          "ipiv_lower_diag": {
+            "launches": 3269,
+            "time_ns": 1124480
+          },
+          "ipiv_lower_small": {
+            "launches": 3269,
+            "time_ns": 4724525
+          },
+          "kernel": {
+            "launches": 6018,
+            "time_ns": 20084874
+          },
+          "trsv_ln_exec": {
+            "launches": 6018,
+            "time_ns": 30242912
+          },
+          "trsv_ln_exec_up": {
+            "launches": 6018,
+            "time_ns": 53862849
+          },
+          "xxtrf4_set_info_ker": {
+            "launches": 3269,
+            "time_ns": 1309027
+          }
+        },
+        "influence": {
+          "launches": 28,
+          "time_ns": 2487974,
+          "applications": 2
+        },
+        "correction": {
+          "launches": 84266,
+          "time_ns": 206692981,
+          "applications": 6019
+        },
+        "correction_submissions": 6279,
+        "graph_kernels": 83986,
+        "driver_api": {
+          "cuGraphAddKernelNode": {
+            "calls": 14,
+            "time_ns": 42120
+          },
+          "cuGraphInstantiateWithFlags": {
+            "calls": 1,
+            "time_ns": 138714
+          },
+          "cuGraphLaunch": {
+            "calls": 5999,
+            "time_ns": 33026326
+          },
+          "cuLaunchKernel": {
+            "calls": 15615,
+            "time_ns": 60871304
+          },
+          "cuMemcpyDtoHAsync": {
+            "calls": 9288,
+            "time_ns": 256558210
+          },
+          "cuMemcpyHtoDAsync": {
+            "calls": 12568,
+            "time_ns": 52357178
+          },
+          "cuStreamSynchronize": {
+            "calls": 9289,
+            "time_ns": 9608742
+          }
+        },
+        "device_copies": {
+          "host_to_device": {
+            "copies": 12568,
+            "bytes": 237674188,
+            "time_ns": 14513402
+          },
+          "device_to_host": {
+            "copies": 9288,
+            "bytes": 88997972,
+            "time_ns": 5032046
+          }
+        }
+      }
+    ]
+  }
+}
