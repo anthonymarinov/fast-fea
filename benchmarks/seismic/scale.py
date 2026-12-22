@@ -4,12 +4,24 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
 
 from cases import motion, nonlinear
 from measure import HERE, ROOT, check, require
+
+
+def child_cpu_time():
+    # scale.py runs only one subprocess at a time. Account for all host
+    # threads, including the CUDA driver, between two completed children.
+    if os.name != "posix":
+        return None
+    import resource
+
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
 
 
 def read_reference(path):
@@ -120,7 +132,13 @@ def main():
         type=Path,
         help="Prior build for --compare-active or prior dense anchor for --compare-sparse-cuda",
     )
+    parser.add_argument(
+        "--elastic-cpu",
+        action="store_true",
+        help="Also time the current CPU elastic Cholesky anchor with --compare-active",
+    )
     args = parser.parse_args()
+    require(not args.elastic_cpu or args.compare_active, "--elastic-cpu requires --compare-active")
     require(min(args.repeat, args.pulses) >= 1, "repeat and pulses must be positive")
     reference = None
     if args.recorded:
@@ -178,6 +196,8 @@ def main():
             methods.append("cuda_condensed")
     if args.compare_active:
         methods = ["condensed", "cuda_sparse"]
+        if args.elastic_cpu:
+            methods.append("elastic_condensed")
         if args.baseline_binary:
             methods += ["baseline_condensed", "baseline_cuda_sparse"]
     elif args.baseline_binary:
@@ -188,6 +208,7 @@ def main():
         methods.append("baseline_cuda_condensed")
     results = {
         "stories": args.stories,
+        "affinity": sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
         **({"motion": case["id"]} if args.recorded else {"pulses": args.pulses}),
         "bays": args.bays,
         "opensees": reference["opensees"],
@@ -215,6 +236,7 @@ def main():
             folder = out / (f"profile-{label}" if profile else f"run-{k}-{label}")
             path = folder.with_suffix(".json")
             path.write_text(json.dumps(suite))
+            cpu_start = child_cpu_time()
             start = time.perf_counter()
             subprocess.run(
                 [
@@ -234,6 +256,7 @@ def main():
                 stdout=subprocess.DEVNULL,
             )
             wall = time.perf_counter() - start
+            cpu_end = child_cpu_time()
             m = json.loads((folder / "manifest.json").read_text())
             require(
                 m["failed"] == 0
@@ -283,6 +306,8 @@ def main():
                 "factors": result["dynamic_factorizations"],
                 "error": error,
             }
+            if cpu_start is not None:
+                row["host_cpu_s"] = cpu_end - cpu_start
             if profile:
                 row.update(phases=result["profile"], gpu=result["gpu"])
                 results.update(

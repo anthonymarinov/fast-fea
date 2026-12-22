@@ -40,7 +40,7 @@ def envelope(rows):
 def run(args, suite, ref, divisions, backend):
     suite = copy.deepcopy(suite)
     data = suite["cases"][0]["input"]
-    data["linear_solver"] = "condensed" if backend == "cpu" else "sparse"
+    data["linear_solver"] = args.cpu_solver if backend == "cpu" else "sparse"
     folder = args.out / f"{backend}-{divisions}"
     path = folder.with_suffix(".json")
     path.write_text(json.dumps(suite))
@@ -73,7 +73,7 @@ def run(args, suite, ref, divisions, backend):
     result = json.loads((folder / status["file"]).read_text())
     require(
         result["newton"] == "modified"
-        and result["linear_solver"] == ("condensed" if backend == "cpu" else "cuda_sparse"),
+        and result["linear_solver"] == (args.cpu_solver if backend == "cpu" else "cuda_sparse"),
         "wrong solution strategy",
     )
     if backend == "cuda":
@@ -86,6 +86,7 @@ def run(args, suite, ref, divisions, backend):
     h = result["history"]
     return {
         "backend": backend,
+        "linear_solver": result["linear_solver"],
         "subdivisions": divisions,
         "step_s": data["dt_s"] / divisions,
         "accepted": result["steps"],
@@ -108,6 +109,9 @@ def main():
     )
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/fast-fea")
     parser.add_argument("--cuda", action="store_true", help="Check sparse CUDA in addition to CPU")
+    parser.add_argument(
+        "--cpu-solver", choices=("condensed", "elastic_condensed"), default="condensed"
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     folder = args.references or args.out

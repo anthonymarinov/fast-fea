@@ -201,6 +201,11 @@ pub fn run(
     let manifest = out.join("manifest.json");
     let (backend, solver) = if cuda {
         ("cuda", "hybrid-cusolver-lu")
+    } else if suite.cases.iter().any(|c| {
+        matches!(c, Case::History {input,..}
+        if input.linear_solver == Some(history::LinearSolver::ElasticCondensed))
+    }) {
+        ("cpu", "faer-cholesky-lu")
     } else {
         ("cpu", "faer-lu")
     };

@@ -25,7 +25,17 @@ def save(path, obj):
     path.write_text(json.dumps(obj, indent=2, allow_nan=False) + "\n")
 
 
-def launch(model, suite, algorithm, folder, max_iterations):
+def launch(
+    model,
+    suite,
+    algorithm,
+    folder,
+    max_iterations,
+    *,
+    threads=None,
+    system="UmfPack",
+    numberer="RCM",
+):
     command = [
         sys.executable,
         HERE / "opensees_run.py",
@@ -40,8 +50,15 @@ def launch(model, suite, algorithm, folder, max_iterations):
         "--max-iterations",
         str(max_iterations),
     ]
+    command.extend(["--system", system, "--numberer", numberer])
+    env = os.environ.copy()
+    if threads is not None:
+        require(threads > 0, "threads must be positive")
+        command.extend(["--threads", str(threads)])
+        for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+            env[key] = str(threads)
     start = time.perf_counter()
-    subprocess.run(command, check=True)
+    subprocess.run(command, check=True, env=env)
     return time.perf_counter() - start
 
 
@@ -66,8 +83,8 @@ def record_trial(model, suite, algorithm, folder, elapsed):
     )
 
 
-def run(model, suite, algorithm, folder, max_iterations):
-    elapsed = launch(model, suite, algorithm, folder, max_iterations)
+def run(model, suite, algorithm, folder, max_iterations, **settings):
+    elapsed = launch(model, suite, algorithm, folder, max_iterations, **settings)
     record_trial(model, suite, algorithm, folder, elapsed)
 
 
@@ -82,7 +99,7 @@ def reference(folder, model, suite, case):
     record = read(path)
     require(
         record["id"] == case["id"]
-        and record["system"] == "UmfPack"
+        and record["system"] in ("UmfPack", "SuperLU")
         and record["algorithm"] == trial["algorithm"] in ALGORITHMS
         and record["opensees"] == trial["opensees"]
         and record["timing"] == trial["timing"],
@@ -102,6 +119,25 @@ def reference(folder, model, suite, case):
         and t["model_s"] + t["history_s"] <= wall,
         "invalid OpenSees timing or steps",
     )
+    # Legacy records used UmfPack with RCM and did not measure process CPU time.
+    trial["system"] = record["system"]
+    trial["numberer"] = record.get("numberer", "RCM")
+    trial["threads"] = record.get("threads")
+    if (
+        any(k in record for k in ("threads", "numberer"))
+        or "history_cpu_s" in t
+        or record["system"] != "UmfPack"
+    ):
+        cpu = t.get("history_cpu_s", 0)
+        require(
+            record.get("numberer") in ("RCM", "Plain")
+            and type(trial["threads"]) is int
+            and trial["threads"] > 0
+            and math.isfinite(cpu)
+            and cpu > 0,
+            "invalid OpenSees thread, numbering or CPU time",
+        )
+        trial["mean_cpu_cores"] = cpu / t["history_s"]
     response = record["response"]
     data = json.dumps(response, sort_keys=True, allow_nan=False).encode()
     trial["response_sha256"] = hashlib.sha256(data).hexdigest()
@@ -138,6 +174,15 @@ def fast_trials(folder, experiment, solver, suite, references):
         wall = trial["solver_wall_s"]
         require(math.isfinite(wall) and 0 < wall <= trial["checked_wall_s"], "invalid process time")
         times.append(wall)
+    usage = {}
+    if any("host_cpu_s" in r for r in trials):
+        cpu = [r.get("host_cpu_s", -1) for r in trials]
+        require(all(math.isfinite(v) and v >= 0 for v in cpu), "invalid Fast-FEA CPU time")
+        usage = {
+            "affinity": experiment["affinity"],
+            "host_cpu_s": cpu,
+            "mean_cpu_cores": [v / w for v, w in zip(cpu, times, strict=True)],
+        }
     # The hash includes the complete history, step log, cutbacks and factor count.
     # Check every distinct OpenSees reference against this common numerical result.
     require(len(hashes) == 1, f"inconsistent {solver} histories")
@@ -147,6 +192,7 @@ def fast_trials(folder, experiment, solver, suite, references):
     return {
         "solver": solver,
         "newton": experiment["newton"],
+        **usage,
         "wall_s": times,
         "median_wall_s": statistics.median(times),
         "response_sha256": hashes.pop(),
@@ -180,6 +226,11 @@ def compare(experiments, opensees_runs):
         references[trial["response_sha256"]] = response
         ops.append(trial)
     require(len({t["opensees"] for t in ops}) == 1, "mixed OpenSees versions")
+    require(
+        len({(t["system"], t["numberer"], t["threads"], tuple(t["affinity"] or [])) for t in ops})
+        == 1,
+        "mixed OpenSees solvers, numberers, threads or affinity",
+    )
     medians = {}
     for name in ALGORITHMS:
         times = [r["wall_s"] for r in ops if r["algorithm"] == name]
@@ -204,7 +255,10 @@ def compare(experiments, opensees_runs):
             "mismatched or duplicate experiment",
         )
         sources[exp["newton"]] = digest(path)
-        for solver in ("condensed", "cuda_sparse"):
+        solvers = ["condensed", "cuda_sparse"]
+        if any(r["solver"] == "elastic_condensed" for r in exp["runs"]):
+            solvers.append("elastic_condensed")
+        for solver in solvers:
             result = fast_trials(folder, exp, solver, suite, references)
             result["opensees_over_fast_fea"] = {
                 k: t / result["median_wall_s"] for k, t in medians.items()
@@ -241,7 +295,17 @@ def main():
     config.add_argument("--algorithm", choices=ALGORITHMS, nargs="+", default=["Newton"])
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--max-iterations", type=int, help="OpenSees transient limit (default 30)")
+    parser.add_argument(
+        "--threads", type=int, help="Set OpenSees and math library thread limits in the child"
+    )
+    parser.add_argument("--system", choices=["UmfPack", "SuperLU"])
+    parser.add_argument("--numberer", choices=["RCM", "Plain"])
     args = parser.parse_args()
+    require(
+        not args.reuse or all(x is None for x in (args.system, args.numberer, args.threads)),
+        "only set solver or thread options for new trials",
+    )
+    require(args.threads is None or args.threads > 0, "threads must be positive")
     require(
         args.max_iterations is None or (not args.reuse and args.max_iterations > 0),
         "only set a positive iteration limit for new trials",
@@ -261,6 +325,9 @@ def main():
                     name,
                     folder,
                     args.max_iterations or 30,
+                    threads=args.threads,
+                    system=args.system or "UmfPack",
+                    numberer=args.numberer or "RCM",
                 )
                 trials.append(folder)
     save(args.out / "comparison.json", compare(args.experiment, trials))

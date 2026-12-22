@@ -44,6 +44,9 @@ class OutputIntegrity(unittest.TestCase):
                 return verify_trials(root, data, cases, 1, "cpu")
 
             self.assertEqual(verify()["response_sha256"], [response_hash(result)])
+            cases[0]["input"] = {"linear_solver": "elastic_condensed"}
+            self.assertRaisesRegex(ValueError, "wrong solver", verify)
+            cases[0]["input"]["linear_solver"] = "condensed"
             # Same numerical values, different bytes. Detect even a change
             # that would survive both JSON decoding and the response hash.
             path.write_text(json.dumps(result))
@@ -115,6 +118,13 @@ class SharedSetup(unittest.TestCase):
         self.assertEqual(first["gravity_reuses"], 1)
         self.assertEqual(first["gpu_totals"]["influence_solves"], 2)
         self.assertEqual(first["gpu_totals"]["host_to_device_bytes"], 2048)
+
+    def test_elastic_cpu_gravity_must_be_shared(self):
+        self.assertEqual(sharing(self.records, "elastic_condensed")["gravity_reuses"], 1)
+        self.records[1]["gravity_reused"] = False
+        self.assertRaisesRegex(
+            ValueError, "gravity reuse", sharing, self.records, "elastic_condensed"
+        )
 
     def test_legacy_counts(self):
         for i, r in enumerate(self.records):

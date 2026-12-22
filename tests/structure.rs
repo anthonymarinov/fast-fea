@@ -779,6 +779,7 @@ fn check_ridgecrest(backend: &str, method: &str) {
 #[test]
 fn recorded_ridgecrest_motion_matches_independent_opensees_history() {
     check_ridgecrest("cpu", "condensed");
+    check_ridgecrest("cpu", "elastic_condensed");
 }
 
 #[test]
@@ -997,7 +998,7 @@ fn concurrent_suite_preserves_order_and_isolates_failed_records() {
 
 #[test]
 fn dense_and_condensed_cpu_solvers_match_reference_with_both_newton_strategies() {
-    for method in ["dense", "condensed"] {
+    for method in ["dense", "condensed", "elastic_condensed"] {
         let (model, mut suite) = fixture("s1-nonlinear");
         let mut first = suite["cases"][0].clone();
         first["input"]["linear_solver"] = json!(method);
@@ -1068,21 +1069,22 @@ fn invalid_nonlinear_inputs_and_exhausted_newton_are_visible() {
 
 #[test]
 fn resume_off_grid_failure_during_hinge_reversal_matches_uninterrupted_run() {
-    check_off_grid_restart("cpu", false);
+    check_off_grid_restart("cpu", None);
+    check_off_grid_restart("cpu", Some("elastic_condensed"));
 }
 
 #[cfg(feature = "cuda")]
 #[test]
 fn cuda_rebuilds_condensed_factors_on_off_grid_restart() {
-    check_off_grid_restart("cuda", false);
-    check_off_grid_restart("cuda", true);
+    check_off_grid_restart("cuda", None);
+    check_off_grid_restart("cuda", Some("sparse"));
 }
 
-fn check_off_grid_restart(backend: &str, sparse: bool) {
+fn check_off_grid_restart(backend: &str, solver: Option<&str>) {
     let (model, mut suite) = fixture("s1-nonlinear");
     let input = &mut suite["cases"][0]["input"];
-    if sparse {
-        input["linear_solver"] = json!("sparse");
+    if let Some(method) = solver {
+        input["linear_solver"] = json!(method);
     }
     input["ground_xy_m_s2"].as_array_mut().unwrap().truncate(48);
     input["max_iterations"] = json!(2);
@@ -1118,7 +1120,7 @@ fn check_off_grid_restart(backend: &str, sparse: bool) {
     if backend == "cuda" {
         assert_eq!(
             after["linear_solver"],
-            if sparse {
+            if solver == Some("sparse") {
                 "cuda_sparse"
             } else {
                 "cuda_condensed"
@@ -1255,13 +1257,14 @@ fn hybrid_cuda_runs_independent_streams_and_matches_opensees() {
         assert!(calls >= 90 && solves >= calls);
         let reduced = gpu["reduced_solves"].as_u64().unwrap();
         let influence = gpu["influence_solves"].as_u64().unwrap();
-        assert_eq!(gpu["status_reads"], calls + reduced + influence);
+        assert_eq!(gpu["reduced_triangular_pairs"], reduced);
+        assert_eq!(gpu["status_reads"], calls + influence);
         assert_eq!(gpu["triangular_solves"], 2 * solves);
         assert_eq!(
             gpu["permutation_builds"],
             calls - gpu["reduced_factorizations"].as_u64().unwrap()
         );
-        assert_eq!(gpu["status_batches"], calls + reduced + influence);
+        assert_eq!(gpu["status_batches"], calls + influence);
         assert!(gpu.get("full_retry").is_none());
         if i == 1 {
             assert_eq!(gpu["update_rows"], 27);
@@ -1340,6 +1343,7 @@ fn verify_gravity_isolation(backend: &str, solver: &str) {
 #[test]
 fn condensed_gravity_matches_independent_records_after_changes_and_failure() {
     verify_gravity_isolation("cpu", "condensed");
+    verify_gravity_isolation("cpu", "elastic_condensed");
 }
 
 #[cfg(feature = "cuda")]
@@ -1494,4 +1498,12 @@ fn cuda_worker_reuses_only_allocations_and_discards_failed_workspaces() {
     assert_eq!(a["history"], d["history"]);
     assert_eq!(a["gpu"]["solves"], c["gpu"]["solves"]);
     assert!(a["gpu"]["host_to_device_bytes"].as_u64() > c["gpu"]["host_to_device_bytes"].as_u64());
+}
+
+#[cfg(feature = "cuda")]
+#[test]
+fn elastic_condensation_requires_the_cpu_backend() {
+    let (model, mut suite) = fixture("s1-nonlinear");
+    suite["cases"][0]["input"]["linear_solver"] = json!("elastic_condensed");
+    Run::new(&model, &suite).error(&["--backend", "cuda"], "elastic_condensed is CPU only");
 }

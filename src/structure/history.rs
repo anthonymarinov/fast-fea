@@ -5,7 +5,7 @@ use super::{
     checkpoint::Checkpoint,
     condensed::Condensed,
     linear::{dot, scatter, Factor, Forces, System},
-    model::{lookup, Model, Nodal, Six},
+    model::{lookup, Model, Nodal, ShearMember, Six},
 };
 use anyhow::{ensure, Context, Result};
 use mechanics::structure::SpringTrial;
@@ -55,6 +55,7 @@ pub(super) enum LinearSolver {
     Sparse,
     Dense,
     Condensed,
+    ElasticCondensed,
     #[cfg(feature = "cuda")]
     #[serde(skip_deserializing)]
     CudaDense,
@@ -244,7 +245,10 @@ impl<'a> Integrator<'a> {
     fn gravity_state(&mut self, input: &Input) -> Result<State> {
         // Gravity always uses full Newton, a fixed load ramp and a fixed
         // correction limit. The motion and its integration grid enter later.
-        let eligible = self.linear_solver == LinearSolver::Condensed;
+        let eligible = matches!(
+            self.linear_solver,
+            LinearSolver::Condensed | LinearSolver::ElasticCondensed
+        );
         #[cfg(feature = "cuda")]
         let eligible = eligible || self.linear_solver == LinearSolver::CudaSparse;
         let Some(cache) = self.model.gravity_cache.as_ref().filter(|_| eligible) else {
@@ -400,7 +404,7 @@ impl<'a> Integrator<'a> {
             }
             let start = self.profile.as_ref().map(|_| Instant::now());
             let lu = match self.linear_solver {
-                LinearSolver::Condensed => {
+                LinearSolver::Condensed | LinearSolver::ElasticCondensed => {
                     let rows = effects.update_rows(s);
                     let lu = match self.cache.take() {
                         Some(Factors {
@@ -409,6 +413,9 @@ impl<'a> Integrator<'a> {
                         }) => {
                             lu.update(s, rows, &values)?;
                             lu
+                        }
+                        _ if self.linear_solver == LinearSolver::ElasticCondensed => {
+                            Box::new(Condensed::elastic(s, rows, &self.elastic, &values)?)
                         }
                         _ => Box::new(Condensed::new(s, rows, &values)?),
                     };
@@ -702,7 +709,7 @@ struct SpringHistory {
 #[derive(Default, Serialize, Deserialize)]
 struct Shear {
     #[serde(skip)]
-    indices: Vec<usize>,
+    members: Vec<ShearMember>,
     xy_n: Vec<[f64; 2]>,
 }
 
@@ -762,6 +769,7 @@ impl Report {
                 "empty story cut {name}"
             );
             let mut shear = Shear::default();
+            let mut seen = std::collections::HashSet::new();
             let mut bounds = None;
             for id in members {
                 let index = *member_ids
@@ -769,10 +777,12 @@ impl Report {
                     .with_context(|| format!("unknown story member {id}"))?;
                 let z = model.members[index].nodes.map(|i| model.nodes[i].xyz[2]);
                 ensure!(
-                    z[1] > z[0] && z == *bounds.get_or_insert(z) && !shear.indices.contains(&index),
+                    z[1] > z[0] && z == *bounds.get_or_insert(z) && seen.insert(index),
                     "inconsistent or duplicate member {id} at story cut {name}"
                 );
-                shear.indices.push(index);
+                shear
+                    .members
+                    .push(ShearMember::new(&model.members[index], index));
             }
             out.story_shears.insert(name.clone(), shear);
         }
@@ -822,8 +832,8 @@ impl Report {
                 let disp = model.expand(&state.q);
                 for cut in self.story_shears.values_mut() {
                     let mut shear = [0.; 2];
-                    for &i in &cut.indices {
-                        let f = model.members[i].base_shear(&disp);
+                    for member in &cut.members {
+                        let f = member.recover(&model.members, &disp);
                         shear[0] += f[0];
                         shear[1] += f[1];
                     }
@@ -877,6 +887,9 @@ impl Input {
                     .eligible(_model.system.graph.ncols())
             };
             self.linear_solver = Some(match self.linear_solver {
+                Some(LinearSolver::ElasticCondensed) => {
+                    anyhow::bail!("elastic_condensed is CPU only")
+                }
                 Some(LinearSolver::Sparse) => LinearSolver::CudaSparse,
                 Some(LinearSolver::Condensed) => {
                     ensure!(
@@ -963,7 +976,10 @@ impl Input {
                 "sparse CUDA solver limited to 16384 equations"
             );
         }
-        if matches!(self.linear_solver, Some(LinearSolver::Condensed)) {
+        if matches!(
+            self.linear_solver,
+            Some(LinearSolver::Condensed | LinearSolver::ElasticCondensed)
+        ) {
             let n = model.system.graph.ncols();
             let rows = model.effects.update_rows(&model.system);
             ensure!(n <= 16384 && rows.eligible(n),

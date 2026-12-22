@@ -3,7 +3,7 @@ use anyhow::{ensure, Context, Result};
 use faer::{
     linalg::solvers::{PartialPivLu, Solve},
     sparse::{
-        linalg::solvers::{Lu, SymbolicLu},
+        linalg::solvers::{Llt, Lu, SymbolicLu},
         SparseColMatRef, SymbolicSparseColMat,
     },
     Col, Side,
@@ -12,6 +12,12 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, OnceLock},
 };
+
+/// Check the entire slice without a branch per coefficient. A bitwise
+/// reduction lets the compiler test several finite values at a time.
+pub fn finite(x: &[f64]) -> bool {
+    x.iter().fold(true, |ok, v| ok & v.is_finite())
+}
 
 pub type Row = Vec<(usize, f64)>;
 
@@ -135,6 +141,7 @@ impl Assembly {
 
 pub enum Factor {
     Sparse(Lu<usize, f64>),
+    Cholesky(Llt<usize, f64>),
     Dense(PartialPivLu<f64>),
 }
 
@@ -144,6 +151,7 @@ impl Factor {
         let x = match self {
             Self::Sparse(f) => f.solve(b),
             Self::Dense(f) => f.solve(b),
+            Self::Cholesky(f) => f.solve(b),
         };
         (0..rhs.len()).map(|i| x[i]).collect()
     }
@@ -152,6 +160,7 @@ impl Factor {
         match self {
             Self::Sparse(f) => f.solve_in_place(b),
             Self::Dense(f) => f.solve_in_place(b),
+            Self::Cholesky(f) => f.solve_in_place(b),
         }
     }
 }
@@ -315,10 +324,21 @@ impl System {
         y
     }
 
+    pub fn elastic_factor(&self, values: &[f64]) -> Result<Factor> {
+        ensure!(
+            values.len() == self.k.len() && finite(values),
+            "invalid elastic operator"
+        );
+        SparseColMatRef::new(self.graph.as_ref(), values)
+            .sp_cholesky(Side::Lower)
+            .map(Factor::Cholesky)
+            .context("elastic anchor is not positive definite")
+    }
+
     pub fn dense_factor(&self, values: &[f64]) -> Result<Factor> {
         let n = self.graph.ncols();
         ensure!(n <= 512, "dense history solver limited to 512 equations");
-        ensure!(values.iter().all(|x| x.is_finite()), "nonfinite tangent");
+        ensure!(finite(values), "nonfinite tangent");
         let mut matrix = faer::Mat::<f64>::zeros(n, n);
         for j in 0..n {
             for p in self.graph.col_range(j) {
@@ -334,7 +354,7 @@ impl System {
     }
 
     pub fn factor(&self, values: &[f64]) -> Result<Factor> {
-        ensure!(values.iter().all(|x| x.is_finite()), "nonfinite tangent");
+        ensure!(finite(values), "nonfinite tangent");
         Lu::try_new_with_symbolic(
             self.symbolic.clone(),
             SparseColMatRef::new(self.graph.as_ref(), values),
@@ -361,7 +381,7 @@ impl System {
             "invalid linear solution dimensions"
         );
         ensure!(
-            x.iter().chain(rhs).all(|v| v.is_finite()),
+            finite(&x) && finite(rhs),
             "nonfinite linear solution or load"
         );
         // The two row sums have the same indirect index. Keep both in
@@ -400,6 +420,21 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finite_checks_every_lane_and_tail() {
+        let mut v = [f64::MAX; 67];
+        assert!(finite(&v));
+        assert!(finite(&[]));
+        for i in 0..v.len() {
+            for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                v[i] = x;
+                assert!(!finite(&v));
+            }
+            v[i] = f64::MIN_POSITIVE;
+        }
+        assert!(finite(&v));
+    }
 
     #[test]
     fn full_equation_check_preserves_scale_and_rejects_bad_corrections() {

@@ -143,7 +143,7 @@ impl Progress {
             );
         }
         for (key, s) in &mut r.story_shears {
-            s.indices.clone_from(&layout.story_shears[key].indices);
+            s.members.clone_from(&layout.story_shears[key].members);
             ensure!(s.xy_n.len() == m, "invalid story history");
         }
         for (drift, expected) in r.drifts.iter_mut().zip(layout.drifts) {

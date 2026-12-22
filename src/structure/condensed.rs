@@ -1,5 +1,6 @@
 //! A matched CPU implementation of the row update used by CUDA. The anchor
-//! uses the ordinary sparse factorization. Only the update matrix is dense.
+//! uses pivoted LU of the first tangent or Cholesky of the elastic operator.
+//! The reduced update can be nonsymmetric and always uses pivoted LU.
 use super::linear::{Factor, System};
 use anyhow::{ensure, Result};
 use faer::{
@@ -102,18 +103,28 @@ impl Rows {
 
 impl Condensed {
     pub fn new(s: &System, rows: &Rows, values: &[f64]) -> Result<Self> {
-        Ok(Self {
-            full: s.factor(values)?,
+        Ok(Self::from_anchor(s.factor(values)?, rows, values))
+    }
+
+    pub fn elastic(s: &System, rows: &Rows, base: &[f64], values: &[f64]) -> Result<Self> {
+        let mut op = Self::from_anchor(s.elastic_factor(base)?, rows, base);
+        op.update(s, rows, values)?;
+        Ok(op)
+    }
+
+    fn from_anchor(full: Factor, rows: &Rows, values: &[f64]) -> Self {
+        Self {
+            full,
             base: rows.positions.iter().map(|&p| values[p]).collect(),
             delta: vec![0.; rows.positions.len()],
             influence: None,
             reduced: None,
             active: Vec::with_capacity(rows.ids.len()),
-        })
+        }
     }
 
     pub fn update(&mut self, s: &System, rows: &Rows, values: &[f64]) -> Result<()> {
-        ensure!(values.iter().all(|x| x.is_finite()), "nonfinite tangent");
+        ensure!(super::linear::finite(values), "nonfinite tangent");
         self.reduced = None;
         rows.differences(&self.base, values, &mut self.delta, &mut self.active);
         if self.active.is_empty() {
@@ -129,14 +140,28 @@ impl Condensed {
             h
         });
         let rank = self.active.len();
-        let matrix = Mat::from_fn(rank, rank, |i, j| {
-            f64::from(i == j)
-                + rows.project(
-                    &self.delta,
-                    h.col_as_slice(self.active[j] as usize),
-                    self.active[i] as usize,
-                )
-        });
+        // Share the traversal of a sparse row across four independent
+        // columns without changing the order of products within each dot.
+        let mut matrix = Mat::<f64>::zeros(rank, rank);
+        for j in (0..rank).step_by(4) {
+            let columns: [&[f64]; 4] = std::array::from_fn(|k| {
+                h.col_as_slice(self.active[(j + k).min(rank - 1)] as usize)
+            });
+            for (i, &row) in self.active.iter().enumerate() {
+                let row = row as usize;
+                let mut sums = [0.; 4];
+                for p in rows.ptr[row] as usize..rows.ptr[row + 1] as usize {
+                    let v = self.delta[p];
+                    let col = rows.col[p] as usize;
+                    for k in 0..4 {
+                        sums[k] += columns[k][col] * v;
+                    }
+                }
+                for k in 0..(rank - j).min(4) {
+                    matrix[(i, j + k)] = f64::from(i == j + k) + sums[k];
+                }
+            }
+        }
         let lu = matrix.partial_piv_lu();
         ensure!(
             (0..rank).all(|i| lu.U()[(i, i)].is_normal()),
@@ -170,6 +195,30 @@ mod tests {
     use crate::structure::linear::Assembly;
 
     #[test]
+    fn elastic_anchor_applies_the_first_tangent_and_rejects_singular_updates() {
+        let mut a = Assembly::default();
+        for i in 0..5 {
+            a.add(&vec![(i, 1.)], &vec![(i, 1.)], 1., 0.);
+        }
+        a.reserve(&vec![(0, 1.)], &vec![(1, 1.)]);
+        let s = a.finish(&vec![String::new(); 5]).unwrap();
+        let rows = Rows::new(&s, vec![0, 1]);
+        let mut values = s.k.clone();
+        values[0] = -1.;
+        values[1] = 2.;
+        let mut lu = Condensed::elastic(&s, &rows, &s.k, &values).unwrap();
+        let b = [1., 3., 0., 5., 7.];
+        let oracle = s.solve(&s.factor(&values).unwrap(), &values, &b).unwrap();
+        assert_eq!(lu.apply(&rows, &b), oracle);
+        values[0] = 0.;
+        assert!(lu.update(&s, &rows, &values).is_err());
+        assert!(Condensed::elastic(&s, &rows, &s.k, &values).is_err());
+        let mut bad = s.k.clone();
+        bad[0] = -1.;
+        assert!(Condensed::elastic(&s, &rows, &bad, &s.k).is_err());
+    }
+
+    #[test]
     fn single_ulp_changes_are_retained_and_zero_rows_are_removed() {
         let mut a = Assembly::default();
         for i in 0..4 {
@@ -191,7 +240,7 @@ mod tests {
     // The rows alternate between scattered subsets, including different
     // memberships of equal size. Include CUDA warp and LU size boundaries.
     fn changing_support(gpu: bool) {
-        const R: usize = 131;
+        const R: usize = 257;
         const N: usize = 2 * R + 3;
         let mut a = Assembly::default();
         for i in 0..N {
@@ -212,13 +261,16 @@ mod tests {
         );
         assert_eq!(rows.ids.len(), R);
         let mut cpu = Condensed::new(&s, &rows, &s.k).unwrap();
+        let mut elastic = Condensed::elastic(&s, &rows, &s.k, &s.k).unwrap();
         #[cfg(feature = "cuda")]
         let mut device =
             gpu.then(|| crate::structure::cuda::Lu::new(&s, Some(&rows), true).unwrap());
         let expected: Vec<_> = (0..N).map(|i| ((11 * i % 19) as f64 - 8.) / 3.).collect();
-        for (step, count) in [0, 1, 31, 32, 33, 33, 65, 64, 63, 127, 128, 129, R, 0, 1]
-            .into_iter()
-            .enumerate()
+        for (step, count) in [
+            0, 1, 31, 32, 33, 33, 65, 64, 63, 127, 128, 129, 131, 255, 256, R, 0, 1,
+        ]
+        .into_iter()
+        .enumerate()
         {
             let mut values = s.k.clone();
             for j in 0..count {
@@ -229,12 +281,14 @@ mod tests {
             }
             let b = s.multiply(&values, &expected);
             let oracle = s.solve(&s.factor(&values).unwrap(), &values, &b).unwrap();
-            cpu.update(&s, &rows, &values).unwrap();
-            assert_eq!(cpu.active.len(), count);
-            let x = s
-                .check_solution(&values, &b, cpu.apply(&rows, &b), None)
-                .unwrap();
-            assert!(x.iter().zip(&oracle).all(|(x, y)| (x - y).abs() < 1e-12));
+            for cpu in [&mut cpu, &mut elastic] {
+                cpu.update(&s, &rows, &values).unwrap();
+                assert_eq!(cpu.active.len(), count);
+                let x = s
+                    .check_solution(&values, &b, cpu.apply(&rows, &b), None)
+                    .unwrap();
+                assert!(x.iter().zip(&oracle).all(|(x, y)| (x - y).abs() < 1e-12));
+            }
             #[cfg(feature = "cuda")]
             if let Some(lu) = &mut device {
                 lu.factor(&s, &values, 1., (step == 0).then_some(s.k.as_slice()))
@@ -243,6 +297,13 @@ mod tests {
                 assert!(x.iter().zip(&oracle).all(|(x, y)| (x - y).abs() < 1e-12));
                 assert!(lu.stats().full_retry.is_none());
             }
+        }
+        #[cfg(feature = "cuda")]
+        if let Some(lu) = device {
+            let stats = lu.stats();
+            // Only the 257-row update requires GETRS and its status.
+            assert_eq!(stats.reduced_triangular_pairs + 1, stats.reduced_solves);
+            assert_eq!(stats.status_reads, stats.factorizations + 1);
         }
         #[cfg(not(feature = "cuda"))]
         assert!(!gpu);

@@ -121,6 +121,45 @@ class Comparison(unittest.TestCase):
         single.save(path, {**single.read(path), "wall_s": 7.0})
         self.assertRaisesRegex(ValueError, "invalid OpenSees timing", self.replay)
 
+    def test_fast_host_cpu_time_includes_all_child_threads(self):
+        self.exp["affinity"] = [0, 1]
+        for run in self.exp["runs"]:
+            run["host_cpu_s"] = 2.5
+        single.save(self.root / "results.json", self.exp)
+        for trial in self.replay()["fast_fea"]:
+            self.assertEqual(trial["affinity"], [0, 1])
+            self.assertEqual(trial["mean_cpu_cores"], [1.25])
+        self.exp["runs"][0]["host_cpu_s"] = -1
+        single.save(self.root / "results.json", self.exp)
+        self.assertRaisesRegex(ValueError, "invalid Fast-FEA CPU time", self.replay)
+
+    def test_thread_setting_is_distinct_from_observed_core_use(self):
+        path = self.ops / "case-0000.json"
+        record = single.read(path)
+        record.update(system="SuperLU", numberer="Plain", threads=8)
+        record["timing"]["history_cpu_s"] = 12.0
+        single.save(path, record)
+        single.record_trial(self.model, self.suite, "Newton", self.ops, 10.0)
+        trial = self.replay()["opensees"][0]
+        self.assertEqual(trial["threads"], 8)
+        self.assertEqual(trial["mean_cpu_cores"], 1.5)
+        other = self.root / "other"
+        other.mkdir()
+        for change in ({"threads": 1}, {"system": "UmfPack"}, {"numberer": "RCM"}):
+            single.save(other / "case-0000.json", {**record, **change})
+            single.record_trial(self.model, self.suite, "Newton", other, 10.0)
+            self.assertRaisesRegex(
+                ValueError, "mixed OpenSees", single.compare, [self.root], [self.ops, other]
+            )
+
+    def test_child_sets_thread_limits_before_loading_opensees(self):
+        with patch.object(single.subprocess, "run") as start:
+            single.launch(self.model, self.suite, "Newton", self.ops, 30, threads=8)
+        args = start.call_args.args[0]
+        self.assertEqual(args[args.index("--threads") + 1], "8")
+        for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+            self.assertEqual(start.call_args.kwargs["env"][key], "8")
+
     def test_changed_files_and_duplicate_trials(self):
         self.assertRaisesRegex(ValueError, "duplicate", single.compare, [self.root], [self.ops] * 2)
         for path in [
@@ -148,6 +187,18 @@ class Comparison(unittest.TestCase):
         original = single.read(path)
         for updates in (
             {"id": "wrong"},
+            {"system": "wrong"},
+            {"numberer": "bad", "threads": 1},
+            {
+                "threads": 0,
+                "numberer": "RCM",
+                "timing": {**original["timing"], "history_cpu_s": 8.0},
+            },
+            {
+                "threads": 8,
+                "numberer": "RCM",
+                "timing": {**original["timing"], "history_cpu_s": -1.0},
+            },
             {"algorithm": "ModifiedNewton"},
             {"timing": {**original["timing"], "steps": 2}},
         ):
@@ -196,8 +247,13 @@ class Comparison(unittest.TestCase):
             {**self.exp, "cuda_suite_sha256": digest(deck), "motions": 2, "runs": runs},
         )
 
-        def launch(_model, suite, _algorithm, folder, _limit):
+        def launch(_model, suite, _algorithm, folder, _limit, *, threads):
+            self.assertEqual(threads, 1)
             self.write_response(folder, single.read(suite)["cases"][0]["id"])
+            path = folder / "case-0000.json"
+            r = single.read(path)
+            r["timing"]["history_cpu_s"] = 7.9
+            single.save(path, {**r, "threads": threads, "numberer": "RCM"})
             return 10.0
 
         with (
