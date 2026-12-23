@@ -78,6 +78,17 @@ fn write(path: &Path, data: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
+fn write_rejection(out: &Path, index: usize, error: &anyhow::Error, status: &mut Value) {
+    if let Some(rejected) = error.downcast_ref::<linear::RejectedCorrection>() {
+        let file = format!("case-{index:04}.linear.json");
+        match write(&out.join(&file), rejected) {
+            Ok(()) => status["linear_rejection"] = json!(file),
+            // Keep the structural failure even if the diagnostic cannot be saved.
+            Err(e) => status["linear_rejection_error"] = json!(format!("{e:#}")),
+        }
+    }
+}
+
 pub struct CudaOptions {
     pub workspace: &'static str,
     #[cfg(feature = "cuda")]
@@ -207,7 +218,9 @@ pub fn run(
         match result {
             Ok(()) => json!({"id":case.id(), "status":"ok", "file":file, "elapsed_s":elapsed}),
             Err(err) => {
-                json!({"id":case.id(), "status":"failed", "error":format!("{err:#}"), "elapsed_s":elapsed})
+                let mut status = json!({"id":case.id(), "status":"failed", "error":format!("{err:#}"), "elapsed_s":elapsed});
+                write_rejection(out, i, &err, &mut status);
+                status
             }
         }
     };
