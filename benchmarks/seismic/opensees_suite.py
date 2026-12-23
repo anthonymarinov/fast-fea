@@ -1,6 +1,7 @@
-"""Time independent OpenSees processes for a checked throughput.py CUDA comparison."""
+"""Time independent OpenSees processes for a checked throughput.py CPU and CUDA comparison."""
 
 import argparse
+import copy
 import hashlib
 import json
 import statistics
@@ -11,6 +12,45 @@ from pathlib import Path
 from measure import check, require
 from opensees_compare import launch, read, record_trial, reference, save
 from suite_profile import digest, read_cases, verify_trials
+
+
+def prepare(experiment, data, cases, workers, backend):
+    # Verify the bytes and response digests of both builds. Once all numerical
+    # histories agree, only one run per backend needs an independent replay.
+    audit = verify_trials(experiment, data, cases, workers, backend)
+    trials = [
+        r
+        for r in data["runs"]
+        if r["workers"] == workers and r["backend"] == backend and r["build"] == "current"
+    ]
+    times = [r["solver_wall_s"] for r in trials]
+    require(
+        all(0 < r["solver_wall_s"] <= r["checked_wall_s"] for r in trials), "invalid process time"
+    )
+    records = read_cases(
+        experiment / f"run-0-{backend}-{workers}",
+        cases,
+        workers,
+        backend,
+        trials[0]["case_file_sha256"],
+    )
+    return audit, times, records
+
+
+def summarize(prepared, cases, responses, wall):
+    audit, times, records = prepared
+    errors = []
+    for case, record in zip(cases, records, strict=True):
+        motion = case["input"]
+        err = check(record, responses[case["id"]], len(motion["ground_xy_m_s2"]), motion["dt_s"])
+        errors.append({"id": case["id"], **err})
+    return {
+        "fast_fea": audit,
+        "fast_fea_wall_s": times,
+        "fast_fea_median_wall_s": statistics.median(times),
+        "opensees_over_fast_fea": wall / statistics.median(times),
+        "worst": max(errors, key=lambda e: e["normalized_error"]),
+    }
 
 
 def compare(experiment, out, workers):
@@ -30,18 +70,17 @@ def compare(experiment, out, workers):
         and len({c["id"] for c in cases}) == len(cases),
         "invalid suite or workers",
     )
-    # Validate all trial bytes and require identical numerical histories
-    # before using a single replay for comparison with the new reference.
-    audit = verify_trials(experiment, data, cases, workers, "cuda")
-    trials = [
-        r
-        for r in data["runs"]
-        if r["workers"] == workers and r["backend"] == "cuda" and r["build"] == "current"
-    ]
-    times = [r["solver_wall_s"] for r in trials]
-    require(
-        all(0 < r["solver_wall_s"] <= r["checked_wall_s"] for r in trials), "invalid process time"
-    )
+    backends = {"cuda": prepare(experiment, data, cases, workers, "cuda")}
+    if any(r["backend"] == "cpu" for r in data["runs"]):
+        cpu = experiment / "cpu-suite.json"
+        require(digest(cpu) == data["suite_sha256"], "changed CPU suite")
+        cpu_deck = read(cpu)
+        # Only the linear solver may differ between paired decks.
+        expected = copy.deepcopy(deck)
+        for request, actual in zip(expected["cases"], cpu_deck["cases"], strict=True):
+            request["input"]["linear_solver"] = actual["input"]["linear_solver"]
+        require(expected == cpu_deck, "different CPU motion or settings")
+        backends["cpu"] = prepare(experiment, data, cpu_deck["cases"], workers, "cpu")
     inputs = []
     out.mkdir(parents=True, exist_ok=False)
     for i, case in enumerate(cases):
@@ -56,11 +95,8 @@ def compare(experiment, out, workers):
         elapsed = [f.result() for f in futures]
     wall = time.perf_counter() - start
 
-    ops, responses, errors = [], {}, []
-    records = read_cases(
-        experiment / f"run-0-cuda-{workers}", cases, workers, "cuda", trials[0]["case_file_sha256"]
-    )
-    for args, duration, case, record in zip(inputs, elapsed, cases, records, strict=True):
+    ops, responses = [], {}
+    for args, duration, case in zip(inputs, elapsed, cases, strict=True):
         _, path, name, folder, _ = args
         record_trial(model, path, name, folder, duration)
         trial, response = reference(folder, model, path, case)
@@ -74,9 +110,6 @@ def compare(experiment, out, workers):
         )
         ops.append({"id": case["id"], **trial})
         responses[case["id"]] = response
-        motion = case["input"]
-        err = check(record, response, len(motion["ground_xy_m_s2"]), motion["dt_s"])
-        errors.append({"id": case["id"], **err})
     require(len({trial["opensees"] for trial in ops}) == 1, "mixed OpenSees versions")
     sha = hashlib.sha256(
         json.dumps(responses, sort_keys=True, allow_nan=False).encode()
@@ -89,11 +122,11 @@ def compare(experiment, out, workers):
         "workers": workers,
         "opensees_wall_s": wall,
         "opensees": ops,
-        "fast_fea": audit,
-        "fast_fea_wall_s": times,
-        "fast_fea_median_wall_s": statistics.median(times),
-        "opensees_over_fast_fea": wall / statistics.median(times),
-        "worst": max(errors, key=lambda e: e["normalized_error"]),
+        # Preserve the original top-level CUDA fields for archived comparisons.
+        **summarize(backends["cuda"], cases, responses, wall),
+        **(
+            {"cpu": summarize(backends["cpu"], cases, responses, wall)} if "cpu" in backends else {}
+        ),
     }
 
 

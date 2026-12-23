@@ -218,8 +218,20 @@ pub struct System {
 pub struct Forces {
     rayleigh: [f64; 2],
     pub damping: Vec<f64>,
-    ptr: Vec<usize>,
-    terms: Vec<(usize, f64, f64)>,
+    tiles: Vec<Tile>,
+    groups: Vec<ForceGroup>,
+}
+
+struct ForceGroup {
+    rows: [usize; 4],
+    tiles: std::ops::Range<usize>,
+}
+
+/// Four independent rows at the same position in their column-ordered sums.
+#[derive(Clone, Default)]
+struct Tile {
+    cols: [usize; 4],
+    weights: [[f64; 2]; 4],
 }
 
 impl Forces {
@@ -231,81 +243,111 @@ impl Forces {
                 .zip(&s.m)
                 .map(|(k, m)| alpha * m + eta * k)
                 .collect();
-        let count =
-            s.k.iter()
-                .zip(&damping)
-                .filter(|&(k, c)| *k != 0. || *c != 0.)
-                .count();
-        let mut ptr = Vec::with_capacity(s.graph.ncols() + 1);
-        ptr.push(0);
-        let mut terms = Vec::with_capacity(count);
-        for j in 0..s.graph.ncols() {
+        let n = s.graph.ncols();
+        let mut counts = vec![0usize; n];
+        for (p, &i) in s.graph.row_idx().iter().enumerate() {
+            if s.k[p] != 0. || damping[p] != 0. {
+                counts[i] += 1;
+            }
+        }
+        // Sort only the destination rows. Within a group each lane is one
+        // equation, padded with zero coefficients up to the longest row.
+        let mut order: Vec<_> = (0..n).collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(counts[i]));
+        let mut next = vec![(0, 0); n];
+        let mut groups = Vec::with_capacity(n.div_ceil(4));
+        let mut end = 0;
+        for rows in order.chunks(4) {
+            let start = end;
+            end += counts[rows[0]];
+            let mut ids = [n; 4];
+            for (lane, &i) in rows.iter().enumerate() {
+                ids[lane] = i;
+                next[i] = (start, lane);
+            }
+            groups.push(ForceGroup {
+                rows: ids,
+                tiles: start..end,
+            });
+        }
+        // Scatter once in original CSC order. No per-row allocations or
+        // changes to summation order, even for nonsymmetric coefficients.
+        let mut tiles = vec![Tile::default(); end];
+        for j in 0..n {
             for p in s.graph.col_range(j) {
                 if s.k[p] != 0. || damping[p] != 0. {
-                    terms.push((s.graph.row_idx()[p], s.k[p], damping[p]));
+                    let (slot, lane) = &mut next[s.graph.row_idx()[p]];
+                    tiles[*slot].cols[*lane] = j;
+                    tiles[*slot].weights[*lane] = [s.k[p], damping[p]];
+                    *slot += 1;
                 }
             }
-            ptr.push(terms.len());
         }
         Self {
             rayleigh,
             damping,
-            ptr,
-            terms,
+            tiles,
+            groups,
         }
     }
 
-    // The two products share one indirect row access. Keep them adjacent
-    // during scatter and split them only after the last column.
     pub fn apply(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
-        let mut sums = vec![[0.; 2]; q.len()];
-        for (j, range) in self.ptr.windows(2).enumerate() {
-            let (u, vel) = (q[j], v[j]);
-            for &(i, k, c) in &self.terms[range[0]..range[1]] {
-                let pair = &mut sums[i];
-                pair[0] += k * u;
-                pair[1] += c * vel;
-            }
-        }
-        sums.into_iter().map(|[f, d]| (f, d)).unzip()
+        self.products::<false>(q, v)
     }
 
-    // Only the product error calls for fused multiply-add. Dispatch once
-    // per evaluation so generic x86 builds can also use hardware FMA.
     pub fn compensated(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
         #[cfg(target_arch = "x86_64")]
         if std::is_x86_feature_detected!("fma") {
             // SAFETY: verified CPU and OS support for FMA above.
             return unsafe { self.compensated_fma(q, v) };
         }
-        self.accurate_products(q, v)
+        self.products::<true>(q, v)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "fma")]
     fn compensated_fma(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
-        self.accurate_products(q, v)
+        self.products::<true>(q, v)
     }
 
-    // Inline into both target variants. Preserve TwoSum and product
-    // roundoff for K q, and ordinary CSC accumulation for C v. Positions
-    // reserved only for nonlinear tangent updates contribute zero to both.
+    // Keep the two coefficients and both inputs adjacent. Each lane
+    // accumulates independently. Only product roundoff uses fused arithmetic.
     #[inline(always)]
-    fn accurate_products(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
-        let mut sums = vec![[0.; 3]; q.len()];
-        for (j, range) in self.ptr.windows(2).enumerate() {
-            let (u, vel) = (q[j], v[j]);
-            for &(i, k, c) in &self.terms[range[0]..range[1]] {
-                let [f, d, low] = &mut sums[i];
-                let term = k * u;
-                let sum = *f + term;
-                let z = sum - *f;
-                *low += (*f - (sum - z)) + (term - z) + k.mul_add(u, -term);
-                *f = sum;
-                *d += c * vel;
+    fn products<const ACCURATE: bool>(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let n = q.len();
+        let x: Vec<_> = q.iter().zip(v).map(|(&a, &b)| [a, b]).collect();
+        let mut internal = vec![0.; n];
+        let mut viscous = vec![0.; n];
+        for group in &self.groups {
+            let mut sums = [[0.; 2]; 4];
+            let mut low = [0.; 4];
+            for t in &self.tiles[group.tiles.clone()] {
+                for lane in 0..4 {
+                    let [a, b] = x[t.cols[lane]];
+                    let [k, c] = t.weights[lane];
+                    let [f, d] = &mut sums[lane];
+                    let term = k * a;
+                    let sum = *f + term;
+                    if ACCURATE {
+                        let z = sum - *f;
+                        low[lane] += (*f - (sum - z)) + (term - z) + k.mul_add(a, -term);
+                    }
+                    *f = sum;
+                    *d += c * b;
+                }
+            }
+            for (lane, &i) in group.rows.iter().enumerate() {
+                if i < n {
+                    internal[i] = if ACCURATE {
+                        sums[lane][0] + low[lane]
+                    } else {
+                        sums[lane][0]
+                    };
+                    viscous[i] = sums[lane][1];
+                }
             }
         }
-        sums.into_iter().map(|[f, d, low]| (f + low, d)).unzip()
+        (internal, viscous)
     }
 }
 
@@ -431,10 +473,19 @@ impl System {
         let mut rows = vec![[0.; 2]; n];
         for (j, &v) in x.iter().enumerate() {
             let range = self.graph.col_range(j);
-            for (&i, &a) in self.graph.row_idx()[range.clone()]
-                .iter()
-                .zip(&values[range])
-            {
+            // Each group updates four distinct equations. Keep column order
+            // across groups and include every remainder, even stored zeros.
+            let (indices, tail) = self.graph.row_idx()[range.clone()].as_chunks::<4>();
+            let (coefficients, rest) = values[range].as_chunks::<4>();
+            for (ids, block) in indices.iter().zip(coefficients) {
+                for k in 0..4 {
+                    let term = block[k] * v;
+                    let pair = &mut rows[ids[k]];
+                    pair[0] += term;
+                    pair[1] += term.abs();
+                }
+            }
+            for (&i, &a) in tail.iter().zip(rest) {
                 let term = a * v;
                 let pair = &mut rows[i];
                 pair[0] += term;
@@ -443,7 +494,17 @@ impl System {
         }
         // Cancellation can leave whole rows at roundoff in symmetric frames.
         // Bound that noise by the scale of this solve, including for tiny loads.
-        let max = rows.iter().map(|r| r[1]).fold(0., f64::max);
+        let mut partial = [0_f64; 4];
+        let (groups, tail) = rows.as_chunks::<4>();
+        for group in groups {
+            for lane in 0..4 {
+                let scale = group[lane][1];
+                if scale > partial[lane] {
+                    partial[lane] = scale;
+                }
+            }
+        }
+        let max = tail.iter().map(|r| r[1]).chain(partial).fold(0., f64::max);
         let noise = 128. * f64::EPSILON * max;
         for (i, (&[ax, scale], &b)) in rows.iter().zip(rhs).enumerate() {
             let limit = 1e-9 * (scale + b.abs()) + noise;
@@ -580,6 +641,58 @@ mod tests {
     }
 
     #[test]
+    fn grouped_checks_recover_scalar_products_scales_and_first_failure() {
+        // Sweep a complete group, every tail length, and a second group.
+        for n in 4..=11 {
+            let mut a = Assembly::default();
+            let unit = |i| vec![(i, 1.)];
+            for i in 0..n {
+                a.add(&unit(i), &unit(i), 2., 0.);
+                for j in 0..n {
+                    a.reserve(&unit(i), &unit(j));
+                }
+            }
+            let s = a.finish(&vec![String::new(); n]).unwrap();
+            let x: Vec<_> = (0..n).map(|i| ((i + 1) as f64).sin()).collect();
+            for peak in 0..n {
+                let values: Vec<_> = (0..n * n)
+                    .map(|p| {
+                        let w = if p % n == peak { 100. } else { 1. };
+                        w * ((p + 2) as f64).cos()
+                    })
+                    .collect();
+                let load = s.multiply(&values, &x);
+                let mut scales = vec![0.; n];
+                for (j, &v) in x.iter().enumerate() {
+                    for p in s.graph.col_range(j) {
+                        scales[s.graph.row_idx()[p]] += (values[p] * v).abs();
+                    }
+                }
+                let noise = 128. * f64::EPSILON * scales.iter().copied().fold(0., f64::max);
+                assert_eq!(
+                    s.check_solution(&values, &load, x.clone(), None).unwrap(),
+                    x
+                );
+                for i in 0..n {
+                    let mut bad = load.clone();
+                    for b in &mut bad[i..] {
+                        *b += 1.;
+                    }
+                    let error = s
+                        .check_solution(&values, &bad, x.clone(), None)
+                        .unwrap_err();
+                    let rejected = error.downcast_ref::<RejectedCorrection>().unwrap();
+                    assert_eq!(rejected.equation, i);
+                    assert_eq!(rejected.ax.to_bits(), load[i].to_bits());
+                    assert_eq!(rejected.scale.to_bits(), scales[i].to_bits());
+                    let limit = 1e-9 * (scales[i] + bad[i].abs()) + noise;
+                    assert_eq!(rejected.limit.to_bits(), limit.to_bits());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn full_equation_check_preserves_scale_and_rejects_bad_corrections() {
         let mut a = Assembly::default();
         for i in 0..2 {
@@ -695,7 +808,13 @@ mod tests {
                     .collect();
             let forces = s.forces([alpha, beta]);
             assert_eq!(forces.damping, c);
-            assert_eq!(forces.terms.len(), if alpha == 0. { 9 } else { 11 });
+            let terms = forces
+                .tiles
+                .iter()
+                .flat_map(|t| &t.weights)
+                .filter(|&&[k, c]| k != 0. || c != 0.)
+                .count();
+            assert_eq!(terms, if alpha == 0. { 9 } else { 11 });
             for scale in [0., 1., 1e-30, 1e17] {
                 let q = [scale, 1., -scale, -0., 0.25];
                 let v = [-scale, -1., scale, 0.5, -0.4];
@@ -712,7 +831,7 @@ mod tests {
         for ((f, d), elastic) in [
             (forces.apply(q, v), &ordinary),
             (forces.compensated(q, v), &expected),
-            (forces.accurate_products(q, v), &expected),
+            (forces.products::<true>(q, v), &expected),
         ] {
             for (got, want) in [(f, elastic), (d, &damping)] {
                 assert_eq!(got.len(), want.len());

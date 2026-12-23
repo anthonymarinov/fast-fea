@@ -1,4 +1,4 @@
-"""Compare CPU and CUDA row updates for up to eleven signed two-component pulses."""
+"""Compare CPU and CUDA histories for synthetic pulses or a recorded station suite."""
 
 import argparse
 import copy
@@ -134,6 +134,7 @@ def run(args, binary, folder, backend, workers, cases, targets):
     records = []
     hits = 0
     factors = 0
+    stations = {}
     file_hashes = []
     for status, case in zip(manifest["cases"], cases, strict=True):
         require(status["id"] == case["id"] and status["status"] == "ok", "missing or failed motion")
@@ -161,6 +162,24 @@ def run(args, binary, folder, backend, workers, cases, targets):
                 f"{solver} motion {case['id']} failed verification with {exc}"
             ) from exc
         errors.append(dict(error, case=case["id"]))
+        if args.stations:
+            springs = result["history"]["springs"]
+            yielded = sum(s["dissipated_j"][-1] > 0 for s in springs.values())
+            require(yielded == len(springs) == 96, "expected yielding at every beam end")
+            details = {"yielded": yielded, "cutbacks": len(result["cutbacks"])}
+            if backend == "cuda":
+                details.update(
+                    {
+                        key: gpu[key]
+                        for key in (
+                            "update_rows",
+                            "reduced_rows_min",
+                            "reduced_rows_max",
+                            "reduced_factorizations",
+                        )
+                    }
+                )
+            stations[case["id"]] = details
         factors += result["dynamic_factorizations"]
     if backend == "cuda":
         require(reuse >= len(cases) - workers, "unexpected workspace reallocation")
@@ -176,6 +195,7 @@ def run(args, binary, folder, backend, workers, cases, targets):
         "slowest_case_s": max(s["elapsed_s"] for s in manifest["cases"]),
         "workspace_reuses": reuse,
         "dynamic_refreshes": factors,
+        **({"stations": stations} if args.stations else {}),
         "case_file_sha256": file_hashes,
         "worst": max(errors, key=lambda e: e["normalized_error"]),
     }
@@ -189,22 +209,45 @@ def main():
     parser.add_argument(
         "--baseline-binary", type=Path, help="Rotate a second build into each trial"
     )
-    parser.add_argument("--stories", type=int, default=12)
-    parser.add_argument("--bays", type=int, default=6)
-    parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument(
-        "--motions", type=int, choices=range(1, 12), default=11, help="First N motion pairs"
+        "--stations",
+        action="store_true",
+        help="Three Ridgecrest stations on a four-story frame with 96 yielding hinges",
     )
+    parser.add_argument("--stories", type=int)
+    parser.add_argument("--bays", type=int)
+    parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--motions", type=int, choices=range(1, 12), help="First N motion pairs")
     parser.add_argument("--pulses", type=int, default=1, help="Continuous cycles per motion")
     parser.add_argument("--workers", nargs="+", type=int)
     parser.add_argument(
         "--cuda-only", action="store_true", help="Time GPU builds without CPU trials"
     )
-    parser.add_argument(
-        "--cpu-solver", choices=("condensed", "elastic_condensed"), default="condensed"
-    )
-    parser.add_argument("--cuda-solver", choices=("condensed", "sparse"), default="condensed")
+    parser.add_argument("--cpu-solver", choices=("sparse", "condensed", "elastic_condensed"))
+    parser.add_argument("--cuda-solver", choices=("condensed", "sparse"))
     args = parser.parse_args()
+    if args.stations:
+        require(
+            args.stories is None
+            and args.bays is None
+            and args.motions is None
+            and args.pulses == 1,
+            "station suite uses a fixed model and all three recorded motions",
+        )
+        require(
+            args.cpu_solver in (None, "sparse") and args.cuda_solver in (None, "sparse"),
+            "use sparse CPU and CUDA solvers for widespread yielding",
+        )
+        args.stories, args.bays, args.motions = 4, 2, 3
+        args.cpu_solver = args.cuda_solver = "sparse"
+        if args.workers is None:
+            args.workers = [3]
+    else:
+        args.stories = 12 if args.stories is None else args.stories
+        args.bays = 6 if args.bays is None else args.bays
+        args.motions = 11 if args.motions is None else args.motions
+        args.cpu_solver = args.cpu_solver or "condensed"
+        args.cuda_solver = args.cuda_solver or "condensed"
     if args.workers is None:
         args.workers = [w for w in (1, 2, 4, 8) if w <= args.motions]
     require(args.pulses > 0, "pulses must be positive")
@@ -214,8 +257,14 @@ def main():
     )
     require(len(set(args.workers)) == len(args.workers), "duplicate worker counts")
     args.out.mkdir(parents=True, exist_ok=False)
-    model, suite = generate(args.stories, args.bays)
-    cases = motions(suite["cases"][0], args.pulses)[: args.motions]
+    if args.stations:
+        import stations
+
+        model, suite = stations.generate()
+        cases = suite["cases"]
+    else:
+        model, suite = generate(args.stories, args.bays)
+        cases = motions(suite["cases"][0], args.pulses)[: args.motions]
     ref = references(args, model, cases)
     for case in cases:
         case["input"].update(
@@ -235,7 +284,7 @@ def main():
         "stories": args.stories,
         "bays": args.bays,
         "motions": len(cases),
-        "pulses": args.pulses,
+        **({"stations": [c["id"] for c in cases]} if args.stations else {"pulses": args.pulses}),
         "opensees": ref["opensees"],
         "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
         "model_sha256": hashlib.sha256(model_path.read_bytes()).hexdigest(),

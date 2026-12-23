@@ -231,40 +231,45 @@ class Comparison(unittest.TestCase):
         single.record_trial(self.model, self.suite, "Newton", self.ops, 10.0)
         self.assertRaisesRegex(ValueError, "absolute error", self.replay)
 
-    def test_suite_compares_all_workers_and_times_the_group(self):
+    def write_suite(self, include_cpu):
         cases = [self.case, {**self.case, "id": "second"}]
-        deck = self.root / "cuda-suite.json"
-        single.save(deck, {"cases": cases})
         runs = []
-        for prefix, build in [("", "current"), ("baseline-", "baseline")]:
-            folder = self.root / f"{prefix}run-0-cuda-2"
-            folder.mkdir()
-            records = []
-            hashes = []
-            for i, case in enumerate(cases):
-                path = folder / f"case-{i:04d}.json"
-                single.save(path, self.record)
-                records.append({"id": case["id"], "file": path.name, "status": "ok"})
-                hashes.append(digest(path))
-            single.save(
-                folder / "manifest.json",
-                {"failed": 0, "backend": "cuda", "workers": 2, "cases": records},
-            )
-            runs.append(
-                {
-                    "build": build,
-                    "backend": "cuda",
-                    "workers": 2,
-                    "solver_wall_s": 2.0,
-                    "checked_wall_s": 3.0,
-                    "case_file_sha256": hashes,
-                }
-            )
-        single.save(
-            self.root / "results.json",
-            {**self.exp, "cuda_suite_sha256": digest(deck), "motions": 2, "runs": runs},
-        )
+        data = {**self.exp, "motions": 2, "runs": runs}
+        for backend in ["cuda", "cpu"] if include_cpu else ["cuda"]:
+            solver = "cuda_sparse" if backend == "cuda" else "elastic_condensed"
+            deck = self.root / f"{backend}-suite.json"
+            requests = copy.deepcopy(cases)
+            for case in requests:
+                case["input"]["linear_solver"] = solver.removeprefix("cuda_")
+            single.save(deck, {"cases": requests})
+            data["cuda_suite_sha256" if backend == "cuda" else "suite_sha256"] = digest(deck)
+            for prefix, build in [("", "current"), ("baseline-", "baseline")]:
+                folder = self.root / f"{prefix}run-0-{backend}-2"
+                folder.mkdir()
+                records = []
+                hashes = []
+                for i, case in enumerate(cases):
+                    path = folder / f"case-{i:04d}.json"
+                    single.save(path, {**self.record, "linear_solver": solver})
+                    records.append({"id": case["id"], "file": path.name, "status": "ok"})
+                    hashes.append(digest(path))
+                single.save(
+                    folder / "manifest.json",
+                    {"failed": 0, "backend": backend, "workers": 2, "cases": records},
+                )
+                runs.append(
+                    {
+                        "build": build,
+                        "backend": backend,
+                        "workers": 2,
+                        "solver_wall_s": 2.0 if backend == "cuda" else 1.0,
+                        "checked_wall_s": 3.0,
+                        "case_file_sha256": hashes,
+                    }
+                )
+        single.save(self.root / "results.json", data)
 
+    def compare_suite(self):
         def launch(_model, suite, _algorithm, folder, _limit, *, threads):
             self.assertEqual(threads, 1)
             self.write_response(folder, single.read(suite)["cases"][0]["id"])
@@ -278,7 +283,45 @@ class Comparison(unittest.TestCase):
             patch.object(batch, "launch", launch),
             patch.object(batch.time, "perf_counter", side_effect=[20.0, 32.0]),
         ):
-            report = batch.compare(self.root, self.root / "out", 2)
+            return batch.compare(self.root, self.root / "out", 2)
+
+    def test_suite_compares_all_workers_and_times_the_group(self):
+        self.write_suite(include_cpu=False)
+        report = self.compare_suite()
+        self.assertNotIn("cpu", report)
         self.assertEqual(report["opensees_over_fast_fea"], 6.0)
         self.assertEqual([r["id"] for r in report["opensees"]], ["pulse", "second"])
         self.assertEqual(report["worst"]["normalized_error"], 0.0)
+
+    def test_paired_suite_compares_both_backends_with_one_control(self):
+        self.write_suite(include_cpu=True)
+        report = self.compare_suite()
+        self.assertEqual(report["cpu"]["opensees_over_fast_fea"], 12.0)
+        self.assertEqual(report["cpu"]["fast_fea"]["processes"], 2)
+        self.assertEqual(report["cpu"]["worst"]["normalized_error"], 0.0)
+        self.assertEqual(report["opensees_over_fast_fea"], 6.0)
+
+    def test_paired_suite_rejects_a_different_cpu_input(self):
+        self.write_suite(include_cpu=True)
+        path = self.root / "cpu-suite.json"
+        deck = single.read(path)
+        deck["cases"][1]["input"]["dt_s"] *= 2
+        single.save(path, deck)
+        results = self.root / "results.json"
+        single.save(results, {**single.read(results), "suite_sha256": digest(path)})
+        self.assertRaisesRegex(ValueError, "different CPU motion", self.compare_suite)
+
+    def test_paired_suite_checks_the_sign_of_every_cpu_history(self):
+        self.write_suite(include_cpu=True)
+        path = self.root / "results.json"
+        data = single.read(path)
+        for run in data["runs"]:
+            if run["backend"] == "cpu":
+                prefix = "baseline-" if run["build"] == "baseline" else ""
+                output = self.root / f"{prefix}run-0-cpu-2/case-0001.json"
+                record = single.read(output)
+                record["history"]["story_shears"]["base"]["xy_n"][1][0] *= -1
+                single.save(output, record)
+                run["case_file_sha256"][1] = digest(output)
+        single.save(path, data)
+        self.assertRaisesRegex(ValueError, "absolute error", self.compare_suite)
