@@ -3,8 +3,8 @@ use anyhow::{ensure, Context, Result};
 use faer::{
     linalg::solvers::{PartialPivLu, Solve},
     sparse::{
-        linalg::solvers::{Llt, Lu, SymbolicLu},
-        SparseColMatRef, SymbolicSparseColMat,
+        linalg::solvers::{Llt, Lu, SymbolicLlt, SymbolicLu},
+        FaerError, SparseColMatRef, SymbolicSparseColMat,
     },
     Col, Side,
 };
@@ -117,24 +117,32 @@ impl Assembly {
                 .with_context(|| format!("no stiffness at {label}"))?;
             check[diag] *= 1. - 1e-12;
         }
-        SparseColMatRef::new(graph.as_ref(), &check)
-            .sp_cholesky(Side::Lower)
-            .with_context(|| {
-                format!(
-                    "initial mechanism or ill-conditioned frame, check restraints at {}",
-                    labels.join(", ")
-                )
-            })?;
-        let symbolic = SymbolicLu::try_new(graph.as_ref())?;
+        // The stability check and elastic CPU anchors have the same pattern.
+        // Keep the ordering, but never reuse the perturbed numeric factor.
+        let elastic_symbolic = SymbolicLlt::try_new(graph.as_ref(), Side::Lower)?;
+        Llt::try_new_with_symbolic(
+            elastic_symbolic.clone(),
+            SparseColMatRef::new(graph.as_ref(), &check),
+            Side::Lower,
+        )
+        .with_context(|| {
+            format!(
+                "initial mechanism or ill-conditioned frame, check restraints at {}",
+                labels.join(", ")
+            )
+        })?;
         Ok(System {
             graph,
             k,
             m,
-            symbolic,
+            elastic_symbolic,
+            symbolic: OnceLock::new(),
             mass_terms,
             forces: OnceLock::new(),
             #[cfg(feature = "cuda")]
             plans: Default::default(),
+            #[cfg(feature = "cuda")]
+            block_symbolic: OnceLock::new(),
         })
     }
 }
@@ -169,11 +177,16 @@ pub struct System {
     pub graph: SymbolicSparseColMat<usize>,
     pub k: Vec<f64>,
     pub m: Vec<f64>,
-    symbolic: SymbolicLu<usize>,
+    elastic_symbolic: SymbolicLlt<usize>,
+    // CUDA and elastic CPU histories need no unsymmetric LU analysis.
+    symbolic: OnceLock<Result<SymbolicLu<usize>, FaerError>>,
     mass_terms: Vec<(usize, usize, f64)>,
     forces: OnceLock<Arc<Forces>>,
     #[cfg(feature = "cuda")]
     pub plans: OnceLock<super::cuda::Plans>,
+    #[cfg(feature = "cuda")]
+    pub block_symbolic:
+        OnceLock<Result<faer::sparse::linalg::cholesky::SymbolicCholesky<usize>, FaerError>>,
 }
 
 /// The first Rayleigh pair in a model can share its damping matrix and
@@ -329,10 +342,13 @@ impl System {
             values.len() == self.k.len() && finite(values),
             "invalid elastic operator"
         );
-        SparseColMatRef::new(self.graph.as_ref(), values)
-            .sp_cholesky(Side::Lower)
-            .map(Factor::Cholesky)
-            .context("elastic anchor is not positive definite")
+        Llt::try_new_with_symbolic(
+            self.elastic_symbolic.clone(),
+            SparseColMatRef::new(self.graph.as_ref(), values),
+            Side::Lower,
+        )
+        .map(Factor::Cholesky)
+        .context("elastic anchor is not positive definite")
     }
 
     pub fn dense_factor(&self, values: &[f64]) -> Result<Factor> {
@@ -356,7 +372,9 @@ impl System {
     pub fn factor(&self, values: &[f64]) -> Result<Factor> {
         ensure!(finite(values), "nonfinite tangent");
         Lu::try_new_with_symbolic(
-            self.symbolic.clone(),
+            self.symbolic
+                .get_or_init(|| SymbolicLu::try_new(self.graph.as_ref()))
+                .clone()?,
             SparseColMatRef::new(self.graph.as_ref(), values),
         )
         .map(Factor::Sparse)
@@ -420,6 +438,51 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symbolic_reuse_keeps_numerics_private_between_workers() {
+        let mut a = Assembly::default();
+        for i in 0..4 {
+            let r = vec![(i, 1.)];
+            a.add(&r, &r, 4., 0.);
+            if i > 0 {
+                let l = vec![(i - 1, 1.)];
+                a.add(&l, &r, -1., 0.);
+                a.add(&r, &l, -1., 0.);
+            }
+        }
+        let s = a.finish(&vec![String::new(); 4]).unwrap();
+        let expected = [2., -1., 0.25, 7.];
+        let b = s.multiply(&s.k, &expected);
+        let lu = s.elastic_factor(&s.k).unwrap();
+        let x = s.solve(&lu, &s.k, &b).unwrap();
+        assert!(x.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-13));
+        assert!(s.symbolic.get().is_none());
+        std::thread::scope(|scope| {
+            for i in 0..4 {
+                let s = &s;
+                scope.spawn(move || {
+                    let mut values = s.k.clone();
+                    values[0] += i as f64;
+                    for elastic in [true, false] {
+                        if !elastic {
+                            values[1] -= 1.;
+                        }
+                        let load = s.multiply(&values, &expected);
+                        let factor = if elastic {
+                            s.elastic_factor(&values)
+                        } else {
+                            s.factor(&values)
+                        }
+                        .unwrap();
+                        let x = s.solve(&factor, &values, &load).unwrap();
+                        assert!(x.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-13));
+                    }
+                });
+            }
+        });
+        assert!(s.symbolic.get().unwrap().is_ok());
+    }
 
     #[test]
     fn finite_checks_every_lane_and_tail() {

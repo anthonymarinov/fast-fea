@@ -363,6 +363,7 @@ dependencies = [
  "cudarc",
  "faer",
  "flate2",
+ "libloading",
  "mechanics",
  "rayon",
  "serde",

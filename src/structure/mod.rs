@@ -97,9 +97,41 @@ pub fn run(
     let cuda = cuda_options.is_some();
     let model_bytes =
         fs::read(model_path).with_context(|| format!("read {}", model_path.display()))?;
-    let mut model = serde_json::from_slice::<Input>(&model_bytes)
-        .with_context(|| format!("invalid {}", model_path.display()))?
-        .compile()?;
+    let input = serde_json::from_slice::<Input>(&model_bytes)
+        .with_context(|| format!("invalid {}", model_path.display()))?;
+    #[cfg(not(feature = "cuda"))]
+    let mut model = input.compile()?;
+    #[cfg(feature = "cuda")]
+    let (mut model, warmup) = if cuda && resume_from.is_none() {
+        // Retain the primary context while the workers create their own
+        // streams. This helper owns no factors or solver workspace. An
+        // unavailable warmup leaves normal per-record error handling intact.
+        std::thread::scope(|scope| {
+            let init = std::thread::Builder::new()
+                .name("cuda-startup".into())
+                .spawn_scoped(scope, || {
+                    let start = Instant::now();
+                    cuda::context().ok().map(|ctx| (ctx, start.elapsed()))
+                })
+                .ok();
+            let compiled = input.compile();
+            let wait = Instant::now();
+            let ctx = match init {
+                Some(h) => h
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("CUDA startup panicked"))?,
+                None => None,
+            };
+            compiled.map(|model| {
+                (
+                    model,
+                    ctx.map(|(ctx, elapsed)| (ctx, elapsed, wait.elapsed())),
+                )
+            })
+        })?
+    } else {
+        (input.compile()?, None)
+    };
     let mut suite = read::<Suite>(suite_path)?;
     ensure!(
         suite.version == 1 && !suite.cases.is_empty(),
@@ -213,6 +245,11 @@ pub fn run(
         "joints":model.nodes.len(),"members":model.members.len(),"equations":model.system.graph.ncols(),
         "entries":model.system.k.len(),"setup_s":setup,"elapsed_s":start.elapsed().as_secs_f64(),
         "cases":cases,"failed":failed});
+    #[cfg(feature = "cuda")]
+    if let Some((_, elapsed, wait)) = &warmup {
+        report["cuda_context_s"] = json!(elapsed.as_secs_f64());
+        report["cuda_context_wait_s"] = json!(wait.as_secs_f64());
+    }
     if let Some(options) = cuda_options {
         report["cuda_workspace"] = json!(options.workspace);
     }
