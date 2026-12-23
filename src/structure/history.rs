@@ -397,7 +397,15 @@ impl<'a> Integrator<'a> {
                 self.cache = None;
                 self.set_elastic(h);
             }
-            let mut values = self.elastic.clone();
+            // Reuse the allocation, restoring every coefficient from
+            // the elastic operator. A failed refresh leaves no old factor.
+            let (mut values, previous) = match self.cache.take() {
+                Some(mut old) => {
+                    old.values.copy_from_slice(&self.elastic);
+                    (old.values, Some(old.lu))
+                }
+                None => (self.elastic.clone(), None),
+            };
             effects.tangent(q, trials, &mut values);
             if let (Some(profile), Some(t)) = (&mut self.profile, start) {
                 profile.assemble_s += t.elapsed().as_secs_f64();
@@ -406,11 +414,8 @@ impl<'a> Integrator<'a> {
             let lu = match self.linear_solver {
                 LinearSolver::Condensed | LinearSolver::ElasticCondensed => {
                     let rows = effects.update_rows(s);
-                    let lu = match self.cache.take() {
-                        Some(Factors {
-                            lu: Numeric::Condensed(mut lu),
-                            ..
-                        }) => {
+                    let lu = match previous {
+                        Some(Numeric::Condensed(mut lu)) => {
                             lu.update(s, rows, &values)?;
                             lu
                         }
@@ -435,8 +440,6 @@ impl<'a> Integrator<'a> {
                         let rows = condensed.then(|| effects.update_rows(s));
                         *gpu = Some(Box::new(super::cuda::Lu::new(s, rows, sparse)?));
                     }
-                    // Invalidate the old factor before any in-place writes.
-                    self.cache = None;
                     let elastic = (sparse && new_step).then_some(self.elastic.as_slice());
                     gpu.as_mut().unwrap().factor(s, &values, h, elastic)?;
                     Numeric::Device
@@ -486,21 +489,26 @@ impl<'a> Integrator<'a> {
     ) -> Result<(State, Step)> {
         let n = prev.q.len();
         let s = &self.model.system;
-        let mut q: Vec<_> = (0..n)
-            .map(|i| prev.q[i] + h * prev.v[i] + 0.25 * h * h * prev.a[i])
-            .collect();
-        let mut v: Vec<_> = (0..n).map(|i| prev.v[i] + 0.5 * h * prev.a[i]).collect();
-        let mut a = vec![0.; n];
-        // A free predictor can jump across both corners of a yielded spring
-        // on reversal. Start at the committed deformation in that case, with
-        // the matching Newmark velocity and acceleration for zero increment.
-        if h > 0. && !prev.springs.is_empty() {
-            for i in 0..n {
-                q[i] = prev.q[i];
-                v[i] = -prev.v[i];
-                a[i] = -4. / h * prev.v[i] - prev.a[i];
-            }
-        }
+        // A free predictor can cross both corners on reversal. For a
+        // hinged frame start at committed deformation and use the Newmark
+        // velocity and acceleration for zero displacement increment.
+        let (mut q, mut v, mut a) = if h > 0. && !prev.springs.is_empty() {
+            (
+                prev.q.clone(),
+                prev.v.iter().map(|x| -x).collect::<Vec<_>>(),
+                (0..n)
+                    .map(|i| -4. / h * prev.v[i] - prev.a[i])
+                    .collect::<Vec<_>>(),
+            )
+        } else {
+            (
+                (0..n)
+                    .map(|i| prev.q[i] + h * prev.v[i] + 0.25 * h * h * prev.a[i])
+                    .collect(),
+                (0..n).map(|i| prev.v[i] + 0.5 * h * prev.a[i]).collect(),
+                vec![0.; n],
+            )
+        };
         let mut previous_residual = 0.;
         let mut compensate = false;
         for corrections in 0..=limit {
@@ -519,13 +527,13 @@ impl<'a> Integrator<'a> {
                 .effects
                 .evaluate(&q, &prev.springs, &mut internal)?;
             let nonlinear_end = start.map(|_| Instant::now());
-            let inertia = s.inertia(&a);
-            let mut rhs = Vec::with_capacity(n);
+            // Replace each inertia entry with its residual after its last use.
+            let mut rhs = s.inertia(&a);
             let mut residual_inf: f64 = 0.;
             let mut worst = (0., 0);
             for i in 0..n {
-                let r = load[i] - internal[i] - viscous[i] - inertia[i];
-                let scale = load[i].abs() + internal[i].abs() + viscous[i].abs() + inertia[i].abs();
+                let r = load[i] - internal[i] - viscous[i] - rhs[i];
+                let scale = load[i].abs() + internal[i].abs() + viscous[i].abs() + rhs[i].abs();
                 ensure!(
                     r.is_finite() && scale.is_finite() && a[i].is_finite(),
                     "nonfinite residual at equation {i}"
@@ -535,7 +543,7 @@ impl<'a> Integrator<'a> {
                     worst = (ratio, i);
                 }
                 residual_inf = residual_inf.max(r.abs());
-                rhs.push(r);
+                rhs[i] = r;
             }
             if let (Some(profile), Some(t), Some(f), Some(e)) =
                 (&mut self.profile, start, force_end, nonlinear_end)
