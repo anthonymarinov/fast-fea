@@ -103,6 +103,11 @@ def main():
     config = parser.add_mutually_exclusive_group()
     config.add_argument("--dense", action="store_true")
     config.add_argument(
+        "--compare-elastic",
+        action="store_true",
+        help="Compare elastic CPU and sparse CUDA on each build, including the baseline",
+    )
+    config.add_argument(
         "--compare-active",
         action="store_true",
         help="Compare CPU condensed and sparse CUDA on each supplied build",
@@ -130,7 +135,7 @@ def main():
     parser.add_argument(
         "--baseline-binary",
         type=Path,
-        help="Prior build for --compare-active or prior dense anchor for --compare-sparse-cuda",
+        help="Prior build for --compare-active or --compare-elastic, or prior dense anchor for --compare-sparse-cuda",
     )
     parser.add_argument(
         "--elastic-cpu",
@@ -194,12 +199,13 @@ def main():
         methods = ["condensed", "cuda_sparse"]
         if n <= 4096:
             methods.append("cuda_condensed")
-    if args.compare_active:
-        methods = ["condensed", "cuda_sparse"]
+    if args.compare_active or args.compare_elastic:
+        cpu = "elastic_condensed" if args.compare_elastic else "condensed"
+        methods = [cpu, "cuda_sparse"]
         if args.elastic_cpu:
             methods.append("elastic_condensed")
         if args.baseline_binary:
-            methods += ["baseline_condensed", "baseline_cuda_sparse"]
+            methods += [f"baseline_{cpu}", "baseline_cuda_sparse"]
     elif args.baseline_binary:
         require(
             args.compare_sparse_cuda and n <= 4096,
@@ -208,6 +214,7 @@ def main():
         methods.append("baseline_cuda_condensed")
     results = {
         "stories": args.stories,
+        **({"cpu_control": "elastic_condensed"} if args.compare_elastic else {}),
         "affinity": sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
         **({"motion": case["id"]} if args.recorded else {"pulses": args.pulses}),
         "bays": args.bays,
@@ -288,7 +295,7 @@ def main():
                     )
                 if method in ("cuda_condensed", "cuda_sparse"):
                     require(gpu["reduced_factorizations"] > 0, "no condensed CUDA work")
-                if args.compare_active and method == label:
+                if (args.compare_active or args.compare_elastic) and method == label:
                     require(
                         0 < gpu["reduced_rows_min"] <= gpu["reduced_rows_max"] <= gpu["update_rows"]
                         and gpu["reduced_rows_min"] * gpu["reduced_factorizations"]

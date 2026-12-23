@@ -539,6 +539,14 @@ fn large_frame_matches_opensees_beyond_the_dense_cuda_limit() {
     let manifest = run.read("manifest.json");
     assert_eq!(manifest["equations"], 12000);
     assert_eq!(manifest["members"], 10800);
+    if backend == "cuda" {
+        let setup = manifest["setup_s"].as_f64().unwrap();
+        for key in ["cuda_context_s", "cuda_context_wait_s"] {
+            assert!((0.0..=setup).contains(&manifest[key].as_f64().unwrap()));
+        }
+    } else {
+        assert!(manifest.get("cuda_context_s").is_none());
+    }
     assert_eq!(manifest["backend"], backend);
     assert_eq!(result["linear_solver"], reported);
     assert_eq!(result["gravity_reused"], false);
@@ -1115,6 +1123,10 @@ fn check_off_grid_restart(backend: &str, solver: Option<&str>) {
         String::from_utf8_lossy(&output.stderr),
         fs::read_to_string(resumed.0.join("out/manifest.json"))
     );
+    assert!(resumed
+        .read("manifest.json")
+        .get("cuda_context_s")
+        .is_none());
     let after = resumed.read("case-0000.json");
     let whole = Run::new(&model, &suite).ok_with(&["--backend", backend]);
     if backend == "cuda" {

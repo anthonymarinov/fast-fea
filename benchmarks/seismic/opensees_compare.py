@@ -1,4 +1,4 @@
-"""Time fresh OpenSeesPy processes against checked scale.py --compare-active trials."""
+"""Time fresh OpenSeesPy processes against checked scale.py --compare-active or --compare-elastic trials."""
 
 import argparse
 import hashlib
@@ -255,8 +255,10 @@ def compare(experiments, opensees_runs):
             "mismatched or duplicate experiment",
         )
         sources[exp["newton"]] = digest(path)
-        solvers = ["condensed", "cuda_sparse"]
-        if any(r["solver"] == "elastic_condensed" for r in exp["runs"]):
+        cpu = exp.get("cpu_control", "condensed")
+        require(cpu in ("condensed", "elastic_condensed"), "unknown CPU control")
+        solvers = [cpu, "cuda_sparse"]
+        if cpu == "condensed" and any(r["solver"] == "elastic_condensed" for r in exp["runs"]):
             solvers.append("elastic_condensed")
         for solver in solvers:
             result = fast_trials(folder, exp, solver, suite, references)
@@ -287,7 +289,7 @@ def main():
         type=Path,
         nargs="+",
         required=True,
-        help="One or both Newton variants from scale.py --compare-active",
+        help="One or both Newton variants from scale.py --compare-active or --compare-elastic",
     )
     parser.add_argument("--out", type=Path, required=True)
     config = parser.add_mutually_exclusive_group()

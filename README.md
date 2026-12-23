@@ -19,9 +19,34 @@ target/release/fast-fea --analysis structure --backend cpu \
 
 [Model and suite format](benchmarks/seismic/README.md) · [Checked CPU measurements](benchmarks/seismic/MEASUREMENTS.md)
 
-Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resume interrupted histories. The [hybrid CUDA solver](benchmarks/seismic/CUDA.md) reuses the frame factorization and solves smaller systems for the nonlinear rows. Set `"linear_solver": "sparse"` with `--backend cuda` for [blocked sparse solves on larger frames](benchmarks/seismic/BACKSOLVE.md). Use `"condensed"` on CPU for a matched row-update comparison. CPU remains the default. Startup and record length affect which backend wins. The synthetic fixtures check numerical agreement with OpenSees. Project validation remains open.
+Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resume interrupted histories. The [hybrid CUDA solver](benchmarks/seismic/CUDA.md) reuses the frame factorization and solves smaller systems for the nonlinear rows. Set `"linear_solver": "sparse"` with `--backend cuda` for [blocked sparse solves on larger frames](benchmarks/seismic/BACKSOLVE.md). For frames with a positive definite elastic anchor, use `"linear_solver": "elastic_condensed"` on CPU. CPU remains the default.
 
 [Technical design](docs/seismic/design.md) · [Implementation roadmap](docs/seismic/roadmap.md) · [Industry research and CPU profiles](research/seismic/README.md)
+
+<!-- seismic-benchmarks:start -->
+
+### Earthquake benchmarks
+
+Times are seconds from launch to exit, including gravity and history output. Fast-FEA values are medians of 5 runs on a Ryzen 7 3700X and GeForce RTX 5060 Ti (2026-12-23). **Bold** marks the faster Fast-FEA backend.
+
+| Frame and motion | OpenSees CPU | Fast-FEA CPU | Fast-FEA hybrid CUDA |
+|---|---:|---:|---:|
+| 5 stories, Ridgecrest | 12.54 | **0.153** | 0.824 |
+| 12 stories, three pulses | 46.83 | **0.365** | 0.653 |
+| 12 stories, Ridgecrest | 309.57 | 2.239 | **1.959** |
+| 48 stories, one pulse | 181.32 | 2.307 | **1.446** |
+| 4 × 48-story motions | 193.07 | 3.441 | **1.705** |
+| 11 × 12-story motions | 74.53 | **0.770** | 0.873 |
+
+The December 2026 OpenSees 3.8.0 controls used Newton and UmfPack on a Ryzen 7 3700X. Single motions averaged about one busy core with eight available. Each row has one OpenSees timing except the three-pulse case, which has three. Concurrent suites used one OpenSees process or one Fast-FEA worker per motion.
+
+Fast-FEA used modified Newton with `elastic_condensed` on CPU or `sparse` on CUDA. The comparison with OpenSees includes algorithm and implementation differences. Independent verification runs outside the timer.
+
+These example frames have localized yielding. Only the Ridgecrest rows use recorded ground motion. Project validation remains open.
+
+[Timings and profiles](benchmarks/seismic/results/current.json) · [OpenSees controls](benchmarks/seismic/PIVOTS.md) · [Suite controls](benchmarks/seismic/FORCES.md) · [Refresh these results](benchmarks/seismic/SETUP.md#refresh-the-readme)
+
+<!-- seismic-benchmarks:end -->
 
 ## Run a solve
 

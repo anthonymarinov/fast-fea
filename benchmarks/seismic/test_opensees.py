@@ -121,6 +121,24 @@ class Comparison(unittest.TestCase):
         single.save(path, {**single.read(path), "wall_s": 7.0})
         self.assertRaisesRegex(ValueError, "invalid OpenSees timing", self.replay)
 
+    def test_elastic_control_without_lu_trials(self):
+        label = "elastic_condensed"
+        trial = self.exp["runs"][0]
+        old = self.root / "run-0-condensed"
+        folder = self.root / f"run-0-{label}"
+        old.rename(folder)
+        case = copy.deepcopy(self.case)
+        case["input"]["linear_solver"] = label
+        deck = folder.with_suffix(".json")
+        single.save(deck, {"cases": [case]})
+        output = folder / "case-0000.json"
+        single.save(output, {**self.record, "linear_solver": label})
+        trial.update(solver=label, suite_sha256=digest(deck), case_file_sha256=digest(output))
+        single.save(self.root / "results.json", {**self.exp, "cpu_control": label})
+        self.assertEqual([r["solver"] for r in self.replay()["fast_fea"]], [label, "cuda_sparse"])
+        single.save(self.root / "results.json", {**self.exp, "cpu_control": "other"})
+        self.assertRaisesRegex(ValueError, "unknown CPU control", self.replay)
+
     def test_fast_host_cpu_time_includes_all_child_threads(self):
         self.exp["affinity"] = [0, 1]
         for run in self.exp["runs"]:

@@ -101,6 +101,8 @@ The [restart regression](../../tests/structure.rs) exhausts retries during rever
 
 ## Verification and timing
 
+See the [current CPU, CUDA and OpenSees timings](../../README.md#earthquake-benchmarks). Run `python3 benchmarks/seismic/refresh.py` to check their freshness. The [refresh procedure](SETUP.md#refresh-the-readme) measures paired builds, validates the outputs and updates the table. The [failure diagnostics](SETUP.md#validation-and-recovery) describe how to retrieve a rejected linear correction.
+
 ```sh
 cargo test --release --locked --workspace
 python3 -m unittest discover -s benchmarks/seismic

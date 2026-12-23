@@ -10,8 +10,8 @@ use faer::{
     sparse::{
         linalg::{
             cholesky::{
-                factorize_symbolic_cholesky, CholeskySymbolicParams, SymbolicCholeskyRaw,
-                SymmetricOrdering,
+                factorize_symbolic_cholesky, CholeskySymbolicParams, SymbolicCholesky,
+                SymbolicCholeskyRaw, SymmetricOrdering,
             },
             SupernodalThreshold,
         },
@@ -181,12 +181,20 @@ impl Column<'_> {
 
 impl Plan {
     fn new(s: &System, elastic: &[f64]) -> Result<Self> {
-        Self::build(s, elastic, SupernodalThreshold::AUTO)
+        // Static, dynamic and off-grid anchors share this exact sparsity
+        // pattern. The no-relaxation layout here differs from the CPU LLT.
+        let symbolic = s
+            .block_symbolic
+            .get_or_init(|| Self::analyze(s, SupernodalThreshold::AUTO))
+            .as_ref()
+            .map_err(|&e| e)?;
+        Self::build(s, elastic, symbolic)
     }
 
-    fn build(s: &System, elastic: &[f64], threshold: SupernodalThreshold) -> Result<Self> {
-        let n = s.graph.ncols();
-        let a = SparseColMatRef::new(s.graph.as_ref(), elastic);
+    fn analyze(
+        s: &System,
+        threshold: SupernodalThreshold,
+    ) -> Result<SymbolicCholesky<usize>, faer::sparse::FaerError> {
         // Dense panels speed up wide fronts. Keep the exact symbolic
         // pattern (no relaxed supernodes) for the elimination tree below.
         let analyze = |threshold| {
@@ -210,6 +218,12 @@ impl Plan {
             // Panel padding must not exclude a previously admissible frame.
             symbolic = analyze(SupernodalThreshold::FORCE_SIMPLICIAL)?;
         }
+        Ok(symbolic)
+    }
+
+    fn build(s: &System, elastic: &[f64], symbolic: &SymbolicCholesky<usize>) -> Result<Self> {
+        let n = s.graph.ncols();
+        let a = SparseColMatRef::new(s.graph.as_ref(), elastic);
         ensure!(
             symbolic.len_val() <= MAX_ENTRIES / 2,
             "sparse anchor fill exceeds budget"
@@ -297,8 +311,20 @@ impl Plan {
 
         // For each group g, apply b_g -= L_g,<g y_<g followed by
         // y_g = inv(L_gg) b_g. Repeat in reverse order with the transposes.
-        let mut lower = vec![Vec::new(); n];
-        let mut upper = vec![Vec::new(); n];
+        // Count both ends before scattering the off-band entries. A long
+        // coupling row can otherwise reallocate many times as columns arrive.
+        let mut incoming = vec![0usize; n];
+        let mut outgoing = vec![0usize; n];
+        for (j, c) in columns.iter().enumerate() {
+            for (i, v) in c.below(j) {
+                if level[i] != level[j] && v != 0. {
+                    incoming[i] += 1;
+                    outgoing[j] += 1;
+                }
+            }
+        }
+        let mut lower: Vec<_> = incoming.into_iter().map(Vec::with_capacity).collect();
+        let mut upper: Vec<_> = outgoing.into_iter().map(Vec::with_capacity).collect();
         let mut inverse = vec![Vec::new(); n];
         let mut transpose = vec![Vec::new(); n];
         let mut x = vec![0.; n];
@@ -766,7 +792,8 @@ mod tests {
             SupernodalThreshold::FORCE_SIMPLICIAL,
             SupernodalThreshold::FORCE_SUPERNODAL,
         ] {
-            let plan = Plan::build(&s, &s.k, strategy).unwrap();
+            let symbolic = Plan::analyze(&s, strategy).unwrap();
+            let plan = Plan::build(&s, &s.k, &symbolic).unwrap();
             assert!(plan.bands > 1);
             assert!(plan.stages.len() <= 4 * plan.bands - 2);
             // Replay the packed operators with serial dot products to
@@ -790,6 +817,26 @@ mod tests {
             let x = s.check_solution(&s.k, &load, rhs, None).unwrap();
             assert!(x.iter().zip(&expected).all(|(a, b)| (a - b).abs() < 1e-12));
         }
+    }
+
+    #[test]
+    fn shared_analysis_survives_failed_and_changed_numeric_anchors() {
+        let s = branched_system();
+        let mut bad = s.k.clone();
+        bad[0] = -1.;
+        assert!(Plan::new(&s, &bad).is_err());
+        let original = Plan::new(&s, &s.k).unwrap();
+        let mut changed = s.k.clone();
+        changed[0] *= 2.;
+        let updated = Plan::new(&s, &changed).unwrap();
+        let independent = Plan::analyze(&s, SupernodalThreshold::AUTO).unwrap();
+        let fresh = Plan::build(&s, &changed, &independent).unwrap();
+        assert_ne!(original.val, updated.val);
+        assert_eq!(updated.target, fresh.target);
+        assert_eq!(updated.ptr, fresh.ptr);
+        assert_eq!(updated.col, fresh.col);
+        assert_eq!(updated.val, fresh.val);
+        assert_eq!(Plan::new(&s, &s.k).unwrap().val, original.val);
     }
 
     #[test]

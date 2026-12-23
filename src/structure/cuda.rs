@@ -132,14 +132,27 @@ fn budget(bytes: usize, free: usize) -> Result<()> {
     Ok(())
 }
 
-fn context() -> Result<Arc<CudaContext>> {
-    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+pub(super) fn context() -> Result<Arc<CudaContext>> {
+    // cudarc's presence probes immediately unload each library. Keep the
+    // handles until process exit so that probing cuSOLVER and its cuBLAS
+    // dependencies does not repeat their initialization on first use.
+    static LIBRARIES: OnceLock<Option<[libloading::Library; 3]>> = OnceLock::new();
+    let libraries = LIBRARIES.get_or_init(|| {
+        let load = |names: &[&str]| {
+            names
+                .iter()
+                .flat_map(|name| cudarc::get_lib_name_candidates(name))
+                // Use exactly the library names and search order of cudarc.
+                .find_map(|path| unsafe { libloading::Library::new(path) }.ok())
+        };
+        Some([
+            load(&["cuda", "nvcuda"])?,
+            load(&["cusolver"])?,
+            load(&["cublas"])?,
+        ])
+    });
     ensure!(
-        *AVAILABLE.get_or_init(|| unsafe {
-            cudarc::driver::sys::is_culib_present()
-                && sys::is_culib_present()
-                && blas::is_culib_present()
-        }),
+        libraries.is_some(),
         "CUDA driver, cuBLAS and cuSOLVER shared libraries are required"
     );
     Ok(CudaContext::new(0)?)

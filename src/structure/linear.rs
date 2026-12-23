@@ -3,8 +3,8 @@ use anyhow::{ensure, Context, Result};
 use faer::{
     linalg::solvers::{PartialPivLu, Solve},
     sparse::{
-        linalg::solvers::{Llt, Lu, SymbolicLu},
-        SparseColMatRef, SymbolicSparseColMat,
+        linalg::solvers::{Llt, Lu, SymbolicLlt, SymbolicLu},
+        FaerError, SparseColMatRef, SymbolicSparseColMat,
     },
     Col, Side,
 };
@@ -117,27 +117,59 @@ impl Assembly {
                 .with_context(|| format!("no stiffness at {label}"))?;
             check[diag] *= 1. - 1e-12;
         }
-        SparseColMatRef::new(graph.as_ref(), &check)
-            .sp_cholesky(Side::Lower)
-            .with_context(|| {
-                format!(
-                    "initial mechanism or ill-conditioned frame, check restraints at {}",
-                    labels.join(", ")
-                )
-            })?;
-        let symbolic = SymbolicLu::try_new(graph.as_ref())?;
+        // The stability check and elastic CPU anchors have the same pattern.
+        // Keep the ordering, but never reuse the perturbed numeric factor.
+        let elastic_symbolic = SymbolicLlt::try_new(graph.as_ref(), Side::Lower)?;
+        Llt::try_new_with_symbolic(
+            elastic_symbolic.clone(),
+            SparseColMatRef::new(graph.as_ref(), &check),
+            Side::Lower,
+        )
+        .with_context(|| {
+            format!(
+                "initial mechanism or ill-conditioned frame, check restraints at {}",
+                labels.join(", ")
+            )
+        })?;
         Ok(System {
             graph,
             k,
             m,
-            symbolic,
+            elastic_symbolic,
+            symbolic: OnceLock::new(),
             mass_terms,
             forces: OnceLock::new(),
             #[cfg(feature = "cuda")]
             plans: Default::default(),
+            #[cfg(feature = "cuda")]
+            block_symbolic: OnceLock::new(),
         })
     }
 }
+
+/// Preserve a finite rejected system through the Newton/cutback error
+/// chain. Only a terminal failure is written to the case output directory.
+#[derive(Debug, serde::Serialize)]
+pub(super) struct RejectedCorrection {
+    equation: usize,
+    ax: f64,
+    scale: f64,
+    limit: f64,
+    col_ptr: Vec<usize>,
+    row_idx: Vec<usize>,
+    values: Vec<f64>,
+    rhs: Vec<f64>,
+    correction: Vec<f64>,
+}
+
+impl std::fmt::Display for RejectedCorrection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f,"linear residual check failed at equation {}, Ax={:e}, rhs={:e}, scale={:e}, limit={:e}",
+            self.equation,self.ax,self.rhs[self.equation],self.scale,self.limit)
+    }
+}
+
+impl std::error::Error for RejectedCorrection {}
 
 pub enum Factor {
     Sparse(Lu<usize, f64>),
@@ -169,11 +201,16 @@ pub struct System {
     pub graph: SymbolicSparseColMat<usize>,
     pub k: Vec<f64>,
     pub m: Vec<f64>,
-    symbolic: SymbolicLu<usize>,
+    elastic_symbolic: SymbolicLlt<usize>,
+    // CUDA and elastic CPU histories need no unsymmetric LU analysis.
+    symbolic: OnceLock<Result<SymbolicLu<usize>, FaerError>>,
     mass_terms: Vec<(usize, usize, f64)>,
     forces: OnceLock<Arc<Forces>>,
     #[cfg(feature = "cuda")]
     pub plans: OnceLock<super::cuda::Plans>,
+    #[cfg(feature = "cuda")]
+    pub block_symbolic:
+        OnceLock<Result<faer::sparse::linalg::cholesky::SymbolicCholesky<usize>, FaerError>>,
 }
 
 /// The first Rayleigh pair in a model can share its damping matrix and
@@ -329,10 +366,13 @@ impl System {
             values.len() == self.k.len() && finite(values),
             "invalid elastic operator"
         );
-        SparseColMatRef::new(self.graph.as_ref(), values)
-            .sp_cholesky(Side::Lower)
-            .map(Factor::Cholesky)
-            .context("elastic anchor is not positive definite")
+        Llt::try_new_with_symbolic(
+            self.elastic_symbolic.clone(),
+            SparseColMatRef::new(self.graph.as_ref(), values),
+            Side::Lower,
+        )
+        .map(Factor::Cholesky)
+        .context("elastic anchor is not positive definite")
     }
 
     pub fn dense_factor(&self, values: &[f64]) -> Result<Factor> {
@@ -356,7 +396,9 @@ impl System {
     pub fn factor(&self, values: &[f64]) -> Result<Factor> {
         ensure!(finite(values), "nonfinite tangent");
         Lu::try_new_with_symbolic(
-            self.symbolic.clone(),
+            self.symbolic
+                .get_or_init(|| SymbolicLu::try_new(self.graph.as_ref()))
+                .clone()?,
             SparseColMatRef::new(self.graph.as_ref(), values),
         )
         .map(Factor::Sparse)
@@ -405,10 +447,22 @@ impl System {
         let noise = 128. * f64::EPSILON * max;
         for (i, (&[ax, scale], &b)) in rows.iter().zip(rhs).enumerate() {
             let limit = 1e-9 * (scale + b.abs()) + noise;
-            ensure!(
-                limit.is_finite() && (ax - b).abs() <= limit,
-                "linear residual check failed at equation {i}, Ax={ax:e}, rhs={b:e}, scale={scale:e}, limit={limit:e}"
-            );
+            ensure!(limit.is_finite() && ax.is_finite(),
+                "nonfinite linear residual at equation {i}, Ax={ax:e}, rhs={b:e}, scale={scale:e}, limit={limit:e}");
+            if (ax - b).abs() > limit {
+                return Err(RejectedCorrection {
+                    equation: i,
+                    ax,
+                    scale,
+                    limit,
+                    col_ptr: self.graph.col_ptr().to_vec(),
+                    row_idx: self.graph.row_idx().to_vec(),
+                    values: values.to_vec(),
+                    rhs: rhs.to_vec(),
+                    correction: x,
+                }
+                .into());
+            }
         }
         if let (Some(seconds), Some(start)) = (elapsed, start) {
             *seconds += start.elapsed().as_secs_f64();
@@ -420,6 +474,95 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn symbolic_reuse_keeps_numerics_private_between_workers() {
+        let mut a = Assembly::default();
+        for i in 0..4 {
+            let r = vec![(i, 1.)];
+            a.add(&r, &r, 4., 0.);
+            if i > 0 {
+                let l = vec![(i - 1, 1.)];
+                a.add(&l, &r, -1., 0.);
+                a.add(&r, &l, -1., 0.);
+            }
+        }
+        let s = a.finish(&vec![String::new(); 4]).unwrap();
+        let expected = [2., -1., 0.25, 7.];
+        let b = s.multiply(&s.k, &expected);
+        let lu = s.elastic_factor(&s.k).unwrap();
+        let x = s.solve(&lu, &s.k, &b).unwrap();
+        assert!(x.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-13));
+        assert!(s.symbolic.get().is_none());
+        std::thread::scope(|scope| {
+            for i in 0..4 {
+                let s = &s;
+                scope.spawn(move || {
+                    let mut values = s.k.clone();
+                    values[0] += i as f64;
+                    for elastic in [true, false] {
+                        if !elastic {
+                            values[1] -= 1.;
+                        }
+                        let load = s.multiply(&values, &expected);
+                        let factor = if elastic {
+                            s.elastic_factor(&values)
+                        } else {
+                            s.factor(&values)
+                        }
+                        .unwrap();
+                        let x = s.solve(&factor, &values, &load).unwrap();
+                        assert!(x.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-13));
+                    }
+                });
+            }
+        });
+        assert!(s.symbolic.get().unwrap().is_ok());
+    }
+
+    #[test]
+    fn terminal_rejection_retains_the_exact_unsymmetric_system() {
+        let mut a = Assembly::default();
+        for i in 0..2 {
+            for j in 0..2 {
+                a.add(
+                    &vec![(i, 1.)],
+                    &vec![(j, 1.)],
+                    if i == j { 3. } else { -1. },
+                    0.,
+                );
+            }
+        }
+        let s = a.finish(&["x".into(), "y".into()]).unwrap();
+        let values = [4., -1., 0.125, 3.];
+        let rhs = [4.25, 5.];
+        let x = vec![1., 2.001];
+        let err = s
+            .check_solution(&values, &rhs, x.clone(), None)
+            .unwrap_err()
+            .context("failed dt");
+        let out = std::env::temp_dir().join(format!("fast-fea-rejection-{}", std::process::id()));
+        std::fs::create_dir(&out).unwrap();
+        let mut status = serde_json::json!({});
+        super::super::write_rejection(&out, 1, &err, &mut status);
+        assert_eq!(status["linear_rejection"], "case-0001.linear.json");
+        let data: serde_json::Value =
+            super::super::read(&out.join("case-0001.linear.json")).unwrap();
+        assert_eq!(data["col_ptr"], serde_json::json!([0, 2, 4]));
+        assert_eq!(data["row_idx"], serde_json::json!([0, 1, 0, 1]));
+        assert_eq!(data["equation"], 0);
+        assert_eq!(data["values"], serde_json::json!(values));
+        assert_eq!(data["rhs"], serde_json::json!(rhs));
+        assert_eq!(data["correction"], serde_json::json!(x));
+        let ax = s.multiply(&values, &x);
+        assert_eq!(data["ax"], ax[0]);
+        assert!((ax[0] - rhs[0]).abs() > data["limit"].as_f64().unwrap());
+        std::fs::remove_dir_all(&out).unwrap();
+        let mut status = serde_json::json!({});
+        super::super::write_rejection(&out, 1, &err, &mut status);
+        assert!(status["linear_rejection_error"].is_string());
+        assert!(status.get("linear_rejection").is_none());
+    }
 
     #[test]
     fn finite_checks_every_lane_and_tail() {
