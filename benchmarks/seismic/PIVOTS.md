@@ -94,7 +94,7 @@ The [comparison gate](measure.py) checks every reporting time, signed joint moti
 
 ## Next measurement
 
-On the larger frame, profile how much time the sparse anchor and pivoted update consume as the number of changing rows grows. Measure whether batching independent small factorizations can reduce submission overhead without hiding a failed pivot. For short motions, measure context and setup costs amortized over repeated records. Use the fastest checked CPU path for each workload and keep the [project pilot gate](../../docs/seismic/roadmap.md#benchmark-protocol) open.
+The [startup and batching study](SETUP.md) measures context overlap, sparse plan reuse and the availability of equal-order factors on concurrent workers. The next experiment should vary how many rows change as yielding spreads through the frame. Use the fastest checked CPU path for each workload and keep the [project pilot gate](../../docs/seismic/roadmap.md#benchmark-protocol) open.
 
 ## Reproduce
 
