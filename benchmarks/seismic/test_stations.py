@@ -6,6 +6,7 @@ import unittest
 
 import stations
 from cases import DOFS
+from measure import HERE
 
 
 class Stations(unittest.TestCase):
@@ -37,8 +38,47 @@ class Stations(unittest.TestCase):
         self.assertEqual(len(model["springs"]), 96)
         for spring in model["springs"]:
             a, b = spring["nodes"]
-            self.assertNotIn(a, ends)
+            self.assertNotIn(a, constraints)
+            self.assertIn(b, ends)
             self.assertEqual(joints[a], joints[b])
             self.assertEqual(constraints[b]["master"], a)
             self.assertEqual(set(constraints[b]["dofs"]), set(DOFS) - {spring["axis"]})
             ends.remove(b)
+
+    def test_station_trials_match_generated_inputs_and_independent_control(self):
+        folder = HERE / "results"
+        trials = (folder / "rows-stations.json").read_bytes()
+        data = json.loads(trials)
+        controls = json.loads((folder / "rows-stations-opensees.json").read_bytes())
+        self.assertEqual(len(controls), 3)
+        model, suite = stations.generate()
+        for c in suite["cases"]:
+            c["input"].update(newton="modified", equilibrium_rtol=1e-12, linear_solver="sparse")
+        for payload, field in [(model, "model_sha256"), (suite, "suite_sha256")]:
+            self.assertEqual(hashlib.sha256(json.dumps(payload).encode()).hexdigest(), data[field])
+        self.assertEqual(data["suite_sha256"], data["cuda_suite_sha256"])
+        for control in controls:
+            self.assertEqual(hashlib.sha256(trials).hexdigest(), control["experiment_sha256"])
+            self.assertEqual(data["reference_sha256"], control["opensees_response_sha256"])
+            self.assertEqual([r["id"] for r in control["opensees"]], data["stations"])
+            self.assertEqual([r["threads"] for r in control["opensees"]], [1, 1, 1])
+            for backend, report in [("cuda", control), ("cpu", control["cpu"])]:
+                self.assertEqual(report["fast_fea"]["processes"], 6)
+                self.assertLess(report["worst"]["normalized_error"], 1.68e-11)
+                self.assertEqual(
+                    report["fast_fea_wall_s"],
+                    [
+                        r["solver_wall_s"]
+                        for r in data["runs"]
+                        if r["build"] == "current" and r["backend"] == backend
+                    ],
+                )
+        for run in data["runs"]:
+            self.assertEqual(run["workers"], 3)
+            self.assertEqual(list(run["stations"]), data["stations"])
+            for station in run["stations"].values():
+                self.assertEqual(station["yielded"], 96)
+                self.assertEqual(station["cutbacks"], 0)
+                if run["backend"] == "cuda":
+                    self.assertLessEqual(station["reduced_rows_max"], station["update_rows"])
+                    self.assertEqual(station["update_rows"], 240)
