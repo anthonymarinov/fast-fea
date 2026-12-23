@@ -1,0 +1,159 @@
+{
+  "experiment_sha256": "43d8af2e11ae191de30c9fd91a1071571e2efde4854a58f447a40e70634be7e4",
+  "archive_response_sha256": "bc0a281c4c089295b23550ad52a81537375b9d2f3133f73266a0b405bcb0bd42",
+  "opensees_response_sha256": "bc0a281c4c089295b23550ad52a81537375b9d2f3133f73266a0b405bcb0bd42",
+  "motions": 3,
+  "workers": 3,
+  "opensees_wall_s": 19.7752843539929,
+  "opensees": [
+    {
+      "id": "clc",
+      "algorithm": "Newton",
+      "wall_s": 18.69099546398502,
+      "model_sha256": "e873ddcf75fd8fc8a2942b9e76290d09421cb78da544e5050d15a8ad07d35529",
+      "suite_sha256": "e06e2d2143653b3ce3631791a3af83136a1e686c512f19359d32c2c13747c2f9",
+      "case_sha256": "05aca21515c8be7a759ece7078c333e9ed0ae16a8384244d3acf4b2ed2f7b4b5",
+      "timing": {
+        "model_s": 0.003495162003673613,
+        "gravity_analyze_s": 0.060054708970710635,
+        "dynamic_analyze_s": 17.449525082367472,
+        "steps": 2201,
+        "dynamic_iterations": 7305,
+        "history_cpu_s": 18.079016612,
+        "history_s": 18.1759981950745
+      },
+      "opensees": "3.8.0",
+      "python": "3.12.12",
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "max_iterations": 30,
+      "system": "UmfPack",
+      "numberer": "RCM",
+      "threads": 1,
+      "mean_cpu_cores": 0.9946643049788165,
+      "response_sha256": "9f45a5d4fba16adb8a09206e256ae09da2c2f8fd92944c301a1c578f4d147d90"
+    },
+    {
+      "id": "ccc",
+      "algorithm": "Newton",
+      "wall_s": 19.77430740406271,
+      "model_sha256": "e873ddcf75fd8fc8a2942b9e76290d09421cb78da544e5050d15a8ad07d35529",
+      "suite_sha256": "399524ee43a21855dd9aedd018ec887c028b723482d08b59aa5ccdefd1186ded",
+      "case_sha256": "cc6a330f427fa912a1056105ac8fb9442ae7ee44e811e245d843ab7df680933b",
+      "timing": {
+        "model_s": 0.0020081819966435432,
+        "gravity_analyze_s": 0.057161733973771334,
+        "dynamic_analyze_s": 18.551705974154174,
+        "steps": 2201,
+        "dynamic_iterations": 7797,
+        "history_cpu_s": 19.177908495,
+        "history_s": 19.274977704975754
+      },
+      "opensees": "3.8.0",
+      "python": "3.12.12",
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "max_iterations": 30,
+      "system": "UmfPack",
+      "numberer": "RCM",
+      "threads": 1,
+      "mean_cpu_cores": 0.9949639780931785,
+      "response_sha256": "d430f65a4a74a7ddc1a8be92faf78d94527d57160d80f23c92dd481b03e16100"
+    },
+    {
+      "id": "tow2",
+      "algorithm": "Newton",
+      "wall_s": 18.82498569006566,
+      "model_sha256": "e873ddcf75fd8fc8a2942b9e76290d09421cb78da544e5050d15a8ad07d35529",
+      "suite_sha256": "9dae27a9123f56c75a0291b102a40e1352c760876f430037a1aa0c4bff89eabd",
+      "case_sha256": "db0b075bcf116a17bae9aa2d2867434c541e42747e9931536deeb93566ac5df6",
+      "timing": {
+        "model_s": 0.002102200989611447,
+        "gravity_analyze_s": 0.06265928701031953,
+        "dynamic_analyze_s": 17.57496824208647,
+        "steps": 2201,
+        "dynamic_iterations": 7381,
+        "history_cpu_s": 18.217735066,
+        "history_s": 18.302400480024517
+      },
+      "opensees": "3.8.0",
+      "python": "3.12.12",
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "max_iterations": 30,
+      "system": "UmfPack",
+      "numberer": "RCM",
+      "threads": 1,
+      "mean_cpu_cores": 0.9953740814426544,
+      "response_sha256": "cf87779a4629a5b056e37264f272a833cdc3bd6d5bd1746dae40401e5c55f4ec"
+    }
+  ],
+  "fast_fea": {
+    "processes": 6,
+    "response_sha256": [
+      "e29d1dc15e00bd0f0f0673bd1714e7cfee68f86b69aeceabd1f39d4da0cacf1e",
+      "a26bf5ee5669a22aff15ff66adc51baa00c819e6c741080d4d1c1a0a403b036c",
+      "5e333b0f98968afe5a7bde3beae5d0bf2e4c9d62d4d1320593d66bd690d8db4c"
+    ]
+  },
+  "fast_fea_wall_s": [
+    2.1412250719731674,
+    2.067476548952982,
+    2.1896477779373527
+  ],
+  "fast_fea_median_wall_s": 2.1412250719731674,
+  "opensees_over_fast_fea": 9.235500094237976,
+  "worst": {
+    "id": "clc",
+    "channel": "h-400-401-1.rotation_rad.0",
+    "normalized_error": 1.6762639975282074e-11
+  }
+}
