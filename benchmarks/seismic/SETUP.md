@@ -62,7 +62,7 @@ The [older CPU LU failure](CORRECTIONS.md#cpu-repeatability) remains unresolved.
 
 ## Refresh the README
 
-To check the committed table and solver fingerprint, run `python3 benchmarks/seismic/refresh.py`. The check needs neither CUDA nor OpenSees. Use `--write` to regenerate only the marked README section from the [current snapshot](results/current.json). A change to the frame solver, kernels or tracked build inputs requires new measurements. The Python test suite also checks that the table matches the snapshot.
+To check the committed table, graph and solver fingerprint, run `python3 benchmarks/seismic/refresh.py`. The check needs neither CUDA nor OpenSees. Use `--write` to regenerate the marked README section and its SVG from the [current snapshot](results/current.json) and [build history](results/history.json). A change to the frame solver, kernels or tracked build inputs requires new measurements. The Python test suite also detects a stale table or graph without rerunning the solver.
 
 For a measured update on Linux, keep the previous CUDA release binary at a separate path in `OLD`. Both builds must support the two selected solvers. Use the [CUDA build setup](../../README.md#run-a-solve). The eleven-motion reference can be reused across measured builds. Generate it once with the [OpenSees environment](README.md#verification-and-timing) if needed.
 
@@ -72,7 +72,7 @@ cargo build --release --locked --features cuda
   --cuda-only --cuda-solver sparse --repeat 1 --out runs/pulse-reference
 ```
 
-From the repository root, supply a new output directory and the actual hardware description. Set `FRAME_CPUS` to a suitable CPU list for single motions if CPUs 0–7 are unavailable. The OpenSees columns remain the historical controls on the original Ryzen workstation.
+From the repository root, supply a new output directory and the actual hardware description. Reuse exactly the same hardware description on each run of the same host. The graph keeps a separate series for each description and shows the latest host. Set `FRAME_LABEL` to an optional short name of up to 12 characters. The default is the first seven characters of the executable hash. A rerun of the latest build on the same hardware replaces its point. A new build appends a point. All sessions retain the same 12-story recorded input. Set `FRAME_CPUS` to a suitable CPU list for single motions if CPUs 0–7 are unavailable. The OpenSees columns remain the historical controls on the original Ryzen workstation.
 
 ```sh
 benchmarks/seismic/refresh.sh "$OLD" runs/pulse-reference/reference.json \
@@ -81,4 +81,4 @@ python3 benchmarks/seismic/refresh.py
 python3 -m unittest discover -s benchmarks/seismic
 ```
 
-The [runner](refresh.sh) builds with the lockfile, rotates both builds and both methods for five repeats, and profiles single motions separately. [Publication](refresh.py) checks the source fingerprint, executable hashes, models, input suites, output digests, solver settings, worker counts and timing pairs before writing the snapshot and README. Commit those two files together. A changed numerical digest requires independent [single-motion](PIVOTS.md#reproduce) and [suite](FORCES.md#reproduce) comparisons and review of the reference data before publication. Do not replace a failed or incomplete motion with a shorter run.
+The [runner](refresh.sh) builds with the lockfile, rotates both builds and both methods for five repeats, and profiles single motions separately. [Publication](refresh.py) checks the source fingerprint, executable hashes, models, input suites, output digests, solver settings, worker counts and timing pairs before publication. Commit the root README, `results/current.json`, `results/history.json` and `results/ridgecrest-history.svg` together. A changed numerical digest requires independent [single-motion](PIVOTS.md#reproduce) and [suite](FORCES.md#reproduce) comparisons and review of the reference data before publication. Do not replace a failed or incomplete motion with a shorter run.

@@ -7,6 +7,7 @@ import statistics
 from datetime import date
 from pathlib import Path
 
+import trend
 from measure import HERE, ROOT, require
 from opensees_compare import read, save
 from suite_profile import digest, response_hash, verify_trials
@@ -286,6 +287,10 @@ def render(report):
             "|---|---:|---:|---:|",
             *rows,
             "",
+            "![Median elapsed seconds on the 12-story Ridgecrest frame. CPU and hybrid CUDA by measured build.](benchmarks/seismic/results/ridgecrest-history.svg)",
+            "",
+            "Each point represents a measured build on the same workstation. On the original workstation, **Elastic CPU** marks the switch from LU to the elastic Cholesky anchor. Builds are equally spaced, including those measured on the same day. [Raw trials and build hashes](benchmarks/seismic/results/history.json) · [Methods and three-station test](benchmarks/seismic/ROWS.md)",
+            "",
             "The December 2026 OpenSees 3.8.0 controls used Newton and UmfPack on a Ryzen 7 3700X. Single motions averaged about one busy core with eight available. Each row has one OpenSees timing except the three-pulse case, which has three. Concurrent suites used one OpenSees process or one Fast-FEA worker per motion.",
             "",
             "Fast-FEA used modified Newton with `elastic_condensed` on CPU or `sparse` on CUDA. The comparison with OpenSees includes algorithm and implementation differences. Independent verification runs outside the timer.",
@@ -318,7 +323,11 @@ def main():
     )
     parser.add_argument("--machine", help="CPU and GPU for a new snapshot")
     parser.add_argument("--binary", type=Path, help="Current release executable for --collect")
+    parser.add_argument(
+        "--label", help="Short chart label for the new build (defaults to its binary hash)"
+    )
     args = parser.parse_args()
+    require(not args.label or args.collect, "--label only applies to a measured update")
     require(
         bool(args.collect) == bool(args.machine) == bool(args.binary),
         "supply --machine and --binary with --collect",
@@ -328,13 +337,22 @@ def main():
         report["source_sha256"] == source_digest(),
         "solver changed, rerun benchmarks/seismic/refresh.sh",
     )
+    if args.label:
+        report["label"] = args.label
+    history = read(trend.HISTORY)
+    if args.collect:
+        history = trend.update(history, report)
+    chart = trend.render(history, report)
     original = README.read_text()
     updated = replace_block(original, render(report))
     if args.collect:
         save(SNAPSHOT, report)
+        save(trend.HISTORY, history)
     if args.collect or args.write:
+        trend.CHART.write_text(chart)
         README.write_text(updated)
     else:
+        require(trend.CHART.read_text() == chart, "stale earthquake chart, run refresh.py --write")
         require(original == updated, "stale earthquake benchmarks, run refresh.py --write")
 
 

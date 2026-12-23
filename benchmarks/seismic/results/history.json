@@ -1,0 +1,130 @@
+[
+  {
+    "date": "2026-12-18",
+    "label": "Baseline",
+    "machine": "a Ryzen 7 3700X and GeForce RTX 5060 Ti",
+    "binary_sha256": "b2924451d2d7b83fadaa9503cca75a887b51ce18c31c195dbb5f1db5307bbadc",
+    "experiment_sha256": "a79e265106c18e21541c595019e0c687dae71ac152c937e204a47900bc524e6d",
+    "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+    "reference_sha256": "734254c25644de6333e9e65d7d08c1379a8d47ac03eca26ed32735eb2d3e589e",
+    "cpu_solver": "condensed",
+    "cpu_s": [
+      6.231086221989244,
+      6.352730544982478,
+      6.2206327830208465
+    ],
+    "cuda_s": [
+      2.7234018930466846,
+      2.722362886997871,
+      2.779964966000989
+    ]
+  },
+  {
+    "date": "2026-12-18",
+    "label": "Graphs",
+    "machine": "a Ryzen 7 3700X and GeForce RTX 5060 Ti",
+    "binary_sha256": "59801876d22b8e8f45ab60bf7b44770198a963102da2333649d53b062056b130",
+    "experiment_sha256": "a79e265106c18e21541c595019e0c687dae71ac152c937e204a47900bc524e6d",
+    "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+    "reference_sha256": "734254c25644de6333e9e65d7d08c1379a8d47ac03eca26ed32735eb2d3e589e",
+    "cpu_solver": "condensed",
+    "cpu_s": [
+      6.233908641966991,
+      6.153391359956004,
+      6.195263716974296
+    ],
+    "cuda_s": [
+      2.553297161939554,
+      2.444561536074616,
+      2.556694718077779
+    ]
+  },
+  {
+    "date": "2026-12-18",
+    "label": "Forces",
+    "machine": "a Ryzen 7 3700X and GeForce RTX 5060 Ti",
+    "binary_sha256": "55b4684d5e6d2a6783f787933426b5664660ba741a6540f9822df7901c636dc5",
+    "experiment_sha256": "cfc124945e757b29fcae5413c1cab23073893a6fed985499f8a50bb3b4aced67",
+    "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+    "reference_sha256": "734254c25644de6333e9e65d7d08c1379a8d47ac03eca26ed32735eb2d3e589e",
+    "cpu_solver": "condensed",
+    "cpu_s": [
+      6.044552123988979,
+      5.888334075920284,
+      5.9590514219598845
+    ],
+    "cuda_s": [
+      2.3271688940003514,
+      2.2299974620109424,
+      2.3140107210492715
+    ]
+  },
+  {
+    "date": "2026-12-21",
+    "label": "Elastic CPU",
+    "machine": "a Ryzen 7 3700X and GeForce RTX 5060 Ti",
+    "binary_sha256": "9ca7f0f000038b7c8bb81214f68b52eeac6358158793f0d5d55958ff6c4a4efc",
+    "experiment_sha256": "ede99e855200ed74c7e763173d77de46b266a03bf86797bedba0b6024bfd0b8f",
+    "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+    "reference_sha256": "734254c25644de6333e9e65d7d08c1379a8d47ac03eca26ed32735eb2d3e589e",
+    "cpu_solver": "elastic_condensed",
+    "cpu_s": [
+      2.1986547210253775,
+      2.271054851007648,
+      2.21747726702597
+    ],
+    "cuda_s": [
+      2.1700333759654313,
+      2.042844305979088,
+      2.1020413329824805
+    ]
+  },
+  {
+    "date": "2026-12-23",
+    "label": "Startup",
+    "machine": "a Ryzen 7 3700X and GeForce RTX 5060 Ti",
+    "binary_sha256": "67e0a66f5f31722552ee79c6237394145d49764edb9d56a3648760c7ea28710f",
+    "experiment_sha256": "45469e09d51a96a7786f400f9f9cfba2152ec8c21f33751174597ff0c0ed452a",
+    "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+    "reference_sha256": "734254c25644de6333e9e65d7d08c1379a8d47ac03eca26ed32735eb2d3e589e",
+    "cpu_solver": "elastic_condensed",
+    "cpu_s": [
+      2.2460655289469287,
+      2.224184171995148,
+      2.239281803020276,
+      2.288923825020902,
+      2.2259805590147153
+    ],
+    "cuda_s": [
+      1.8633172300178558,
+      1.8370672239689156,
+      1.9586019400740042,
+      1.9646798790199682,
+      1.9913528509205207
+    ]
+  },
+  {
+    "date": "2026-12-23",
+    "label": "Row groups",
+    "machine": "a Ryzen 7 3700X and GeForce RTX 5060 Ti",
+    "binary_sha256": "6c6dc8aba60d588ad425c0f08dbd6365a777aeffaab0e4a035ba9854114da0f3",
+    "experiment_sha256": "93e90a8e676fc154e74246fca41c4b707bfaf236de927eb75b664028072558c9",
+    "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+    "reference_sha256": "734254c25644de6333e9e65d7d08c1379a8d47ac03eca26ed32735eb2d3e589e",
+    "cpu_solver": "elastic_condensed",
+    "cpu_s": [
+      2.1268179900944233,
+      2.110107961925678,
+      2.132399237016216,
+      2.113237709039822,
+      2.112239109002985
+    ],
+    "cuda_s": [
+      1.905650962027721,
+      1.8054521309677511,
+      1.8775291499914601,
+      1.8743238509632647,
+      1.9171412830473855
+    ]
+  }
+]

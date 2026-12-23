@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import refresh
+import trend
 
 
 class Publication(unittest.TestCase):
@@ -16,13 +17,19 @@ class Publication(unittest.TestCase):
     def test_readme_agrees_with_checked_snapshot(self):
         text = refresh.README.read_text()
         self.assertEqual(refresh.replace_block(text, refresh.render(self.report)), text)
+        self.assertEqual(
+            trend.CHART.read_text(), trend.render(refresh.read(trend.HISTORY), self.report)
+        )
 
     def test_write_only_replaces_the_marked_region(self):
         with tempfile.TemporaryDirectory() as tmp:
             readme = Path(tmp) / "README.md"
             readme.write_text(f"before\n{refresh.START}stale{refresh.END}\nafter\n")
+            chart = Path(tmp) / "chart.svg"
+            chart.write_text(trend.CHART.read_text())
             with (
                 patch.object(refresh, "README", readme),
+                patch.object(trend, "CHART", chart),
                 patch.object(refresh, "source_digest", return_value=self.report["source_sha256"]),
                 patch.object(sys, "argv", ["refresh.py"]),
             ):
@@ -32,6 +39,9 @@ class Publication(unittest.TestCase):
                 self.assertEqual(
                     readme.read_text(), f"before\n{refresh.render(self.report)}\nafter\n"
                 )
+                sys.argv.pop()
+                chart.write_text("stale")
+                self.assertRaisesRegex(ValueError, "stale earthquake chart", refresh.main)
                 with patch.object(refresh, "source_digest", return_value="changed"):
                     self.assertRaisesRegex(ValueError, "solver changed", refresh.main)
 

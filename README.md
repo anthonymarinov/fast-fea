@@ -31,12 +31,16 @@ Times are seconds from launch to exit, including gravity and history output. Fas
 
 | Frame and motion | OpenSees CPU | Fast-FEA CPU | Fast-FEA hybrid CUDA |
 |---|---:|---:|---:|
-| 5 stories, Ridgecrest | 12.54 | **0.153** | 0.824 |
-| 12 stories, three pulses | 46.83 | **0.365** | 0.653 |
-| 12 stories, Ridgecrest | 309.57 | 2.239 | **1.959** |
-| 48 stories, one pulse | 181.32 | 2.307 | **1.446** |
-| 4 × 48-story motions | 193.07 | 3.441 | **1.705** |
-| 11 × 12-story motions | 74.53 | **0.770** | 0.873 |
+| 5 stories, Ridgecrest | 12.54 | **0.144** | 0.816 |
+| 12 stories, three pulses | 46.83 | **0.350** | 0.641 |
+| 12 stories, Ridgecrest | 309.57 | 2.113 | **1.878** |
+| 48 stories, one pulse | 181.32 | 2.277 | **1.426** |
+| 4 × 48-story motions | 193.07 | 3.431 | **1.661** |
+| 11 × 12-story motions | 74.53 | **0.677** | 0.865 |
+
+![Median elapsed seconds on the 12-story Ridgecrest frame. CPU and hybrid CUDA by measured build.](benchmarks/seismic/results/ridgecrest-history.svg)
+
+Each point represents a measured build on the same workstation. On the original workstation, **Elastic CPU** marks the switch from LU to the elastic Cholesky anchor. Builds are equally spaced, including those measured on the same day. [Raw trials and build hashes](benchmarks/seismic/results/history.json) · [Methods and three-station test](benchmarks/seismic/ROWS.md)
 
 The December 2026 OpenSees 3.8.0 controls used Newton and UmfPack on a Ryzen 7 3700X. Single motions averaged about one busy core with eight available. Each row has one OpenSees timing except the three-pulse case, which has three. Concurrent suites used one OpenSees process or one Fast-FEA worker per motion.
 
