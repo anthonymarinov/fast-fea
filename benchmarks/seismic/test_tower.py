@@ -170,3 +170,51 @@ class Records(unittest.TestCase):
             else:
                 self.assertEqual(v["ground_xy_m_s2"], xy)
             self.assertEqual((len(v["ground_xy_m_s2"]) - 1) * v["dt_s"], 2 * step)
+
+
+class PublishedTower(unittest.TestCase):
+    def setUp(self):
+        import tower_results
+
+        self.results = tower_results
+        self.report = json.loads(tower_results.RESULT.read_bytes())
+
+    def test_audits_and_chart_match_the_generated_model(self):
+        import hashlib
+
+        from parallel import fingerprint
+
+        self.results.verify(self.report)
+        model, _ = tower.generate()
+        self.assertEqual(
+            hashlib.sha256(json.dumps(model).encode()).hexdigest(),
+            self.report["giant"]["model_sha256"],
+        )
+        self.assertEqual(fingerprint(model), self.report["modes"][-1]["model_hash"])
+        self.assertEqual(
+            self.results.CHART.read_text(), self.results.chart(self.report["giant"]["response"])
+        )
+        self.assertNotIn("opensees", self.report["giant"])
+        self.assertNotIn("comparison", self.report["giant"]["cpu"])
+        self.assertEqual(self.report["giant"]["response"]["yielded"], 560)
+        self.assertGreater(self.report["peak"]["response"]["yielded"], 0)
+
+    def test_refuse_incomplete_or_mislabelled_evidence(self):
+        import copy
+
+        for keys, value in [
+            (("peak", "cuda", "comparison", "reference"), "CPU"),
+            (("giant", "cpu", "audit", "moment_nm"), 0.1),
+            (("giant", "cuda", "model_sha256"), "unrelated"),
+            (("queue", "queued", "cases", 0, "response_sha256"), "different"),
+            (("frame", "events", 0, "steps"), 2),
+            (("cape_5ms", "opensees", "timing", "steps"), 3600),
+            (("peak", "opensees", "wall_s"), -1),
+        ]:
+            bad = copy.deepcopy(self.report)
+            current = bad
+            for key in keys[:-1]:
+                current = current[key]
+            current[keys[-1]] = value
+            with self.subTest(keys=keys), self.assertRaises(ValueError):
+                self.results.readme(bad)

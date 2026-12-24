@@ -61,9 +61,9 @@ def response_hash(record):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def verify_trials(experiment, data, cases, workers, backend):
+def verify_trials(experiment, data, cases, workers, backend, *, builds=("baseline", "current")):
     paths = []
-    for build in ("baseline", "current"):
+    for build in builds:
         prefix = "baseline-" if build == "baseline" else ""
         trials = [
             r

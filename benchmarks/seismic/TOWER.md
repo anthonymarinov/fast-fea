@@ -56,7 +56,7 @@ The [HB-Risk FEMA P-695 far-field collection](https://sp3risk.com/ground-motion-
 
 The eleven distinct events are Northridge, Düzce, Hector Mine, Kobe, Kocaeli, Landers, Loma Prieta, Superstition Hills, Cape Mendocino, San Fernando and Friuli. Component codes, station paths and time grids are in [PAIRS](events.py). The [2017 PEER tall building guidelines, Chapter 6](https://peer.berkeley.edu/sites/default/files/final_tbi_report_10.9.2017_0.pdf#page=93) discuss at least eleven pairs **per target spectrum** for maximum considered shaking. This collection exercises workload diversity. No site hazard, spectrum matching or compliance evaluation was performed.
 
-OpenSees failed to converge on Cape Mendocino at step 276 (5.52 s) on its 20 ms grid. We retained that failure and added interpolated midpoints on both 20 ms records, Cape Mendocino and Landers, for every solver. All other records retained their 5 or 10 ms spacing. A further **5 ms** Cape Mendocino replay passed against OpenSees. Relative to 10 ms, peak drift rose 0.27% and peak base shear rose 0.78%. Agreement at one step size cannot bound integration error.
+OpenSees failed to converge on Cape Mendocino at step 276 (5.52 s) on its 20 ms grid. Its displacement increment norm was 0.00227376 after 30 iterations. We added interpolated midpoints on both 20 ms records, Cape Mendocino and Landers, for every solver. All other records retained their 5 or 10 ms spacing. A further **5 ms** Cape Mendocino replay passed against OpenSees. Relative to 10 ms, peak drift rose 0.27% and peak base shear rose 0.78%. Agreement at one step size cannot bound integration error.
 
 ### Validation and resource limits
 
