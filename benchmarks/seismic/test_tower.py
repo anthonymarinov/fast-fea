@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import events
+import residual_benchmark as profiles
 import tower
 import tower_audit
 from measure import ROOT
@@ -173,6 +174,13 @@ class Records(unittest.TestCase):
 
 
 class PublishedTower(unittest.TestCase):
+    def test_tower_window_uses_both_components_and_a_new_start(self):
+        xy = [[i, -i] for i in range(3000)]
+        suite = {"cases": [{"input": {"dt_s": 0.01, "ground_xy_m_s2": xy}}]}
+        data = profiles.segment(suite)["cases"][0]["input"]
+        self.assertEqual(data["ground_xy_m_s2"], [[0, 0]] + xy[431:631])
+        self.assertNotIn("profile", suite["cases"][0]["input"])
+
     def setUp(self):
         import tower_results
 
@@ -198,6 +206,24 @@ class PublishedTower(unittest.TestCase):
         self.assertNotIn("comparison", self.report["giant"]["cpu"])
         self.assertEqual(self.report["giant"]["response"]["yielded"], 560)
         self.assertGreater(self.report["peak"]["response"]["yielded"], 0)
+
+    def test_profile_rejects_missing_device_work_and_changed_builds(self):
+        import copy
+
+        old = json.loads(profiles.ARCHIVE.read_bytes())
+        data = json.loads(profiles.RESULT.read_bytes())
+        profiles.verify(data, old, self.report)
+        for field, value in [
+            ("device_evaluations", 0),
+            ("binary_sha256", "wrong"),
+            ("wall_s", 0),
+            ("response_sha256", "changed"),
+            ("suite_sha256", "wrong"),
+        ]:
+            broken = copy.deepcopy(data)
+            broken["after"][0][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                profiles.verify(broken, old, self.report)
 
     def test_refuse_incomplete_or_mislabelled_evidence(self):
         import copy

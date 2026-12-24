@@ -1,6 +1,6 @@
 # Structural response histories
 
-For the largest example, see the [101,150-equation tower, eleven recorded earthquakes and independent checks](TOWER.md).
+Start with the [101,150-equation tower](TOWER.md), [current CUDA measurements](EQUILIBRIUM.md) or the [shake-table and cyclic-column comparisons](SHAKE_TABLE.md). The examples reproduce numerical histories. The experimental comparisons identify substantial limitations in simple structural models.
 
 The quickest check is a three-story steel frame shaken in two directions at once. Its 27 columns include P–Δ effects. Twelve beam-end springs yield and unload. The frames are synthetic and use SI units. A separate five-story frame uses a [recorded Ridgecrest ground motion](ACTIVE_ROWS.md#recorded-motion-and-independent-checks). The examples test numerical agreement with OpenSees. They have no project calibration or design approval.
 

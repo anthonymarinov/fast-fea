@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="970" height="454" viewBox="0 0 970 454" role="img" aria-labelledby="title desc">
 <title id="title">Frame size · four motions. Elapsed seconds on a logarithmic scale.</title>
-<desc id="desc">462 eq. (3 stories), CPU 0.029 s, hybrid CUDA 0.479 s, OpenSees CPU 2.725 s. 924 eq. (6 stories), CPU 0.089 s, hybrid CUDA 0.452 s, OpenSees CPU 7.069 s. 1,848 eq. (12 stories), CPU 0.176 s, hybrid CUDA 0.509 s, OpenSees CPU 16.768 s. 3,696 eq. (24 stories), CPU 0.551 s, hybrid CUDA 0.612 s, OpenSees CPU 35.780 s. 7,392 eq. (48 stories), CPU 1.752 s, hybrid CUDA 1.093 s, OpenSees CPU 75.544 s</desc>
+<desc id="desc">462 eq. (3 stories), CPU 0.028 s, hybrid CUDA 0.460 s, OpenSees CPU 2.725 s. 924 eq. (6 stories), CPU 0.069 s, hybrid CUDA 0.471 s, OpenSees CPU 7.069 s. 1,848 eq. (12 stories), CPU 0.175 s, hybrid CUDA 0.512 s, OpenSees CPU 16.768 s. 3,696 eq. (24 stories), CPU 0.552 s, hybrid CUDA 0.618 s, OpenSees CPU 35.780 s. 7,392 eq. (48 stories), CPU 1.764 s, hybrid CUDA 1.120 s, OpenSees CPU 75.544 s</desc>
 <rect width="970" height="454" rx="12" fill="#f7fafc"/>
 <g font-family="DejaVu Sans,Arial,sans-serif" font-size="15" fill="#152a43">
 <text x="29" y="34" font-size="22" font-weight="bold">Frame size · four motions</text>
@@ -14,55 +14,55 @@
 <path d="M762 29h32" stroke="#087357" stroke-width="3"/>
 <path d="M778 23l6 6 -6 6 -6 -6Z" fill="#087357"/>
 <text x="802" y="35" font-weight="bold">OpenSees CPU</text>
-<path d="M69 352.28H930" stroke="#d4e0e9"/>
-<text x="55" y="357.28" text-anchor="end" fill="#455c72">0.01</text>
-<path d="M69 324.32H930" stroke="#d4e0e9"/>
-<text x="55" y="329.32" text-anchor="end" fill="#455c72">0.03</text>
-<path d="M69 293.68H930" stroke="#d4e0e9"/>
-<text x="55" y="298.68" text-anchor="end" fill="#455c72">0.1</text>
-<path d="M69 265.72H930" stroke="#d4e0e9"/>
-<text x="55" y="270.72" text-anchor="end" fill="#455c72">0.3</text>
-<path d="M69 235.07H930" stroke="#d4e0e9"/>
-<text x="55" y="240.07" text-anchor="end" fill="#455c72">1</text>
-<path d="M69 207.11H930" stroke="#d4e0e9"/>
-<text x="55" y="212.11" text-anchor="end" fill="#455c72">3</text>
-<path d="M69 176.47H930" stroke="#d4e0e9"/>
-<text x="55" y="181.47" text-anchor="end" fill="#455c72">10</text>
-<path d="M69 148.51H930" stroke="#d4e0e9"/>
-<text x="55" y="153.51" text-anchor="end" fill="#455c72">30</text>
-<path d="M69 117.86H930" stroke="#d4e0e9"/>
-<text x="55" y="122.86" text-anchor="end" fill="#455c72">100</text>
-<polyline points="100.0,325.0 297.5,296.74 495.0,279.32 692.5,250.26 890.0,220.79" fill="none" stroke="#006499" stroke-width="3.5" stroke-linejoin="round"/>
-<polyline points="100.0,253.79 297.5,255.29 495.0,252.27 692.5,247.55 890.0,232.8" fill="none" stroke="#b54214" stroke-width="3.5" stroke-linejoin="round"/>
-<polyline points="100.0,209.56 297.5,185.3 495.0,163.31 692.5,144.02 890.0,125.0" fill="none" stroke="#087357" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M69 351.4H930" stroke="#d4e0e9"/>
+<text x="55" y="356.4" text-anchor="end" fill="#455c72">0.01</text>
+<path d="M69 323.54H930" stroke="#d4e0e9"/>
+<text x="55" y="328.54" text-anchor="end" fill="#455c72">0.03</text>
+<path d="M69 293.02H930" stroke="#d4e0e9"/>
+<text x="55" y="298.02" text-anchor="end" fill="#455c72">0.1</text>
+<path d="M69 265.17H930" stroke="#d4e0e9"/>
+<text x="55" y="270.17" text-anchor="end" fill="#455c72">0.3</text>
+<path d="M69 234.64H930" stroke="#d4e0e9"/>
+<text x="55" y="239.64" text-anchor="end" fill="#455c72">1</text>
+<path d="M69 206.79H930" stroke="#d4e0e9"/>
+<text x="55" y="211.79" text-anchor="end" fill="#455c72">3</text>
+<path d="M69 176.27H930" stroke="#d4e0e9"/>
+<text x="55" y="181.27" text-anchor="end" fill="#455c72">10</text>
+<path d="M69 148.41H930" stroke="#d4e0e9"/>
+<text x="55" y="153.41" text-anchor="end" fill="#455c72">30</text>
+<path d="M69 117.89H930" stroke="#d4e0e9"/>
+<text x="55" y="122.89" text-anchor="end" fill="#455c72">100</text>
+<polyline points="100.0,325.0 297.5,302.3 495.0,278.89 692.5,249.69 890.0,220.25" fill="none" stroke="#006499" stroke-width="3.5" stroke-linejoin="round"/>
+<polyline points="100.0,254.35 297.5,253.76 495.0,251.59 692.5,246.85 890.0,231.77" fill="none" stroke="#b54214" stroke-width="3.5" stroke-linejoin="round"/>
+<polyline points="100.0,209.23 297.5,185.06 495.0,163.16 692.5,143.95 890.0,125.0" fill="none" stroke="#087357" stroke-width="3.5" stroke-linejoin="round"/>
 <circle cx="100.0" cy="325.0" r="4.5" fill="#006499"/>
-<text x="100.0" y="351" fill="#006499" text-anchor="middle" font-weight="bold">0.029</text>
-<circle cx="297.5" cy="296.74" r="4.5" fill="#006499"/>
-<text x="297.5" y="322.74" fill="#006499" text-anchor="middle" font-weight="bold">0.089</text>
-<circle cx="495.0" cy="279.32" r="4.5" fill="#006499"/>
-<text x="495.0" y="305.32" fill="#006499" text-anchor="middle" font-weight="bold">0.176</text>
-<circle cx="692.5" cy="250.26" r="4.5" fill="#006499"/>
-<text x="692.5" y="276.26" fill="#006499" text-anchor="middle" font-weight="bold">0.551</text>
-<circle cx="890.0" cy="220.79" r="4.5" fill="#006499"/>
-<text x="890.0" y="205.79" fill="#006499" text-anchor="middle" font-weight="bold">1.752</text>
-<rect x="96" y="249.79" width="8" height="8" fill="#b54214"/>
-<text x="100.0" y="238.79" fill="#b54214" text-anchor="middle" font-weight="bold">0.479</text>
-<rect x="293.5" y="251.29" width="8" height="8" fill="#b54214"/>
-<text x="297.5" y="240.29" fill="#b54214" text-anchor="middle" font-weight="bold">0.452</text>
-<rect x="491" y="248.27" width="8" height="8" fill="#b54214"/>
-<text x="495.0" y="237.27" fill="#b54214" text-anchor="middle" font-weight="bold">0.509</text>
-<rect x="688.5" y="243.55" width="8" height="8" fill="#b54214"/>
-<text x="692.5" y="232.55" fill="#b54214" text-anchor="middle" font-weight="bold">0.612</text>
-<rect x="886" y="228.8" width="8" height="8" fill="#b54214"/>
-<text x="890.0" y="258.8" fill="#b54214" text-anchor="middle" font-weight="bold">1.093</text>
-<path d="M100.0 203.56l6 6 -6 6 -6 -6Z" fill="#087357"/>
-<text x="100.0" y="194.56" fill="#087357" text-anchor="middle" font-weight="bold">2.725</text>
-<path d="M297.5 179.3l6 6 -6 6 -6 -6Z" fill="#087357"/>
-<text x="297.5" y="170.3" fill="#087357" text-anchor="middle" font-weight="bold">7.069</text>
-<path d="M495.0 157.31l6 6 -6 6 -6 -6Z" fill="#087357"/>
-<text x="495.0" y="148.31" fill="#087357" text-anchor="middle" font-weight="bold">16.768</text>
-<path d="M692.5 138.02l6 6 -6 6 -6 -6Z" fill="#087357"/>
-<text x="692.5" y="129.02" fill="#087357" text-anchor="middle" font-weight="bold">35.780</text>
+<text x="100.0" y="351" fill="#006499" text-anchor="middle" font-weight="bold">0.028</text>
+<circle cx="297.5" cy="302.3" r="4.5" fill="#006499"/>
+<text x="297.5" y="328.3" fill="#006499" text-anchor="middle" font-weight="bold">0.069</text>
+<circle cx="495.0" cy="278.89" r="4.5" fill="#006499"/>
+<text x="495.0" y="304.89" fill="#006499" text-anchor="middle" font-weight="bold">0.175</text>
+<circle cx="692.5" cy="249.69" r="4.5" fill="#006499"/>
+<text x="692.5" y="275.69" fill="#006499" text-anchor="middle" font-weight="bold">0.552</text>
+<circle cx="890.0" cy="220.25" r="4.5" fill="#006499"/>
+<text x="890.0" y="205.25" fill="#006499" text-anchor="middle" font-weight="bold">1.764</text>
+<rect x="96" y="250.35" width="8" height="8" fill="#b54214"/>
+<text x="100.0" y="239.35" fill="#b54214" text-anchor="middle" font-weight="bold">0.460</text>
+<rect x="293.5" y="249.76" width="8" height="8" fill="#b54214"/>
+<text x="297.5" y="238.76" fill="#b54214" text-anchor="middle" font-weight="bold">0.471</text>
+<rect x="491" y="247.59" width="8" height="8" fill="#b54214"/>
+<text x="495.0" y="236.59" fill="#b54214" text-anchor="middle" font-weight="bold">0.512</text>
+<rect x="688.5" y="242.85" width="8" height="8" fill="#b54214"/>
+<text x="692.5" y="231.85" fill="#b54214" text-anchor="middle" font-weight="bold">0.618</text>
+<rect x="886" y="227.77" width="8" height="8" fill="#b54214"/>
+<text x="890.0" y="257.77" fill="#b54214" text-anchor="middle" font-weight="bold">1.120</text>
+<path d="M100.0 203.23l6 6 -6 6 -6 -6Z" fill="#087357"/>
+<text x="100.0" y="194.23" fill="#087357" text-anchor="middle" font-weight="bold">2.725</text>
+<path d="M297.5 179.06l6 6 -6 6 -6 -6Z" fill="#087357"/>
+<text x="297.5" y="170.06" fill="#087357" text-anchor="middle" font-weight="bold">7.069</text>
+<path d="M495.0 157.16l6 6 -6 6 -6 -6Z" fill="#087357"/>
+<text x="495.0" y="148.16" fill="#087357" text-anchor="middle" font-weight="bold">16.768</text>
+<path d="M692.5 137.95l6 6 -6 6 -6 -6Z" fill="#087357"/>
+<text x="692.5" y="128.95" fill="#087357" text-anchor="middle" font-weight="bold">35.780</text>
 <path d="M890.0 119l6 6 -6 6 -6 -6Z" fill="#087357"/>
 <text x="890.0" y="110" fill="#087357" text-anchor="middle" font-weight="bold">75.544</text>
 <text x="100.0" y="395" text-anchor="middle" font-weight="bold">462 eq.</text>
