@@ -1,0 +1,55 @@
+[
+  {
+    "trial": "baseline-cuda-modified-0",
+    "response_sha256": "a26bf5ee5669a22aff15ff66adc51baa00c819e6c741080d4d1c1a0a403b036c",
+    "kernel_ns": 1013024377,
+    "counts_and_ns": {
+      "frame_project": [
+        10780,
+        171465768
+      ],
+      "getrf_pivot": [
+        3968,
+        606386284
+      ]
+    }
+  },
+  {
+    "trial": "current-cuda-modified-0",
+    "response_sha256": "a26bf5ee5669a22aff15ff66adc51baa00c819e6c741080d4d1c1a0a403b036c",
+    "kernel_ns": 912126322,
+    "counts_and_ns": {
+      "frame_project": [
+        6812,
+        47954164
+      ],
+      "frame_project_short": [
+        3968,
+        19135507
+      ],
+      "getrf_pivot": [
+        3968,
+        609077983
+      ]
+    }
+  },
+  {
+    "trial": "current-cuda-initial_stress-0",
+    "response_sha256": "8dd7009ca081bc3fe2a706f569600c46bb1d80f08c22831df9a3bb881245a8bb",
+    "kernel_ns": 351418868,
+    "counts_and_ns": {
+      "frame_project": [
+        6074,
+        24868287
+      ],
+      "frame_project_short": [
+        2813,
+        8951593
+      ],
+      "getrf_pivot": [
+        2813,
+        157457003
+      ]
+    }
+  }
+]

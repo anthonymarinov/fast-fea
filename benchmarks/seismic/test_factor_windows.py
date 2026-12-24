@@ -30,6 +30,20 @@ class FactorWindows(unittest.TestCase):
         self.assertEqual(r["possible_peers"][5][1], 0)
         self.assertEqual(r["possible_peers"][10], {1: 3, 3: 0, 7: 0, 10: 0})
 
+    def test_short_and_warp_projections_share_a_trace(self):
+        self.db.execute("INSERT INTO StringIds VALUES (3, 'frame_project_short')")
+        self.db.execute(
+            "UPDATE CUPTI_ACTIVITY_KIND_KERNEL SET shortName=3, gridX=2 WHERE streamId=3 AND shortName=1"
+        )
+        self.db.execute(
+            "UPDATE CUPTI_ACTIVITY_KIND_KERNEL SET gridX=33 WHERE streamId=3 AND shortName=2"
+        )
+        self.assertEqual(analyze(self.db, 3, 4)["rank_counts"], {6: 3, 33: 1})
+        self.db.execute(
+            "UPDATE CUPTI_ACTIVITY_KIND_KERNEL SET gridX=32 WHERE streamId=3 AND shortName=2"
+        )
+        self.assertRaisesRegex(ValueError, "GETRF", analyze, self.db, 3, 4)
+
     def test_mismatched_activity(self):
         self.assertRaisesRegex(ValueError, "incomplete", analyze, self.db, 3, 5)
         self.db.execute("UPDATE CUPTI_ACTIVITY_KIND_KERNEL SET gridX=12 WHERE shortName=2")
