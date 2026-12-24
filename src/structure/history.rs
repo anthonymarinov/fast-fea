@@ -4,7 +4,7 @@ mod restart;
 use super::{
     checkpoint::Checkpoint,
     condensed::Condensed,
-    linear::{dot, scatter, Factor, Forces, System},
+    linear::{dot, scatter, Factor, Forces, Sum, System},
     model::{lookup, Model, Nodal, ShearMember, Six},
 };
 use anyhow::{ensure, Context, Result};
@@ -41,6 +41,7 @@ struct Profile {
     residual_evaluations: usize,
     initial_stress_fallbacks: usize,
     compensated_evaluations: usize,
+    refined_evaluations: usize,
     #[cfg(feature = "cuda")]
     early_launch_s: f64,
     assemble_s: f64,
@@ -546,12 +547,17 @@ impl<'a> Integrator<'a> {
         let mut previous_residual = 0.;
         let mut method = self.newton;
         let mut compensate = false;
+        // Small corrections can fall below one ulp of a floor displacement.
+        // Retain the low part of a difficult iterate until this attempt ends.
+        let mut low: Option<Vec<[f64; 2]>> = None;
         for corrections in 0..=limit {
             let start = self.profile.as_ref().map(|_| Instant::now());
             // After a near miss, cancellation in K q can dominate the
             // residual of a stiff row. Re-evaluate with compensated dots
             // on the next iterate, using the same acceptance test.
-            let (mut internal, viscous) = if compensate {
+            let (mut internal, viscous) = if let Some(tail) = &low {
+                self.forces.refined(&q, &v, tail)
+            } else if compensate {
                 self.forces.compensated(&q, &v)
             } else {
                 self.forces.apply(&q, &v)
@@ -588,7 +594,10 @@ impl<'a> Integrator<'a> {
                 profile.force_s += force_s;
                 profile.nonlinear_s += e.duration_since(f).as_secs_f64();
                 profile.residual_evaluations += 1;
-                if compensate {
+                if low.is_some() {
+                    profile.refined_evaluations += 1;
+                }
+                if compensate || low.is_some() {
                     profile.compensated_force_s += force_s;
                     profile.compensated_evaluations += 1;
                 }
@@ -613,6 +622,10 @@ impl<'a> Integrator<'a> {
                     step,
                 ));
             }
+            // Before abandoning the initial-stress tangent, distinguish
+            // two near misses from a genuinely bad direction. For any
+            // tangent, recover small increments on prolonged iterations.
+            let refine = self.newton == Newton::InitialStress && compensate && worst.0 <= 32.;
             compensate = worst.0 <= 32.;
             ensure!(
                 corrections < limit,
@@ -637,11 +650,23 @@ impl<'a> Integrator<'a> {
             };
             let dq = self.correct(&q, &springs, &rhs, h, tangent)?;
             previous_residual = residual_inf;
+            if (refine || corrections >= 5) && low.is_none() {
+                low = Some(vec![[0.; 2]; n]);
+            }
             for i in 0..n {
-                q[i] += dq[i];
+                if let Some(tail) = &mut low {
+                    add_correction(&mut q[i], &mut tail[i][0], dq[i]);
+                    if h > 0. {
+                        add_correction(&mut v[i], &mut tail[i][1], 2. / h * dq[i]);
+                    }
+                } else {
+                    q[i] += dq[i];
+                    if h > 0. {
+                        v[i] += 2. / h * dq[i];
+                    }
+                }
                 if h > 0. {
                     a[i] += 4. / (h * h) * dq[i];
-                    v[i] += 2. / h * dq[i];
                 }
             }
         }
@@ -677,11 +702,29 @@ struct Energy {
 
 impl Energy {
     fn accept(&mut self, s: &System, prev: &State, next: &State) -> Result<()> {
-        for i in 0..next.q.len() {
-            let du = (next.q[i] - prev.q[i]) * 0.5;
-            self.input_j += du * (prev.load[i] + next.load[i]);
-            self.damping_j += du * (prev.viscous[i] + next.viscous[i]);
-            self.internal_work_j += du * (prev.internal[i] + next.internal[i]);
+        // On large frames millions of small work increments can disappear
+        // against the accumulated earthquake energy. Sum each step locally
+        // with compensation beyond the original 16K equation range.
+        if next.q.len() > 16_384 {
+            let mut input = Sum::default();
+            let mut damping = Sum::default();
+            let mut internal = Sum::default();
+            for i in 0..next.q.len() {
+                let du = (next.q[i] - prev.q[i]) * 0.5;
+                input.add(du * (prev.load[i] + next.load[i]));
+                damping.add(du * (prev.viscous[i] + next.viscous[i]));
+                internal.add(du * (prev.internal[i] + next.internal[i]));
+            }
+            self.input_j += input.finish();
+            self.damping_j += damping.finish();
+            self.internal_work_j += internal.finish();
+        } else {
+            for i in 0..next.q.len() {
+                let du = (next.q[i] - prev.q[i]) * 0.5;
+                self.input_j += du * (prev.load[i] + next.load[i]);
+                self.damping_j += du * (prev.viscous[i] + next.viscous[i]);
+                self.internal_work_j += du * (prev.internal[i] + next.internal[i]);
+            }
         }
         let mv = s.inertia(&next.v);
         self.kinetic_j = 0.5 * mv.iter().zip(&next.v).map(|(a, b)| a * b).sum::<f64>();
@@ -1034,8 +1077,9 @@ impl Input {
         #[cfg(feature = "cuda")]
         if matches!(self.linear_solver, Some(LinearSolver::CudaSparse)) {
             ensure!(
-                model.system.graph.ncols() <= 16384,
-                "sparse CUDA solver limited to 16384 equations"
+                model.system.graph.ncols() <= super::condensed::MAX_SPARSE_EQUATIONS,
+                "sparse CUDA solver limited to {} equations",
+                super::condensed::MAX_SPARSE_EQUATIONS
             );
         }
         if matches!(
@@ -1044,8 +1088,10 @@ impl Input {
         ) {
             let n = model.system.graph.ncols();
             let rows = model.effects.update_rows(&model.system);
-            ensure!(n <= 16384 && rows.eligible(n),
-                "condensation requires at most 16384 equations and nonlinear terms in fewer than half");
+            ensure!(
+                rows.eligible(n),
+                "condensation requires nonlinear terms in fewer than half the equations"
+            );
             rows.check_storage(n)?;
         }
         let window = self.residual_window()?;
@@ -1186,10 +1232,47 @@ impl Input {
     }
 }
 
+// Error-free TwoSum of the rounded increment and current component.
+// The tail is local to one attempt. Failed steps and restarts cannot reuse it.
+fn add_correction(value: &mut f64, low: &mut f64, step: f64) {
+    let delta = *low + step;
+    let sum = *value + delta;
+    let z = sum - *value;
+    *low = (*value - (sum - z)) + (delta - z);
+    *value = sum;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::structure::{model, Case, Suite};
+
+    #[test]
+    fn tiny_newmark_corrections_survive_balanced_stiffness_and_damping() {
+        use crate::structure::linear::Assembly;
+        let mut a = Assembly::default();
+        let relative = vec![(0, 1.), (1, -1.)];
+        let k = 2_f64.powi(45);
+        a.add(&relative, &relative, k, 0.);
+        let support = vec![(1, 1.)];
+        a.add(&support, &support, k, 0.);
+        let s = a.finish(&["a".into(), "b".into()]).unwrap();
+        let forces = s.forces([0., 0.125]);
+        let mut q = [1., 1.];
+        let mut v = [-64., -64.];
+        let mut tail = [[0.; 2]; 2];
+        let step = 2_f64.powi(-55);
+        add_correction(&mut q[0], &mut tail[0][0], step);
+        add_correction(&mut v[0], &mut tail[0][1], 64. * step);
+        let (elastic, viscous) = forces.compensated(&q, &v);
+        assert_eq!((elastic[0], viscous[0]), (0., 0.));
+        let f = step * k;
+        let (elastic, viscous) = forces.refined(&q, &v, &tail);
+        assert_eq!((elastic[0], viscous[0]), (f, 8. * f));
+        add_correction(&mut q[0], &mut tail[0][0], -step);
+        add_correction(&mut v[0], &mut tail[0][1], -64. * step);
+        assert_eq!(tail, [[0.; 2]; 2]);
+    }
 
     #[test]
     fn rejected_yield_trials_match_prescribed_substeps() {

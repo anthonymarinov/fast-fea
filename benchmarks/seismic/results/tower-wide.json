@@ -1,0 +1,58 @@
+{
+  "model_sha256": "b370260303542f3df0e545242c6ec2317805778acf9690ed65e9555725443dcd",
+  "reference_sha256": "45deb5b921f96f0e16d4ff366ffcdd13cd5311a9f3c7f276da750182b3b73776",
+  "suite_sha256": "f03664b141b8eb7dddaed110e2d4549c33ec4af846f7dcf5169081c03886e241",
+  "cuda_suite_sha256": "86041a39c324ebc82115f850aec64a1f35b8cf71430de56af4a6cf74eb0cf38f",
+  "cpu": {
+    "response_sha256": [
+      "d628cfa19a922d9f714473f74b015a812f27c9938731af3e0156e789befd53d9",
+      "59a3068ec76a9b67861395a6f0071395aad8fa04da5754e26ec8c737f94b1a11",
+      "0685c78c95d25b317bcdad214e6d27ef993036f37b5f9fccf0a8f2e3aa10136a",
+      "1e43398b3aca18394861a0eac6ef6c486428f35df4e19e24ce69349d502016ff"
+    ],
+    "errors": [
+      {
+        "channel": "h-4343-4344.rotation_rad.0",
+        "normalized_error": 1.2666048683572222e-11
+      },
+      {
+        "channel": "h-4843-4844.rotation_rad.0",
+        "normalized_error": 1.8392503851645508e-11
+      },
+      {
+        "channel": "h-4143-4144.rotation_rad.0",
+        "normalized_error": 1.3442599825400469e-11
+      },
+      {
+        "channel": "h-4244-4245.rotation_rad.0",
+        "normalized_error": 1.4298804253302966e-11
+      }
+    ]
+  },
+  "cuda": {
+    "response_sha256": [
+      "def2d4303ea7e80e249fb29a9b79d98eca3ff598919ed26cc5494c2d22848213",
+      "b607210710d6214813e55a29aa852df4b5ead5f57ee91e557bbf055baa246fa4",
+      "2f6ddbd1bedab9c2942bed58bac46743a7e2331550c5e01718c4ffdbcf714385",
+      "69e3454bb58f1055d0ab5bbf30685a67867062defb20a6f7fd5254b7976ef936"
+    ],
+    "errors": [
+      {
+        "channel": "h-4343-4344.moment_nm.0",
+        "normalized_error": 1.3361741347484964e-11
+      },
+      {
+        "channel": "h-4844-4845.rotation_rad.0",
+        "normalized_error": 1.7384956095464705e-11
+      },
+      {
+        "channel": "h-4144-4145.moment_nm.0",
+        "normalized_error": 1.6227815488500287e-11
+      },
+      {
+        "channel": "h-4243-4244.moment_nm.0",
+        "normalized_error": 1.5934834691353354e-11
+      }
+    ]
+  }
+}

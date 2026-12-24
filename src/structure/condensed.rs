@@ -8,6 +8,16 @@ use faer::{
     Col, Mat,
 };
 
+// Bound persistent H independently from temporary batched solves. These
+// sizes also keep all column-major element offsets in the CUDA u32 range.
+pub(super) const MAX_SPARSE_EQUATIONS: usize = 131_072;
+const MAX_INFLUENCE: usize = 1 << 27; // 1 GiB of doubles per anchor
+const BATCH_ENTRIES: usize = 1 << 23; // 64 MiB of right-hand sides
+
+pub(super) fn batch_columns(n: usize, rank: usize) -> usize {
+    rank.min((BATCH_ENTRIES / n).max(1))
+}
+
 #[derive(Clone)]
 pub struct Rows {
     pub ids: Vec<u32>,
@@ -70,8 +80,8 @@ impl Rows {
 
     pub fn check_storage(&self, n: usize) -> Result<()> {
         ensure!(
-            self.ids.len() <= 4096 && n.saturating_mul(self.ids.len()) <= 16_000_000,
-            "condensation limited to 4096 changing rows and 16000000 influence entries"
+            n <= MAX_SPARSE_EQUATIONS && self.ids.len() <= 4096 && n.saturating_mul(self.ids.len()) <= MAX_INFLUENCE,
+            "condensation limited to {MAX_SPARSE_EQUATIONS} equations, 4096 changing rows and {MAX_INFLUENCE} influence entries"
         );
         Ok(())
     }
@@ -193,6 +203,25 @@ impl Condensed {
 mod tests {
     use super::*;
     use crate::structure::linear::Assembly;
+
+    #[test]
+    fn large_influence_and_batch_storage_are_bounded_separately() {
+        let mut rows = Rows {
+            ids: vec![0; 1024],
+            ptr: vec![],
+            col: vec![],
+            positions: vec![],
+        };
+        let n = MAX_SPARSE_EQUATIONS;
+        assert!(rows.check_storage(n).is_ok());
+        assert!(rows.check_storage(n + 1).is_err());
+        assert_eq!(batch_columns(n, 1024), 64);
+        assert_eq!(batch_columns(n, 63), 63);
+        rows.ids.push(0);
+        assert!(rows.check_storage(n).is_err());
+        rows.ids.resize(4097, 0);
+        assert!(rows.check_storage(10000).is_err());
+    }
 
     #[test]
     fn elastic_anchor_applies_the_first_tangent_and_rejects_singular_updates() {

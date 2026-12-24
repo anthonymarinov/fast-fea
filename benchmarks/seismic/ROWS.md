@@ -15,6 +15,7 @@ The [graph](results/ridgecrest-history.svg) uses one frame with 1,848 independen
 | Startup | `8f719b8` | [Overlapped initialization and shared symbolic analysis](SETUP.md), using the README run at `96ad3d5` |
 | Row groups | `c9dbefd` | Four independent rows per force group and grouped equation checks |
 | Short rows | `6db00e4` | [Direct CUDA projection for short rows](INITIAL_STRESS.md), retaining modified Newton |
+| Tower | `7fc7d6c` | [Larger sparse frames, bounded batches and compensated corrections](TOWER.md). The history still times the same Ridgecrest frame. |
 
 The chart tracks the CPU configuration used for production comparisons at each milestone. The large CPU reduction at **Elastic CPU** includes switching from `condensed` to `elastic_condensed`. Both require localized changes. CUDA uses `sparse` throughout. All use adaptive modified Newton. Build spacing is ordinal. Measurements come from separate sessions on the same Ryzen 7 3700X and RTX 5060 Ti workstation. Host affinity, background work and cache state can vary. Use paired trials to attribute a change to a specific optimization.
 

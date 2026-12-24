@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import refresh
+import tower_results
 import trend
 
 
@@ -33,11 +34,15 @@ class Publication(unittest.TestCase):
             with (
                 patch.object(refresh, "README", readme),
                 patch.object(trend, "CHART", chart),
+                patch.object(tower_results, "CHART", Path(tmp) / "tower.svg"),
                 patch.object(trend, "PARALLEL", Path(tmp) / "history.svg"),
                 patch.object(trend, "SCALE", Path(tmp) / "size.svg"),
                 patch.object(refresh, "source_digest", return_value=self.report["source_sha256"]),
                 patch.object(sys, "argv", ["refresh.py"]),
             ):
+                tower_results.CHART.write_text(
+                    refresh.RESULTS.joinpath("tower-drift.svg").read_text()
+                )
                 trend.PARALLEL.write_text(
                     refresh.RESULTS.joinpath("parallel-history.svg").read_text()
                 )
@@ -49,7 +54,7 @@ class Publication(unittest.TestCase):
                     readme.read_text(), f"before\n{refresh.render(self.report)}\nafter\n"
                 )
                 sys.argv.pop()
-                for path in (chart, trend.PARALLEL, trend.SCALE):
+                for path in (chart, trend.PARALLEL, trend.SCALE, tower_results.CHART):
                     content = path.read_text()
                     path.write_text("stale")
                     self.assertRaisesRegex(ValueError, "stale earthquake chart", refresh.main)
@@ -82,10 +87,20 @@ class Publication(unittest.TestCase):
             (cases["recorded"]["current_cpu"], "response_sha256", "wrong"),
             (cases["long"], "cuda_response_sha256", []),
             (cases["wide"], "workers", 1),
+            (cases["wide"], "cpu_response_sha256", []),
         ]:
             with patch.dict(item, {field: invalid}):
                 self.assertRaisesRegex(
                     ValueError, "changed|unexpected", refresh.render, self.report
+                )
+
+    def test_older_response_hash_cannot_replace_reverified_current_wide_history(self):
+        old = refresh.read(refresh.RESULTS / "pivots-suites.json")["wide"]["fair"]
+        for backend in ("cpu", "cuda"):
+            hashes = old["current_" + backend]["response_sha256"]
+            with patch.dict(self.report["cases"]["wide"], {backend + "_response_sha256": hashes}):
+                self.assertRaisesRegex(
+                    ValueError, "unexpected suite response", refresh.render, self.report
                 )
 
     def test_collect_rejects_source_drift_before_reading_trials(self):

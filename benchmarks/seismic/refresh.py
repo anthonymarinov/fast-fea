@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 
 import parallel
+import tower_results
 import trend
 from measure import HERE, ROOT, require
 from opensees_compare import read, save
@@ -128,6 +129,24 @@ def single(folder, data, key):
     return result
 
 
+def verified_suite(key, control, backend):
+    if key != "wide":
+        return control["current_" + backend]["response_sha256"]
+    # Two six-correction histories changed with compensated increments.
+    # Keep the old numerical controls for the previous release. The new
+    # fingerprints come from direct checks against the same OpenSees data.
+    verified = read(RESULTS / "tower-wide.json")
+    for field in ("model_sha256", "reference_sha256", "suite_sha256", "cuda_suite_sha256"):
+        require(verified[field] == control[field], "changed 48-story control")
+    row = verified[backend]
+    require(
+        len(row["errors"]) == len(row["response_sha256"]) == 4
+        and all(0 <= r["normalized_error"] <= 1e-4 for r in row["errors"]),
+        "invalid 48-story validation",
+    )
+    return row["response_sha256"]
+
+
 def suite(folder, data, key):
     ref = read(RESULTS / "pivots-suites.json")[key]
     control = ref["fair"]
@@ -144,12 +163,14 @@ def suite(folder, data, key):
         field = "cuda_suite_sha256" if backend == "cuda" else "suite_sha256"
         require(digest(path) == data[field] == control[field], "changed suite input")
         cases = read(path)["cases"]
-        audit = verify_trials(folder, data, cases, workers, backend)
-        require(
-            audit["response_sha256"] == control[f"current_{backend}"]["response_sha256"],
-            "changed suite responses",
-        )
-        result[backend + "_response_sha256"] = audit["response_sha256"]
+        expected = verified_suite(key, control, backend)
+        for build in BUILDS:
+            audit = verify_trials(folder, data, cases, workers, backend, builds=(build,))
+            allowed = [expected]
+            if build == "baseline":
+                allowed.append(control[f"current_{backend}"]["response_sha256"])
+            require(audit["response_sha256"] in allowed, "changed suite responses")
+        result[backend + "_response_sha256"] = expected
         for build in BUILDS:
             trials = [r for r in data["runs"] if r["build"] == build and r["backend"] == backend]
             require(
@@ -241,7 +262,7 @@ def reference_time(key, case):
     )
     for backend in METHODS:
         require(
-            case[backend + "_response_sha256"] == checked["current_" + backend]["response_sha256"],
+            case[backend + "_response_sha256"] == verified_suite(key, checked, backend),
             "unexpected suite response",
         )
     return ref["opensees_wall_s"]
@@ -283,6 +304,9 @@ def render(report):
             "",
             "### Earthquake benchmarks",
             "",
+            *tower_results.readme(read(tower_results.RESULT)),
+            "#### Repeated frame benchmarks",
+            "",
             f"Times are seconds from launch to exit, including gravity and history output. Fast-FEA values in this table are medians of {counts.pop()} runs on {report['machine']} ({report['date']}). **Bold** marks the faster Fast-FEA backend.",
             "",
             "| Frame and motion | OpenSees CPU | Fast-FEA CPU | Fast-FEA hybrid CUDA |",
@@ -314,7 +338,7 @@ def render(report):
             "",
             "</details>",
             "",
-            "These example frames have localized yielding. Only the Ridgecrest rows use recorded ground motion. A [separate three-station study](benchmarks/seismic/INITIAL_STRESS.md) tests an optional solver on 96 yielding hinges. Project validation remains open.",
+            "The repeated frame benchmarks have localized yielding. Only the Ridgecrest rows in that table use recorded ground motion. A [separate three-station study](benchmarks/seismic/INITIAL_STRESS.md) tests an optional solver on 96 yielding hinges. Project validation remains open.",
             "",
             "[Timings and profiles](benchmarks/seismic/results/current.json) · [OpenSees controls](benchmarks/seismic/PIVOTS.md) · [Suite controls](benchmarks/seismic/FORCES.md) · [Refresh these results](benchmarks/seismic/SETUP.md#refresh-the-readme)",
             "",
@@ -362,6 +386,9 @@ def main():
     if args.collect:
         history = trend.update(history, report)
     charts = {trend.CHART: trend.render(history, report), **trend.parallel_charts(history, report)}
+    charts[tower_results.CHART] = tower_results.chart(
+        read(tower_results.RESULT)["giant"]["response"]
+    )
     original = README.read_text()
     updated = replace_block(original, render(report))
     if args.collect:

@@ -16,7 +16,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def read_cases(folder, cases, workers, backend, file_hashes=None):
+def read_cases(folder, cases, workers, backend, file_hashes=None, *, newton="modified"):
     manifest = json.loads((folder / "manifest.json").read_text())
     require(
         manifest["failed"] == 0
@@ -45,7 +45,7 @@ def read_cases(folder, cases, workers, backend, file_hashes=None):
                 if backend == "cuda"
                 else case.get("input", {}).get("linear_solver", "condensed")
             )
-            and record["newton"] == "modified",
+            and record["newton"] == newton,
             "wrong solver",
         )
         if backend == "cuda":
@@ -61,9 +61,9 @@ def response_hash(record):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def verify_trials(experiment, data, cases, workers, backend):
+def verify_trials(experiment, data, cases, workers, backend, *, builds=("baseline", "current")):
     paths = []
-    for build in ("baseline", "current"):
+    for build in builds:
         prefix = "baseline-" if build == "baseline" else ""
         trials = [
             r

@@ -27,16 +27,36 @@ Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resum
 
 ### Earthquake benchmarks
 
+#### A 35-story steel tower under recorded shaking
+
+The [San Francisco tower study](benchmarks/seismic/TOWER.md) uses a research model with **101,150 independent equations**, 64,365 frame members and 560 nonlinear hinges. Both Fast-FEA backends finished all 2,999 Northridge steps without a cutback. Peak story drift was **1.42%** and 560 of 560 hinges yielded.
+
+| Workload | OpenSees CPU (s) | Fast-FEA CPU (s) | Hybrid CUDA (s) |
+|---|---:|---:|---:|
+| 35 stories, full Northridge record | Not run | 630.14 | 225.19 |
+| Same tower, 48 steps around peak acceleration | 662.00 | 20.57 | 7.51 |
+| 4 stories, 11 earthquakes (50,943 steps) | 125.46 | 7.73 | 4.68 |
+
+Each entry covers one run through output on a Ryzen 7 3700X and GeForce RTX 5060 Ti (24 December 2026). The tower used one host core per solver. The 11-event batch used four workers or four single-threaded OpenSees processes. Other jobs used separate cores on the same workstation.
+
+Hybrid CUDA was 2.80× faster than CPU on the full record. Independent checks cover floor motion, energy and hinge response. OpenSees verified a separate 0.48 s tower test starting from rest (124 hinges yielded) and all 11 complete records on the smaller frame. The tower approximates a published building. These runs do not validate its seismic safety.
+
+![35-story frame and peak interstory drift by floor in both horizontal directions during Northridge](benchmarks/seismic/results/tower-drift.svg)
+
+[Model assumptions, source records and reproduction](benchmarks/seismic/TOWER.md) · [Measurements and validation errors](benchmarks/seismic/results/tower.json)
+
+#### Repeated frame benchmarks
+
 Times are seconds from launch to exit, including gravity and history output. Fast-FEA values in this table are medians of 5 runs on a Ryzen 7 3700X and GeForce RTX 5060 Ti (2026-12-24). **Bold** marks the faster Fast-FEA backend.
 
 | Frame and motion | OpenSees CPU | Fast-FEA CPU | Fast-FEA hybrid CUDA |
 |---|---:|---:|---:|
-| 5 stories, Ridgecrest | 12.54 | **0.145** | 0.834 |
-| 12 stories, three pulses | 46.83 | **0.354** | 0.641 |
-| 12 stories, Ridgecrest | 309.57 | 2.114 | **1.886** |
-| 48 stories, one pulse | 181.32 | 2.307 | **1.442** |
-| 4 × 48-story motions | 193.07 | 3.461 | **1.672** |
-| 11 × 12-story motions | 74.53 | **0.685** | 0.858 |
+| 5 stories, Ridgecrest | 12.54 | **0.146** | 0.841 |
+| 12 stories, three pulses | 46.83 | **0.351** | 0.660 |
+| 12 stories, Ridgecrest | 309.57 | 2.157 | **1.906** |
+| 48 stories, one pulse | 181.32 | 2.291 | **1.433** |
+| 4 × 48-story motions | 193.07 | 3.447 | **1.680** |
+| 11 × 12-story motions | 74.53 | **0.700** | 0.879 |
 
 The December 2026 OpenSees 3.8.0 controls used Newton and UmfPack on a Ryzen 7 3700X. The first four rows averaged about one busy core with eight threads requested. The three-pulse row has three OpenSees timings. Other rows have one each. Concurrent suites used one OpenSees process or one Fast-FEA worker per motion.
 
@@ -63,7 +83,7 @@ This measures one analysis per launch. The single OpenSees control used about on
 
 </details>
 
-These example frames have localized yielding. Only the Ridgecrest rows use recorded ground motion. A [separate three-station study](benchmarks/seismic/INITIAL_STRESS.md) tests an optional solver on 96 yielding hinges. Project validation remains open.
+The repeated frame benchmarks have localized yielding. Only the Ridgecrest rows in that table use recorded ground motion. A [separate three-station study](benchmarks/seismic/INITIAL_STRESS.md) tests an optional solver on 96 yielding hinges. Project validation remains open.
 
 [Timings and profiles](benchmarks/seismic/results/current.json) · [OpenSees controls](benchmarks/seismic/PIVOTS.md) · [Suite controls](benchmarks/seismic/FORCES.md) · [Refresh these results](benchmarks/seismic/SETUP.md#refresh-the-readme)
 

@@ -1,6 +1,7 @@
 //! Optional, suite-wide admission estimate. This is not a device reservation.
 //! The allocator and per-allocation free-space checks still decide at runtime.
 use super::{blocks::MAX_ENTRIES, context, CudaBlas, CudaContext, DnHandle, MAX_EQUATIONS};
+use crate::structure::condensed::{batch_columns, MAX_SPARSE_EQUATIONS};
 use crate::structure::{history::LinearSolver, Case, Model, Suite};
 use anyhow::{ensure, Result};
 use serde::Serialize;
@@ -54,8 +55,8 @@ impl Storage {
         // Keep arithmetic within the supported solver dimensions. Invalid
         // records in unbudgeted suites still fail individually as usual.
         ensure!(
-            n <= 16384,
-            "CUDA memory planning limited to 16384 equations"
+            n <= MAX_SPARSE_EQUATIONS as u64,
+            "CUDA memory planning limited to {MAX_SPARSE_EQUATIONS} equations"
         );
         let (r, entries) = if condensed || (sparse && model.effects.active()) {
             let rows = model.effects.update_rows(s);
@@ -82,10 +83,11 @@ impl Storage {
         let mut shared = 0;
         if sparse {
             // Each direction stores at most one triangle. At most four
-            // target/offset pairs per equation. Include a temporary H per
-            // builder, even if the columns are never needed.
+            // target/offset pairs per equation. Allow one bounded scratch
+            // batch per builder, even if the columns are never needed.
             let fill = (n * (n + 1)).min(MAX_ENTRIES as u64);
-            let anchor = 12 * fill + 32 * n + 4 + 2 * columns;
+            let scratch = 8 * n * batch_columns(n as usize, r as usize) as u64;
+            let anchor = 12 * fill + 32 * n + 4 + columns + scratch;
             private += 8 * n;
             if suite.cases.len() > 1 {
                 // At most one shared static and one shared dynamic operator.

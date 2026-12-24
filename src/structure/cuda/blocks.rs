@@ -3,6 +3,7 @@
 //! couplings between blocks are retained, including fill after reordering.
 mod graph;
 use super::{budget, Device, Stats, System};
+use crate::structure::condensed::batch_columns;
 use anyhow::{ensure, Context, Result};
 use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, DevicePtr, LaunchConfig, PushKernelArg};
 use faer::{
@@ -296,9 +297,13 @@ impl Plan {
         // ancestor path. Retain the old partition near the storage cap.
         let fill: usize = columns.iter().map(|c| c.values.len()).sum();
         let compact = height <= SMALL_DEPTH || fill + n * TAIL_DEPTH > MAX_ENTRIES / 2;
+        // Bound additional inverse entries even if every ancestor
+        // becomes nonzero. One level needs only the original diagonal.
+        ensure!(fill <= MAX_ENTRIES / 2, "sparse anchor fill exceeds budget");
+        let small_depth = ((MAX_ENTRIES / 2 - fill) / n + 1).min(SMALL_DEPTH);
         let band = |depth: usize| {
             if compact {
-                depth / SMALL_DEPTH
+                depth / small_depth
             } else {
                 depth.saturating_sub(FIRST_DEPTH - 1).div_ceil(TAIL_DEPTH)
             }
@@ -583,11 +588,12 @@ impl Blocks {
         let count = self.n as usize * ids.len();
         let bytes = 8 * count;
         let s = d.handle.stream();
-        // One output and, for a batch, one temporary of the same size.
-        budget(
-            if ids.len() > 1 { 2 * bytes } else { bytes },
-            s.context().mem_get_info()?.0,
-        )?;
+        let scratch = if ids.len() > 1 {
+            8 * self.n as usize * batch_columns(self.n as usize, ids.len())
+        } else {
+            0
+        };
+        budget(bytes + scratch, s.context().mem_get_info()?.0)?;
         let mut columns = s.alloc_zeros(count)?;
         initialize(&mut columns)?;
         self.solve(&mut columns)?;
@@ -696,51 +702,65 @@ impl Blocks {
     }
 
     fn solve(&mut self, rhs: &mut CudaSlice<f64>) -> Result<()> {
-        let n = self.n;
-        let cols = rhs.len() as u32 / n;
+        let n = self.n as usize;
+        let cols = rhs.len() / n;
         ensure!(
-            cols > 0 && rhs.len() == (n * cols) as usize && cols as usize <= self.max_cols,
+            cols > 0 && rhs.len() == n * cols && cols <= self.max_cols,
             "invalid blocked RHS"
         );
-        // Only the builder needs a matrix-sized scratch buffer. No record
-        // retains it during Newton iterations, including the builder.
+        self.solve_batches(rhs, batch_columns(n, cols))
+    }
+
+    fn solve_batches(&mut self, rhs: &mut CudaSlice<f64>, width: usize) -> Result<()> {
+        let n = self.n;
+        let stride = n as usize * width;
+        // The same stream consumes each whole batch before reusing scratch.
+        // A one-column last batch may use the ordinary vector kernels.
         let mut batch;
-        let scratch = if cols > 1 {
-            batch = self.scratch.stream().alloc_zeros(rhs.len())?;
+        let scratch = if width > 1 {
+            batch = self.scratch.stream().alloc_zeros(stride)?;
             &mut batch
         } else {
             &mut self.scratch
         };
-        let operator = &self.operator;
-        let stream = scratch.stream().clone();
-        for stage in &operator.stages {
-            let kernel = match (cols > 1, stage.coupling) {
-                (true, true) => &self.coupling_many,
-                (true, false) => &self.rows_many,
-                (false, true) => &self.coupling,
-                (false, false) => &self.rows_single,
-            };
-            // Always launch on the consuming worker's stream. The operator
-            // may have been uploaded on another worker's stream.
-            let mut call = stream.launch_builder(kernel);
-            call.arg(&n)
-                .arg(&stage.start)
-                .arg(&stage.rows)
-                .arg(&cols)
-                .arg(&operator.target)
-                .arg(&operator.ptr)
-                .arg(&operator.col)
-                .arg(&operator.val);
-            if stage.reads_rhs() {
-                call.arg(&*rhs).arg(&mut *scratch);
-            } else {
-                call.arg(&*scratch).arg(&mut *rhs);
-            }
-            // Each warp owns one physical output row in up to TILE
-            // columns. Coupling rows read solved groups and mutate only
-            // their own pending load.
-            unsafe {
-                call.launch(stage.config(cols))?;
+        for start in (0..rhs.len()).step_by(stride) {
+            let end = (start + stride).min(rhs.len());
+            let cols = ((end - start) / n as usize) as u32;
+            let operator = &self.operator;
+            let stream = scratch.stream().clone();
+            for stage in &operator.stages {
+                let kernel = match (cols > 1, stage.coupling) {
+                    (true, true) => &self.coupling_many,
+                    (true, false) => &self.rows_many,
+                    (false, true) => &self.coupling,
+                    (false, false) => &self.rows_single,
+                };
+                // Always launch on the consuming worker's stream. The operator
+                // may have been uploaded on another worker's stream.
+                let mut call = stream.launch_builder(kernel);
+                call.arg(&n)
+                    .arg(&stage.start)
+                    .arg(&stage.rows)
+                    .arg(&cols)
+                    .arg(&operator.target)
+                    .arg(&operator.ptr)
+                    .arg(&operator.col)
+                    .arg(&operator.val);
+                let load;
+                let mut result;
+                if stage.reads_rhs() {
+                    load = rhs.slice(start..end);
+                    call.arg(&load).arg(&mut *scratch);
+                } else {
+                    result = rhs.slice_mut(start..end);
+                    call.arg(&*scratch).arg(&mut result);
+                }
+                // Each warp owns one physical output row in up to TILE
+                // columns. Coupling rows read solved groups and mutate only
+                // their own pending load.
+                unsafe {
+                    call.launch(stage.config(cols))?;
+                }
             }
         }
         Ok(())
@@ -991,6 +1011,11 @@ mod tests {
             blocks.solve(&mut rhs).unwrap();
             let got = stream.clone_dtoh(&rhs).unwrap();
             assert_eq!(got, single[..n * cols]);
+        }
+        for width in [1, 4, 7, 8, 16] {
+            let mut rhs = stream.clone_htod(&loads).unwrap();
+            blocks.solve_batches(&mut rhs, width).unwrap();
+            assert_eq!(stream.clone_dtoh(&rhs).unwrap(), single);
         }
         let mut invalid = stream.alloc_zeros::<f64>(n + 1).unwrap();
         assert!(blocks.solve(&mut invalid).is_err());

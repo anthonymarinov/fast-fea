@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="918" height="505" viewBox="0 0 918 505" role="img" aria-labelledby="title desc">
+<title id="title">Peak story drift at the center of each floor</title>
+<desc id="desc">Northridge, two horizontal components. Highest center drift 1.42% at story 32. Elevation is schematic and undeformed.</desc>
+<rect width="918" height="505" rx="12" fill="#f7fafc"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" font-size="15" fill="#152a43">
+<text x="30" y="36" font-weight="bold" font-size="20">Northridge · peak interstory drift</text>
+<text x="30" y="61" fill="#40576a">35-story steel frame · absolute component peaks at floor centers</text>
+<text x="302" y="79" text-anchor="end" font-size="13">Story</text>
+<path d="M321.0 91V441" stroke="#cbd8e1"/>
+<text x="321.0" y="468" text-anchor="middle">0%</text>
+<path d="M444.8 91V441" stroke="#cbd8e1"/>
+<text x="444.8" y="468" text-anchor="middle">0.4%</text>
+<path d="M568.5 91V441" stroke="#cbd8e1"/>
+<text x="568.5" y="468" text-anchor="middle">0.8%</text>
+<path d="M692.2 91V441" stroke="#cbd8e1"/>
+<text x="692.2" y="468" text-anchor="middle">1.2%</text>
+<path d="M816.0 91V441" stroke="#cbd8e1"/>
+<text x="816.0" y="468" text-anchor="middle">1.6%</text>
+<path d="M321 425.0H816" stroke="#dce6ee"/>
+<text x="302" y="430.0" text-anchor="end">1</text>
+<path d="M321 384.2H816" stroke="#dce6ee"/>
+<text x="302" y="389.2" text-anchor="end">5</text>
+<path d="M321 336.8H816" stroke="#dce6ee"/>
+<text x="302" y="341.8" text-anchor="end">10</text>
+<path d="M321 289.4H816" stroke="#dce6ee"/>
+<text x="302" y="294.4" text-anchor="end">15</text>
+<path d="M321 242.0H816" stroke="#dce6ee"/>
+<text x="302" y="247.0" text-anchor="end">20</text>
+<path d="M321 194.7H816" stroke="#dce6ee"/>
+<text x="302" y="199.7" text-anchor="end">25</text>
+<path d="M321 147.3H816" stroke="#dce6ee"/>
+<text x="302" y="152.3" text-anchor="end">30</text>
+<path d="M321 97.0H816" stroke="#dce6ee"/>
+<text x="302" y="102.0" text-anchor="end">35</text>
+<g fill="none" stroke="#6a8495">
+<path d="M37 441.0h152l50 -17"/>
+<path d="M37 425.0h152l50 -17"/>
+<path d="M37 415.5h152l50 -17"/>
+<path d="M37 404.6h152l50 -17"/>
+<path d="M37 393.6h152l50 -17"/>
+<path d="M37 384.2h152l50 -17"/>
+<path d="M37 374.7h152l50 -17"/>
+<path d="M37 365.2h152l50 -17"/>
+<path d="M37 355.7h152l50 -17"/>
+<path d="M37 346.3h152l50 -17"/>
+<path d="M37 336.8h152l50 -17"/>
+<path d="M37 327.3h152l50 -17"/>
+<path d="M37 317.8h152l50 -17"/>
+<path d="M37 308.4h152l50 -17"/>
+<path d="M37 298.9h152l50 -17"/>
+<path d="M37 289.4h152l50 -17"/>
+<path d="M37 279.9h152l50 -17"/>
+<path d="M37 270.5h152l50 -17"/>
+<path d="M37 261.0h152l50 -17"/>
+<path d="M37 251.5h152l50 -17"/>
+<path d="M37 242.0h152l50 -17"/>
+<path d="M37 232.6h152l50 -17"/>
+<path d="M37 223.1h152l50 -17"/>
+<path d="M37 213.6h152l50 -17"/>
+<path d="M37 204.1h152l50 -17"/>
+<path d="M37 194.7h152l50 -17"/>
+<path d="M37 185.2h152l50 -17"/>
+<path d="M37 175.7h152l50 -17"/>
+<path d="M37 166.2h152l50 -17"/>
+<path d="M37 156.8h152l50 -17"/>
+<path d="M37 147.3h152l50 -17"/>
+<path d="M37 137.8h152l50 -17"/>
+<path d="M37 125.4h152l50 -17"/>
+<path d="M37 115.9h152l50 -17"/>
+<path d="M37 106.5h152l50 -17"/>
+<path d="M37 97.0h152l50 -17"/>
+<path d="M37.0 441V97l50 -17"/>
+<path d="M62.3 441V97l50 -17"/>
+<path d="M87.7 441V97l50 -17"/>
+<path d="M113.0 441V97l50 -17"/>
+<path d="M138.3 441V97l50 -17"/>
+<path d="M163.7 441V97l50 -17"/>
+<path d="M189.0 441V97l50 -17"/>
+<path d="M49.5 92.8h152v344"/>
+<path d="M62.0 88.5h152v344"/>
+<path d="M74.5 84.2h152v344"/>
+<path d="M87.0 80.0h152v344"/>
+</g>
+<path d="M37 125.4h152l50 -17" fill="none" stroke="#20354a" stroke-width="3"/>
+<text x="139" y="468" text-anchor="middle" fill="#40576a">Primary framing</text>
+<g stroke="#006c78" stroke-width="2.8" stroke-linejoin="round" fill="none" ><polyline points="524.86,424.97 568.43,415.49 577.94,404.56 563.98,393.63 527.35,384.15 500.71,374.68 476.40,365.20 468.90,355.73 471.43,346.25 484.67,336.78 498.86,327.31 496.32,317.83 483.90,308.36 489.73,298.88 494.01,289.41 491.86,279.93 498.84,270.46 519.13,260.98 554.36,251.51 572.37,242.03 564.05,232.56 542.47,223.08 532.77,213.61 553.55,204.14 570.20,194.66 581.81,185.19 607.71,175.71 670.36,166.24 723.45,156.76 739.23,147.29 743.61,137.81 758.94,125.42 656.13,115.95 567.46,106.47 484.31,97.00"/><path d="M690 32h35"/></g>
+<text x="734" y="37" font-weight="bold" fill="#006c78">X</text>
+<g stroke="#ad4e14" stroke-width="2.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 4"><polyline points="470.79,424.97 512.80,415.49 523.16,404.56 510.72,393.63 489.64,384.15 481.63,374.68 480.46,365.20 492.52,355.73 504.22,346.25 522.42,336.78 523.21,327.31 501.52,317.83 468.95,308.36 452.23,298.88 469.01,289.41 476.81,279.93 475.85,270.46 496.82,260.98 538.66,251.51 559.65,242.03 547.54,232.56 546.03,223.08 562.53,213.61 567.75,204.14 567.04,194.66 582.99,185.19 599.64,175.71 635.87,166.24 666.27,156.76 669.75,147.29 659.24,137.81 647.23,125.42 578.44,115.95 528.66,106.47 464.79,97.00"/><path d="M794 32h35"/></g>
+<text x="838" y="37" font-weight="bold" fill="#ad4e14">Y</text>
+<circle cx="758.9" cy="125.4" r="4" fill="#152a43"/>
+<text x="769.9" y="130.4" font-weight="bold">1.42% · L32</text>
+</g></svg>

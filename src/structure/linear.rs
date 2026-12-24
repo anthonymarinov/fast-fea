@@ -35,20 +35,20 @@ pub fn scatter(row: &[(usize, f64)], scale: f64, y: &mut [f64]) {
 /// Compensate sums at assembly time. A rigid diaphragm maps many beam
 /// end forces onto the same entry, including opposing axial terms.
 #[derive(Default)]
-struct Sum {
+pub(super) struct Sum {
     value: f64,
     low: f64,
 }
 
 impl Sum {
-    fn add(&mut self, term: f64) {
+    pub(super) fn add(&mut self, term: f64) {
         let sum = self.value + term;
         let z = sum - self.value;
         self.low += (self.value - (sum - z)) + (term - z);
         self.value = sum;
     }
 
-    fn finish(self) -> f64 {
+    pub(super) fn finish(self) -> f64 {
         self.value + self.low
     }
 }
@@ -189,10 +189,16 @@ impl Factor {
     }
 
     pub fn apply_columns(&self, b: &mut faer::Mat<f64>) {
-        match self {
-            Self::Sparse(f) => f.solve_in_place(b),
-            Self::Dense(f) => f.solve_in_place(b),
-            Self::Cholesky(f) => f.solve_in_place(b),
+        // Limit the number of simultaneous permutation/solve work vectors.
+        let batch = super::condensed::batch_columns(b.nrows(), b.ncols()).max(1);
+        for start in (0..b.ncols()).step_by(batch) {
+            let count = batch.min(b.ncols() - start);
+            let view = b.subcols_mut(start, count);
+            match self {
+                Self::Sparse(f) => f.solve_in_place(view),
+                Self::Dense(f) => f.solve_in_place(view),
+                Self::Cholesky(f) => f.solve_in_place(view),
+            }
         }
     }
 }
@@ -292,28 +298,46 @@ impl Forces {
     }
 
     pub fn apply(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
-        self.products::<false>(q, v)
+        self.products::<false>(q, v, None)
+    }
+
+    pub fn refined(&self, q: &[f64], v: &[f64], tail: &[[f64; 2]]) -> (Vec<f64>, Vec<f64>) {
+        self.precise(q, v, Some(tail))
     }
 
     pub fn compensated(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        self.precise(q, v, None)
+    }
+
+    fn precise(&self, q: &[f64], v: &[f64], tail: Option<&[[f64; 2]]>) -> (Vec<f64>, Vec<f64>) {
         #[cfg(target_arch = "x86_64")]
         if std::is_x86_feature_detected!("fma") {
             // SAFETY: verified CPU and OS support for FMA above.
-            return unsafe { self.compensated_fma(q, v) };
+            return unsafe { self.compensated_fma(q, v, tail) };
         }
-        self.products::<true>(q, v)
+        self.products::<true>(q, v, tail)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "fma")]
-    fn compensated_fma(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
-        self.products::<true>(q, v)
+    fn compensated_fma(
+        &self,
+        q: &[f64],
+        v: &[f64],
+        tail: Option<&[[f64; 2]]>,
+    ) -> (Vec<f64>, Vec<f64>) {
+        self.products::<true>(q, v, tail)
     }
 
     // Keep the two coefficients and both inputs adjacent. Each lane
     // accumulates independently. Only product roundoff uses fused arithmetic.
     #[inline(always)]
-    fn products<const ACCURATE: bool>(&self, q: &[f64], v: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    fn products<const ACCURATE: bool>(
+        &self,
+        q: &[f64],
+        v: &[f64],
+        tail: Option<&[[f64; 2]]>,
+    ) -> (Vec<f64>, Vec<f64>) {
         let n = q.len();
         let x: Vec<_> = q.iter().zip(v).map(|(&a, &b)| [a, b]).collect();
         let mut internal = vec![0.; n];
@@ -321,6 +345,7 @@ impl Forces {
         for group in &self.groups {
             let mut sums = [[0.; 2]; 4];
             let mut low = [0.; 4];
+            let mut damping_low = [0.; 4];
             for t in &self.tiles[group.tiles.clone()] {
                 for lane in 0..4 {
                     let [a, b] = x[t.cols[lane]];
@@ -331,6 +356,15 @@ impl Forces {
                     if ACCURATE {
                         let z = sum - *f;
                         low[lane] += (*f - (sum - z)) + (term - z) + k.mul_add(a, -term);
+                        if let Some(tail) = tail {
+                            let [qa, vb] = tail[t.cols[lane]];
+                            low[lane] += k * qa;
+                            let term = c * b;
+                            let sum = *d + term;
+                            let z = sum - *d;
+                            damping_low[lane] +=
+                                (*d - (sum - z)) + (term - z) + c.mul_add(b, -term) + c * vb;
+                        }
                     }
                     *f = sum;
                     *d += c * b;
@@ -343,7 +377,11 @@ impl Forces {
                     } else {
                         sums[lane][0]
                     };
-                    viscous[i] = sums[lane][1];
+                    viscous[i] = if tail.is_some() {
+                        sums[lane][1] + damping_low[lane]
+                    } else {
+                        sums[lane][1]
+                    };
                 }
             }
         }
@@ -831,7 +869,7 @@ mod tests {
         for ((f, d), elastic) in [
             (forces.apply(q, v), &ordinary),
             (forces.compensated(q, v), &expected),
-            (forces.products::<true>(q, v), &expected),
+            (forces.products::<true>(q, v, None), &expected),
         ] {
             for (got, want) in [(f, elastic), (d, &damping)] {
                 assert_eq!(got.len(), want.len());
@@ -890,6 +928,16 @@ mod tests {
         assert_eq!(s.multiply(&s.k, &x)[1], 0.);
         assert_eq!(s.accurate_multiply(&s.k, &x)[1], 4.);
         check_products(&s, &s.forces([0., 0.01]), &x, &x);
+        let forces = Forces::new(&s, [0., 0.5]);
+        let mut tail = [[0.; 2]; 3];
+        tail[0] = [1., -1.];
+        for (f, d) in [
+            forces.refined(&x, &x, &tail),
+            forces.products::<true>(&x, &x, Some(&tail)),
+        ] {
+            assert_eq!(f[1], 5.);
+            assert_eq!(d[1], 1.5);
+        }
         let mut s = s;
         let e = f64::EPSILON;
         s.k[1] = 1. + e;
