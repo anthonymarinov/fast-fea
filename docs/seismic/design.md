@@ -121,6 +121,8 @@ Reuse symbolic analysis while the graph and solver requirements agree. Reuse num
 
 The [hybrid implementation](../../src/structure/cuda.rs) defaults to a dense, pivoted GPU factorization of the first tangent at each new step size. An explicit [sparse path](../../src/structure/cuda/blocks.rs) factors the symmetric elastic operator on CPU and applies its triangular factors in blocks on GPU. Both use a [pivoted row update](../../src/structure/cuda/update.rs) for the nonsymmetric contributions of geometric stiffness and hinges. The host verifies every correction against the original sparse tangent. [CPU condensation](../../src/structure/condensed.rs) uses sparse pivoted LU for the anchor.
 
+For sparse CUDA above 16,384 equations, the [device equilibrium path](../../benchmarks/seismic/CUDA.md#dynamic-equilibrium-on-large-frames) retains the dynamic iterate between verified corrections. Gravity, step acceptance, full tangent assembly and the energy ledger remain on the host. The [experimental comparisons](../../benchmarks/seismic/SHAKE_TABLE.md) delimit what the linear shear model and bilinear hinge can predict.
+
 Each CUDA worker owns one stream and all mutable device buffers. A new record or checkpoint restore invalidates nonlinear factors and influence columns. A suite can share two immutable CPU plans, one for gravity and one for a matching dynamic operator. The [measurements](../../benchmarks/seismic/BACKSOLVE.md) distinguish process startup, setup, solves, residual checks and suite throughput.
 
 The [profiling experiment](../../research/seismic/PROBE.md) found that a fiber update led on one mesh and shell evaluation led on another. Profile the target frame and a shell-heavy case separately before choosing what to port.

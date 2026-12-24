@@ -2,6 +2,7 @@
 //! only the nonlinear rows. The original CSC equations check every solution.
 mod admission;
 mod blocks;
+mod equilibrium;
 mod update;
 use super::condensed::Rows;
 use super::linear::System;
@@ -56,6 +57,7 @@ pub struct Stats {
     permutation_builds: u64,
     triangular_solves: u64,
     early_solves: u64,
+    pub(super) equilibrium_evaluations: u64,
     graph_builds: u64,
     graph_launches: u64,
     sparse_anchors: u64,
@@ -113,6 +115,7 @@ pub struct Lu {
     module: Arc<CudaModule>,
     rhs: CudaSlice<f64>,
     update: Option<Update>,
+    equilibrium: Option<Box<equilibrium::Equilibrium>>,
     sparse: bool,
 }
 
@@ -465,6 +468,7 @@ impl Lu {
             module,
             rhs,
             anchor: Anchor::Empty,
+            equilibrium: None,
             update,
             sparse,
         })
@@ -485,6 +489,9 @@ impl Lu {
             u.active = false;
         }
         let stats = &mut self.device.stats;
+        if let Some(op) = self.equilibrium.take() {
+            stats.allocated_bytes -= op.bytes;
+        }
         *stats = Stats {
             device: std::mem::take(&mut stats.device),
             allocated_bytes: stats.allocated_bytes,

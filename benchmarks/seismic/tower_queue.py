@@ -110,6 +110,6 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--budget", type=int, default=2620)
+    parser.add_argument("--budget", type=int, default=2680)
     args = parser.parse_args()
     run(args.folder, events.motions(args.source), args.binary, args.budget)

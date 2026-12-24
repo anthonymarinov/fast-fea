@@ -1,5 +1,7 @@
 # A 35-story steel tower and eleven recorded earthquakes
 
+This page documents the first tower run at `6c718ca`. See [updated GPU timings and profiles](EQUILIBRIUM.md) for the same inputs and [experimental validation](SHAKE_TABLE.md) for the limits of the physical models.
+
 **What changed.** The sparse solvers can now run a 101,150-equation frame with 560 yielding connections. The [measurements](results/tower.json) include a complete Northridge history, a shorter independent test on the same tower, eleven full two-component histories on a flexible frame and a queued GPU replay. The histories use SI units.
 
 ![Peak drift profile at the floor centers and a schematic of the primary framing](results/tower-drift.svg)
@@ -94,6 +96,6 @@ taskset -c 0-3 "$p" "$s/tower_queue.py" "$r" "$o/giant" "$bin"
 "$p" "$s/study.py" "$r" "$o" "$bin" collect
 ```
 
-The commands serialize the studies to reduce cross-job interference. Adjust the CPU IDs and the queue's `--budget` for other hardware. Inspect `$o/study.json` before replacing [the snapshot](results/tower.json). Regenerate the README and charts with `python3 benchmarks/seismic/refresh.py --write`. The rolling benchmarks have their [own update procedure](SETUP.md#refresh-the-readme).
+The commands serialize the studies to reduce cross-job interference. Adjust the CPU IDs and the queue's `--budget` for other hardware. Keep [the original snapshot](results/tower.json) for comparison. See [the current publication procedure](EQUILIBRIUM.md#reproduce-the-comparison) for the follow-up. Regenerate the README and charts with `python3 benchmarks/seismic/refresh.py --write`. The rolling benchmarks have their [own update procedure](SETUP.md#refresh-the-readme).
 
 For a quick run, `python3 benchmarks/seismic/tower.py runs/study runs/preview --steps 10` writes a model and suite. For the original convergence experiment use `events.py SOURCE OUT --native`. The portable [three-story synthetic regression](../../tests/reference/seismic/tower-three.json.gz) exercises the same framing and hinge construction without any external records. Regenerate it with `tower_fixture.py OUTPUT.json.gz` under OpenSeesPy 3.8.0.0. Run `cargo test --release --locked --test structure floor_grillage` with and without `--features cuda`.

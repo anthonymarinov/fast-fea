@@ -7,6 +7,7 @@ import statistics
 from datetime import date
 from pathlib import Path
 
+import lab_results
 import parallel
 import tower_results
 import trend
@@ -305,6 +306,7 @@ def render(report):
             "### Earthquake benchmarks",
             "",
             *tower_results.readme(read(tower_results.RESULT)),
+            *lab_results.readme(),
             "#### Repeated frame benchmarks",
             "",
             f"Times are seconds from launch to exit, including gravity and history output. Fast-FEA values in this table are medians of {counts.pop()} runs on {report['machine']} ({report['date']}). **Bold** marks the faster Fast-FEA backend.",

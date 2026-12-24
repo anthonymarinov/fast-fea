@@ -8,7 +8,7 @@ use super::{
     model::{lookup, Model, Nodal, ShearMember, Six},
 };
 use anyhow::{ensure, Context, Result};
-use mechanics::structure::SpringTrial;
+use mechanics::structure::{add_correction, SpringTrial};
 use restart::{Progress, Span};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -151,8 +151,40 @@ pub(super) struct Worker {
     gpu: Option<Box<super::cuda::Lu>>,
 }
 
+pub(super) const LARGE_FRAME: usize = 16_384;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Precision {
+    Ordinary,
+    Compensated,
+    Refined,
+}
+
+pub(super) struct Iterate<'a> {
+    pub q: &'a [f64],
+    pub v: &'a [f64],
+    pub a: &'a [f64],
+    pub load: &'a [f64],
+    pub prev: &'a [SpringTrial],
+    pub precision: Precision,
+    // Empty when the correction and its low parts live on the device.
+    pub tail: &'a [[f64; 2]],
+    pub rtol: f64,
+}
+
+pub(super) struct Balance {
+    pub rhs: Vec<f64>,
+    pub internal: Vec<f64>,
+    pub viscous: Vec<f64>,
+    pub springs: Vec<SpringTrial>,
+    pub worst: (f64, usize),
+    pub residual_inf: f64,
+}
+
 struct Integrator<'a> {
     worker: Worker,
+    #[cfg(feature = "cuda")]
+    device_residual: bool,
     model: &'a Model,
     forces: std::sync::Arc<Forces>,
     elastic: Vec<f64>,
@@ -222,6 +254,9 @@ impl<'a> Integrator<'a> {
         });
         Ok(Self {
             worker,
+            #[cfg(feature = "cuda")]
+            device_residual: n > LARGE_FRAME
+                && input.linear_solver == Some(LinearSolver::CudaSparse),
             model,
             forces: s.forces(input.rayleigh),
             elastic: Vec::new(),
@@ -422,11 +457,17 @@ impl<'a> Integrator<'a> {
                 self.cache = None;
                 self.set_elastic(h);
             }
-            // Reuse the allocation, restoring every coefficient from
-            // the elastic operator. A failed refresh leaves no old factor.
+            // At fixed h only the nonlinear slots can differ from the
+            // anchor. A failed refresh leaves no old factor.
             let (mut values, previous) = match self.cache.take() {
                 Some(mut old) => {
-                    old.values.copy_from_slice(&self.elastic);
+                    if initial_stress && q.len() > LARGE_FRAME {
+                        for &p in &effects.update_rows(s).positions {
+                            old.values[p] = self.elastic[p];
+                        }
+                    } else {
+                        old.values.copy_from_slice(&self.elastic);
+                    }
                     (old.values, Some(old.lu))
                 }
                 None => (self.elastic.clone(), None),
@@ -513,6 +554,71 @@ impl<'a> Integrator<'a> {
         result
     }
 
+    fn balance(
+        &mut self,
+        x: &Iterate,
+        _device: bool,
+        _first: bool,
+        start: Option<Instant>,
+    ) -> Result<Balance> {
+        // A first step without gravity can precede creation of a CUDA worker.
+        // Gravity and small systems use the original host path.
+        #[cfg(feature = "cuda")]
+        if _device {
+            let lu = self.worker.gpu.as_mut().unwrap();
+            let result = lu.balance(self.model, &self.forces, x, _first)?;
+            if let (Some(p), Some(t)) = (&mut self.profile, start) {
+                let elapsed = t.elapsed().as_secs_f64();
+                // Device time includes nonlinear trials, equilibrium and transfers.
+                p.force_s += elapsed;
+                if x.precision != Precision::Ordinary {
+                    p.compensated_force_s += elapsed;
+                }
+            }
+            return Ok(result);
+        }
+        let (mut internal, viscous) = match x.precision {
+            Precision::Refined => self.forces.refined(x.q, x.v, x.tail),
+            Precision::Compensated => self.forces.compensated(x.q, x.v),
+            Precision::Ordinary => self.forces.apply(x.q, x.v),
+        };
+        let force_end = start.map(|_| Instant::now());
+        let springs = self.model.effects.evaluate(x.q, x.prev, &mut internal)?;
+        if let (Some(p), Some(t), Some(f)) = (&mut self.profile, start, force_end) {
+            p.nonlinear_s += f.elapsed().as_secs_f64();
+            let force_s = f.duration_since(t).as_secs_f64();
+            p.force_s += force_s;
+            if x.precision != Precision::Ordinary {
+                p.compensated_force_s += force_s;
+            }
+        }
+        let mut rhs = self.model.system.inertia(x.a);
+        let mut residual_inf: f64 = 0.;
+        let mut worst = (0., 0);
+        for i in 0..x.q.len() {
+            let r = x.load[i] - internal[i] - viscous[i] - rhs[i];
+            let scale = x.load[i].abs() + internal[i].abs() + viscous[i].abs() + rhs[i].abs();
+            ensure!(
+                r.is_finite() && scale.is_finite() && x.a[i].is_finite(),
+                "nonfinite residual at equation {i}"
+            );
+            let ratio = r.abs() / (1e-7 + x.rtol * scale);
+            if ratio > worst.0 {
+                worst = (ratio, i);
+            }
+            residual_inf = residual_inf.max(r.abs());
+            rhs[i] = r;
+        }
+        Ok(Balance {
+            rhs,
+            internal,
+            viscous,
+            springs,
+            worst,
+            residual_inf,
+        })
+    }
+
     /// h = 0 denotes a static gravity increment. On a failed attempt all trial
     /// values are dropped. The caller alone can install a new committed state.
     fn equilibrate(
@@ -523,7 +629,6 @@ impl<'a> Integrator<'a> {
         limit: u32,
     ) -> Result<(State, Step)> {
         let n = prev.q.len();
-        let s = &self.model.system;
         // A free predictor can cross both corners on reversal. For a
         // hinged frame start at committed deformation and use the Newmark
         // velocity and acceleration for zero displacement increment.
@@ -544,65 +649,64 @@ impl<'a> Integrator<'a> {
                 vec![0.; n],
             )
         };
+        // Choose one owner for the *entire* attempt. A worker created by
+        // the first correction can take over at the next predictor.
+        #[cfg(feature = "cuda")]
+        let device = h > 0. && self.device_residual && self.worker.gpu.is_some();
+        #[cfg(not(feature = "cuda"))]
+        let device = false;
         let mut previous_residual = 0.;
         let mut method = self.newton;
         let mut compensate = false;
         // Small corrections can fall below one ulp of a floor displacement.
         // Retain the low part of a difficult iterate until this attempt ends.
-        let mut low: Option<Vec<[f64; 2]>> = None;
+        let mut low = Vec::new();
+        let mut refined = false;
         for corrections in 0..=limit {
             let start = self.profile.as_ref().map(|_| Instant::now());
-            // After a near miss, cancellation in K q can dominate the
-            // residual of a stiff row. Re-evaluate with compensated dots
-            // on the next iterate, using the same acceptance test.
-            let (mut internal, viscous) = if let Some(tail) = &low {
-                self.forces.refined(&q, &v, tail)
-            } else if compensate {
-                self.forces.compensated(&q, &v)
-            } else {
-                self.forces.apply(&q, &v)
+            let iterate = Iterate {
+                q: &q,
+                v: &v,
+                a: &a,
+                load: &load,
+                prev: &prev.springs,
+                tail: &low,
+                precision: if refined {
+                    Precision::Refined
+                } else if compensate {
+                    Precision::Compensated
+                } else {
+                    Precision::Ordinary
+                },
+                rtol: self.equilibrium_rtol,
             };
-            let force_end = start.map(|_| Instant::now());
-            let springs = self
-                .model
-                .effects
-                .evaluate(&q, &prev.springs, &mut internal)?;
-            let nonlinear_end = start.map(|_| Instant::now());
-            // Replace each inertia entry with its residual after its last use.
-            let mut rhs = s.inertia(&a);
-            let mut residual_inf: f64 = 0.;
-            let mut worst = (0., 0);
-            for i in 0..n {
-                let r = load[i] - internal[i] - viscous[i] - rhs[i];
-                let scale = load[i].abs() + internal[i].abs() + viscous[i].abs() + rhs[i].abs();
-                ensure!(
-                    r.is_finite() && scale.is_finite() && a[i].is_finite(),
-                    "nonfinite residual at equation {i}"
-                );
-                let ratio = r.abs() / (1e-7 + self.equilibrium_rtol * scale);
-                if ratio > worst.0 {
-                    worst = (ratio, i);
-                }
-                residual_inf = residual_inf.max(r.abs());
-                rhs[i] = r;
-            }
-            if let (Some(profile), Some(t), Some(f), Some(e)) =
-                (&mut self.profile, start, force_end, nonlinear_end)
-            {
+            let Balance {
+                rhs,
+                internal,
+                viscous,
+                springs,
+                worst,
+                residual_inf,
+            } = self.balance(&iterate, device, corrections == 0, start)?;
+            if let (Some(profile), Some(t)) = (&mut self.profile, start) {
                 profile.residual_s += t.elapsed().as_secs_f64();
-                let force_s = f.duration_since(t).as_secs_f64();
-                profile.force_s += force_s;
-                profile.nonlinear_s += e.duration_since(f).as_secs_f64();
                 profile.residual_evaluations += 1;
-                if low.is_some() {
+                if refined {
                     profile.refined_evaluations += 1;
                 }
-                if compensate || low.is_some() {
-                    profile.compensated_force_s += force_s;
+                if compensate || refined {
                     profile.compensated_evaluations += 1;
                 }
             }
             if worst.0 <= 1. {
+                #[cfg(feature = "cuda")]
+                if device && corrections > 0 {
+                    self.worker
+                        .gpu
+                        .as_mut()
+                        .unwrap()
+                        .read_iterate(&mut q, Some((&mut v, &mut a)))?;
+                }
                 let step = Step {
                     time_s: 0.,
                     dt_s: h,
@@ -648,16 +752,44 @@ impl<'a> Integrator<'a> {
             } else {
                 method
             };
+            // A material-only refresh reads the new hinge branches but
+            // needs no displacement. All other refreshes can assemble K(q).
+            #[cfg(feature = "cuda")]
+            if device && corrections > 0 && tangent != Newton::InitialStress {
+                self.worker
+                    .gpu
+                    .as_mut()
+                    .unwrap()
+                    .read_iterate(&mut q, None)?;
+            }
             let dq = self.correct(&q, &springs, &rhs, h, tangent)?;
             previous_residual = residual_inf;
-            if (refine || corrections >= 5) && low.is_none() {
-                low = Some(vec![[0.; 2]; n]);
+            // On large initial-stress systems the second update can already
+            // lose the increment needed to balance stiff, lightly loaded
+            // rows. Retain it before classifying the direction as stalled.
+            let early = h > 0.
+                && self.newton == Newton::InitialStress
+                && n > LARGE_FRAME
+                && corrections >= 1;
+            let was_refined = refined;
+            refined |= refine || early || corrections >= 5;
+            #[cfg(feature = "cuda")]
+            if device {
+                self.worker
+                    .gpu
+                    .as_mut()
+                    .unwrap()
+                    .increment(h, refined, was_refined)?;
+                continue;
+            }
+            if refined && !was_refined {
+                low.resize(n, [0.; 2]);
             }
             for i in 0..n {
-                if let Some(tail) = &mut low {
-                    add_correction(&mut q[i], &mut tail[i][0], dq[i]);
+                if refined {
+                    add_correction(&mut q[i], &mut low[i][0], dq[i]);
                     if h > 0. {
-                        add_correction(&mut v[i], &mut tail[i][1], 2. / h * dq[i]);
+                        add_correction(&mut v[i], &mut low[i][1], 2. / h * dq[i]);
                     }
                 } else {
                     q[i] += dq[i];
@@ -705,7 +837,7 @@ impl Energy {
         // On large frames millions of small work increments can disappear
         // against the accumulated earthquake energy. Sum each step locally
         // with compensation beyond the original 16K equation range.
-        if next.q.len() > 16_384 {
+        if next.q.len() > LARGE_FRAME {
             let mut input = Sum::default();
             let mut damping = Sum::default();
             let mut internal = Sum::default();
@@ -1232,20 +1364,77 @@ impl Input {
     }
 }
 
-// Error-free TwoSum of the rounded increment and current component.
-// The tail is local to one attempt. Failed steps and restarts cannot reuse it.
-fn add_correction(value: &mut f64, low: &mut f64, step: f64) {
-    let delta = *low + step;
-    let sum = *value + delta;
-    let z = sum - *value;
-    *low = (*value - (sum - z)) + (delta - z);
-    *value = sum;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::structure::{model, Case, Suite};
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    fn resident_equilibrium_matches_checked_host_trials_and_rolls_back() {
+        let model: model::Input =
+            serde_json::from_str(include_str!("../../benchmarks/seismic/s1-nonlinear.json"))
+                .unwrap();
+        let model = model.compile().unwrap();
+        let mut suite: Suite = serde_json::from_str(include_str!(
+            "../../benchmarks/seismic/s1-nonlinear-suite.json"
+        ))
+        .unwrap();
+        let Case::History { mut input, .. } = suite.cases.pop().unwrap() else {
+            panic!()
+        };
+        input.linear_solver = Some(LinearSolver::CudaSparse);
+        input.equilibrium_rtol = 1e-12;
+        input.profile = true;
+        let mut worker = Worker::default();
+        for (method, damping) in [
+            (Newton::InitialStress, input.rayleigh),
+            (Newton::Full, [0., 0.]),
+            (Newton::Modified, [0.18, 0.001]),
+        ] {
+            input.newton = method;
+            input.rayleigh = damping;
+            // Keep the CUDA factorization identical. Only the owner of the
+            // dynamic state, force products and equilibrium check differs.
+            let (mut host, mut committed) =
+                Integrator::new(&model, &input, Worker::default()).unwrap();
+            let (mut gpu, _) = Integrator::new(&model, &input, worker).unwrap();
+            gpu.device_residual = true;
+            let h = input.dt_s;
+            let mut yielded = false;
+            for (i, &ground) in input.ground_xy_m_s2.iter().enumerate().skip(1) {
+                if i == 15 {
+                    // Reject after changing the trial state, then restart
+                    // from the identical committed state on a different grid.
+                    assert!(gpu.advance(&committed, [60., -50.], h * 0.5, 1).is_err());
+                }
+                let (expected, s) = host.advance(&committed, ground, h, 30).unwrap();
+                let (actual, t) = gpu.advance(&committed, ground, h, 30).unwrap();
+                assert_eq!(s.corrections, t.corrections);
+                assert_eq!(s.residual_inf, t.residual_inf);
+                assert_eq!(expected.q, actual.q);
+                assert_eq!(expected.v, actual.v);
+                assert_eq!(expected.a, actual.a);
+                assert_eq!(expected.internal, actual.internal);
+                assert_eq!(expected.viscous, actual.viscous);
+                assert_eq!(expected.springs, actual.springs);
+                yielded |= actual.springs.iter().any(|s| s.state.dissipated > 0.);
+                committed = actual;
+            }
+            assert!(yielded);
+            let profile = gpu.profile.as_ref().unwrap();
+            assert_eq!(
+                gpu.worker
+                    .gpu
+                    .as_ref()
+                    .unwrap()
+                    .stats()
+                    .equilibrium_evaluations,
+                profile.residual_evaluations as u64
+            );
+            worker = gpu.worker;
+        }
+    }
 
     #[test]
     fn tiny_newmark_corrections_survive_balanced_stiffness_and_damping() {
