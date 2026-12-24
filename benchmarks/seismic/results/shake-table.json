@@ -1,0 +1,731 @@
+{
+  "source": "https://doi.org/10.5281/zenodo.14173245",
+  "attribution": "Balaskas, Lenzen, Kolisch, Hoffmeister and Klinkel, RWTH Aachen. Derived scores, CC BY-SA 4.0. See SHAKE_TABLE.md.",
+  "archive_sha256": "ec982c1c9ef30f8f56e903327c65c76899d8d5c9a53c18602f3b08404ac57060",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "binary_sha256": "c4fa53611328dde4c50a3af26f692f60165874c956e49e1450e3e7344c7c0d55",
+  "model_sha256": "17fc38e166821798b3d3e64a0cdb251497fca983a2f33b7b9a63f14ff5d61517",
+  "training": "5_WN_1-50.csv",
+  "training_samples": 35783,
+  "parameters": [
+    1500.5848992273623,
+    4262.691538154955,
+    1.589897973435909,
+    1.3564421521809158,
+    8.441402342135068e-05
+  ],
+  "frequency_hz": [
+    3.5831518720188194,
+    14.179556862377455
+  ],
+  "training_scores": {
+    "floor1_m_s2": {
+      "measured_peak": 0.7396263165677347,
+      "predicted_peak": 0.6261407925788819,
+      "peak_error_pct": -15.34362980964319,
+      "relative_l2": 0.6463190001933237,
+      "correlation": 0.7757658160693486
+    },
+    "roof_m_s2": {
+      "measured_peak": 0.7624816875214778,
+      "predicted_peak": 0.607420674675304,
+      "peak_error_pct": -20.336358942627854,
+      "relative_l2": 0.5814415869143449,
+      "correlation": 0.813730198489923
+    },
+    "story1_mm": {
+      "measured_peak": 0.7365389061115003,
+      "predicted_peak": 0.8590317237070787,
+      "peak_error_pct": 16.630868590808,
+      "relative_l2": 0.7712604026702746,
+      "correlation": 0.7646473571932224
+    },
+    "story2_mm": {
+      "measured_peak": 0.5622858953609327,
+      "predicted_peak": 0.22076085080822755,
+      "peak_error_pct": -60.7386824692587,
+      "relative_l2": 0.7734503593525426,
+      "correlation": 0.7781880872572821
+    }
+  },
+  "tests": [
+    {
+      "protocol": 7,
+      "file": "7_SanLorenzo.csv",
+      "samples": 16001,
+      "modal_max_errors": [
+        1.7541523789077473e-13,
+        2.2026824808563106e-13,
+        7.835954107804355e-13,
+        1.9734214262712158e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 5.968722395710563,
+          "predicted_peak": 5.527337897610064,
+          "peak_error_pct": -7.394957728603712,
+          "relative_l2": 1.1280579868164193,
+          "correlation": 0.5424496137184727
+        },
+        "roof_m_s2": {
+          "measured_peak": 7.344313846971697,
+          "predicted_peak": 6.56923615707516,
+          "peak_error_pct": -10.55343911012363,
+          "relative_l2": 1.037371311240493,
+          "correlation": 0.5621255446075849
+        },
+        "story1_mm": {
+          "measured_peak": 8.532259440866177,
+          "predicted_peak": 10.629290027847059,
+          "peak_error_pct": 24.57767021167836,
+          "relative_l2": 1.1797140488822115,
+          "correlation": 0.524634197629122
+        },
+        "story2_mm": {
+          "measured_peak": 4.531962138792602,
+          "predicted_peak": 2.4465424670132587,
+          "peak_error_pct": -46.015822902151115,
+          "relative_l2": 0.8217901466294231,
+          "correlation": 0.5697945181431926
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.61328125,
+        "predicted": 3.61328125
+      }
+    },
+    {
+      "protocol": 8,
+      "file": "8_Quarantoli.csv",
+      "samples": 16001,
+      "modal_max_errors": [
+        4.902744876744691e-13,
+        5.415667914121514e-13,
+        1.0276224315930449e-12,
+        2.4225066397320916e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 15.107982371128548,
+          "predicted_peak": 6.094143620499714,
+          "peak_error_pct": -59.66275660907798,
+          "relative_l2": 1.1902965603975861,
+          "correlation": 0.34324110510488964
+        },
+        "roof_m_s2": {
+          "measured_peak": 26.167487368634244,
+          "predicted_peak": 7.102572934312825,
+          "peak_error_pct": -72.85726048414433,
+          "relative_l2": 1.1149320322685612,
+          "correlation": 0.34935392392514486
+        },
+        "story1_mm": {
+          "measured_peak": 15.217438918938885,
+          "predicted_peak": 11.431148208985404,
+          "peak_error_pct": -24.881261098680994,
+          "relative_l2": 1.2149945107170503,
+          "correlation": 0.3231491771684224
+        },
+        "story2_mm": {
+          "measured_peak": 8.152074438179895,
+          "predicted_peak": 2.646138348916851,
+          "peak_error_pct": -67.54030683866459,
+          "relative_l2": 0.9376574421398071,
+          "correlation": 0.3640985371750118
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.369140625,
+        "predicted": 3.61328125
+      }
+    },
+    {
+      "protocol": 9,
+      "file": "9_Mirandola.csv",
+      "samples": 18401,
+      "modal_max_errors": [
+        5.32018873400375e-13,
+        5.24913446042774e-13,
+        9.64339719189411e-13,
+        2.365330153963896e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 18.660008425341374,
+          "predicted_peak": 8.561724101443895,
+          "peak_error_pct": -54.117254899967904,
+          "relative_l2": 1.4898988879640078,
+          "correlation": 0.13987383778629967
+        },
+        "roof_m_s2": {
+          "measured_peak": 25.799630480635464,
+          "predicted_peak": 9.843894669916313,
+          "peak_error_pct": -61.84482302060532,
+          "relative_l2": 1.3798660999763492,
+          "correlation": 0.1396416092783804
+        },
+        "story1_mm": {
+          "measured_peak": 14.05062332745739,
+          "predicted_peak": 16.09574230262222,
+          "peak_error_pct": 14.555361192896733,
+          "relative_l2": 1.528966344459646,
+          "correlation": 0.10598950286438316
+        },
+        "story2_mm": {
+          "measured_peak": 7.7378539205656764,
+          "predicted_peak": 3.6734120921189692,
+          "peak_error_pct": -52.52673247868158,
+          "relative_l2": 1.0709321287150197,
+          "correlation": 0.14323310384820243
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.466796875,
+        "predicted": 3.515625
+      }
+    },
+    {
+      "protocol": 10,
+      "file": "10_Novi_di_Modena.csv",
+      "samples": 16401,
+      "modal_max_errors": [
+        2.254862963013693e-13,
+        2.667865928174251e-13,
+        2.731148640577885e-13,
+        6.616929226765933e-14
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 6.361661068087828,
+          "predicted_peak": 4.898003397871122,
+          "peak_error_pct": -23.007476420881513,
+          "relative_l2": 1.0839370976296276,
+          "correlation": 0.37681528203064074
+        },
+        "roof_m_s2": {
+          "measured_peak": 9.682613882667276,
+          "predicted_peak": 6.272248456937401,
+          "peak_error_pct": -35.22153694298113,
+          "relative_l2": 1.0412557764954458,
+          "correlation": 0.3628555480873721
+        },
+        "story1_mm": {
+          "measured_peak": 9.593066028572984,
+          "predicted_peak": 9.88817570797022,
+          "peak_error_pct": 3.076281123451574,
+          "relative_l2": 1.091953430812051,
+          "correlation": 0.35841150383334136
+        },
+        "story2_mm": {
+          "measured_peak": 5.091225671434877,
+          "predicted_peak": 2.3340147508027846,
+          "peak_error_pct": -54.15613250266744,
+          "relative_l2": 0.9315912825466373,
+          "correlation": 0.3653714099218862
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.369140625,
+        "predicted": 3.564453125
+      }
+    },
+    {
+      "protocol": 11,
+      "file": "11_Friuli.csv",
+      "samples": 16001,
+      "modal_max_errors": [
+        9.044431870108838e-13,
+        8.978651155899797e-13,
+        1.1338430194740567e-12,
+        2.790545572395331e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 16.572247514072902,
+          "predicted_peak": 12.917345906329132,
+          "peak_error_pct": -22.054350833464696,
+          "relative_l2": 1.704898156780704,
+          "correlation": 0.24900024226361295
+        },
+        "roof_m_s2": {
+          "measured_peak": 21.54846769122908,
+          "predicted_peak": 15.454096223765,
+          "peak_error_pct": -28.28215701826765,
+          "relative_l2": 1.5626458668146195,
+          "correlation": 0.2688236957866568
+        },
+        "story1_mm": {
+          "measured_peak": 15.2821828387948,
+          "predicted_peak": 24.916320557921097,
+          "peak_error_pct": 63.04163365111313,
+          "relative_l2": 1.7471056349648348,
+          "correlation": 0.2648850725374159
+        },
+        "story2_mm": {
+          "measured_peak": 8.3626644404447,
+          "predicted_peak": 5.745281054293344,
+          "peak_error_pct": -31.29843849159839,
+          "relative_l2": 1.0634979982385175,
+          "correlation": 0.29004347444753964
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.515625,
+        "predicted": 3.564453125
+      }
+    },
+    {
+      "protocol": 12,
+      "file": "12_Kreta.csv",
+      "samples": 28675,
+      "modal_max_errors": [
+        1.392774784392259e-13,
+        1.6830981053317373e-13,
+        3.270717030545711e-13,
+        8.193445921733655e-14
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 6.518671779471107,
+          "predicted_peak": 4.311569248783746,
+          "peak_error_pct": -33.85816321720733,
+          "relative_l2": 0.6123980374177951,
+          "correlation": 0.8028086198302954
+        },
+        "roof_m_s2": {
+          "measured_peak": 6.099454134652248,
+          "predicted_peak": 4.57369076349144,
+          "peak_error_pct": -25.01475275455608,
+          "relative_l2": 0.6244598365950812,
+          "correlation": 0.7943865896215737
+        },
+        "story1_mm": {
+          "measured_peak": 8.105004560228018,
+          "predicted_peak": 7.67634924646482,
+          "peak_error_pct": -5.288773258273627,
+          "relative_l2": 0.6131787876274406,
+          "correlation": 0.8182882526539399
+        },
+        "story2_mm": {
+          "measured_peak": 4.170262306738707,
+          "predicted_peak": 1.7002929851302184,
+          "peak_error_pct": -59.22815257009797,
+          "relative_l2": 0.6943462520651028,
+          "correlation": 0.8129372406507605
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.515625,
+        "predicted": 3.564453125
+      }
+    },
+    {
+      "protocol": 13,
+      "file": "13_Lefkada.csv",
+      "samples": 18001,
+      "modal_max_errors": [
+        9.14379683081279e-13,
+        1.0469403122215226e-12,
+        8.277822871605167e-13,
+        2.0528023725319144e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 23.052865049997155,
+          "predicted_peak": 12.854444907987334,
+          "peak_error_pct": -44.23927403336393,
+          "relative_l2": 1.1205611559255122,
+          "correlation": 0.3858768019982284
+        },
+        "roof_m_s2": {
+          "measured_peak": 43.643974635869775,
+          "predicted_peak": 15.929054080340125,
+          "peak_error_pct": -63.50228361820997,
+          "relative_l2": 1.0662098323449771,
+          "correlation": 0.3875860894120589
+        },
+        "story1_mm": {
+          "measured_peak": 27.94495464084257,
+          "predicted_peak": 25.338704277122293,
+          "peak_error_pct": -9.326371780583065,
+          "relative_l2": 1.103508958313954,
+          "correlation": 0.4242879531073565
+        },
+        "story2_mm": {
+          "measured_peak": 14.783061095234046,
+          "predicted_peak": 5.939158765396891,
+          "peak_error_pct": -59.82456727239236,
+          "relative_l2": 0.9062481581858602,
+          "correlation": 0.4244064877912744
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.22265625,
+        "predicted": 3.564453125
+      }
+    },
+    {
+      "protocol": 14,
+      "file": "14_Imperial_Valley.csv",
+      "samples": 24001,
+      "modal_max_errors": [
+        3.9768188742073107e-13,
+        4.562322741819003e-13,
+        5.586642259913788e-13,
+        1.3894441153183834e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 17.005937728116333,
+          "predicted_peak": 5.074363089761017,
+          "peak_error_pct": -70.16122738488305,
+          "relative_l2": 1.0429645918323358,
+          "correlation": 0.3256053090290675
+        },
+        "roof_m_s2": {
+          "measured_peak": 23.24414882456448,
+          "predicted_peak": 6.122895679074137,
+          "peak_error_pct": -73.65833558678887,
+          "relative_l2": 1.0011006568834395,
+          "correlation": 0.3268158218878708
+        },
+        "story1_mm": {
+          "measured_peak": 15.751140738050864,
+          "predicted_peak": 9.836042722865317,
+          "peak_error_pct": -37.55345795937263,
+          "relative_l2": 1.0520488363708893,
+          "correlation": 0.3069686274588048
+        },
+        "story2_mm": {
+          "measured_peak": 8.171611670833425,
+          "predicted_peak": 2.277516835052366,
+          "peak_error_pct": -72.12891499505041,
+          "relative_l2": 0.9433078870820785,
+          "correlation": 0.33192802132005095
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.271484375,
+        "predicted": 3.466796875
+      }
+    },
+    {
+      "protocol": 15,
+      "file": "15_ChiChi.csv",
+      "samples": 24001,
+      "modal_max_errors": [
+        2.3370194668359545e-13,
+        2.3647750424515834e-13,
+        3.5638159090467525e-13,
+        9.184319971211607e-14
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 5.25770292259235,
+          "predicted_peak": 3.3494453843889,
+          "peak_error_pct": -36.29451047916129,
+          "relative_l2": 1.0073020744083527,
+          "correlation": 0.37096392264070227
+        },
+        "roof_m_s2": {
+          "measured_peak": 5.85616833636789,
+          "predicted_peak": 3.469685155473388,
+          "peak_error_pct": -40.75161511451096,
+          "relative_l2": 0.9697228839000979,
+          "correlation": 0.38634302372583423
+        },
+        "story1_mm": {
+          "measured_peak": 5.766112708484647,
+          "predicted_peak": 5.150464311895652,
+          "peak_error_pct": -10.677009411957695,
+          "relative_l2": 1.0352349203457167,
+          "correlation": 0.36040746279913477
+        },
+        "story2_mm": {
+          "measured_peak": 3.5723232634391415,
+          "predicted_peak": 1.2926504488880926,
+          "peak_error_pct": -63.814852308644824,
+          "relative_l2": 0.9192513039648494,
+          "correlation": 0.3984637515254777
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.466796875,
+        "predicted": 3.564453125
+      }
+    },
+    {
+      "protocol": 16,
+      "file": "16_Kobe.csv",
+      "samples": 22401,
+      "modal_max_errors": [
+        6.014078124394473e-13,
+        7.109868249699502e-13,
+        7.228939669090551e-13,
+        1.8461621120735572e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 20.753022683185975,
+          "predicted_peak": 8.655522172406778,
+          "peak_error_pct": -58.29271569476262,
+          "relative_l2": 1.0688989021981958,
+          "correlation": 0.38771843247946014
+        },
+        "roof_m_s2": {
+          "measured_peak": 28.669851853780717,
+          "predicted_peak": 10.475287696785468,
+          "peak_error_pct": -63.46235847254968,
+          "relative_l2": 1.0200939741068853,
+          "correlation": 0.3874212879058569
+        },
+        "story1_mm": {
+          "measured_peak": 18.799825319954884,
+          "predicted_peak": 16.766778380336696,
+          "peak_error_pct": -10.814179945918067,
+          "relative_l2": 1.0715669460544555,
+          "correlation": 0.4017091787198284
+        },
+        "story2_mm": {
+          "measured_peak": 10.156268070287453,
+          "predicted_peak": 3.8876201605209864,
+          "peak_error_pct": -61.72196190946981,
+          "relative_l2": 0.9114867114591767,
+          "correlation": 0.41142357787232786
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.125,
+        "predicted": 3.564453125
+      }
+    },
+    {
+      "protocol": 17,
+      "file": "17_LomaPrieta.csv",
+      "samples": 22001,
+      "modal_max_errors": [
+        4.1944225870338414e-13,
+        4.600764214046649e-13,
+        7.367439991412539e-13,
+        1.79134485023269e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 21.281303163937274,
+          "predicted_peak": 8.626914391014417,
+          "peak_error_pct": -59.46247123797684,
+          "relative_l2": 1.0507286504921625,
+          "correlation": 0.24779336520053313
+        },
+        "roof_m_s2": {
+          "measured_peak": 24.581687205712164,
+          "predicted_peak": 9.685616347828562,
+          "peak_error_pct": -60.598244267066136,
+          "relative_l2": 1.0313585599767081,
+          "correlation": 0.2327360866499099
+        },
+        "story1_mm": {
+          "measured_peak": 23.55977428906268,
+          "predicted_peak": 15.025675061146616,
+          "peak_error_pct": -36.223179064486665,
+          "relative_l2": 1.0659081682358607,
+          "correlation": 0.23188084510101273
+        },
+        "story2_mm": {
+          "measured_peak": 12.854467530690943,
+          "predicted_peak": 3.6072044482395658,
+          "peak_error_pct": -71.93812626133979,
+          "relative_l2": 0.9708440645998603,
+          "correlation": 0.24405451140723655
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.271484375,
+        "predicted": 3.564453125
+      }
+    },
+    {
+      "protocol": 18,
+      "file": "18_Norhtridge.csv",
+      "samples": 24001,
+      "modal_max_errors": [
+        5.897504706808832e-13,
+        6.146194664324867e-13,
+        7.345235530920036e-13,
+        1.7530421558831222e-13
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 20.911958807121,
+          "predicted_peak": 11.974086132983084,
+          "peak_error_pct": -42.74048527244787,
+          "relative_l2": 1.0430487092623513,
+          "correlation": 0.36761396287179876
+        },
+        "roof_m_s2": {
+          "measured_peak": 33.13922446485813,
+          "predicted_peak": 14.187848526226876,
+          "peak_error_pct": -57.187143768943315,
+          "relative_l2": 0.9963468567359082,
+          "correlation": 0.3866344113091695
+        },
+        "story1_mm": {
+          "measured_peak": 22.957947325527417,
+          "predicted_peak": 22.60285914570124,
+          "peak_error_pct": -1.5466895833119443,
+          "relative_l2": 1.0058227895483773,
+          "correlation": 0.4221734734746327
+        },
+        "story2_mm": {
+          "measured_peak": 11.781379825965118,
+          "predicted_peak": 5.2600427470895035,
+          "peak_error_pct": -55.35291430383362,
+          "relative_l2": 0.9060025247434227,
+          "correlation": 0.42612835255524095
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.173828125,
+        "predicted": 3.662109375
+      }
+    }
+  ],
+  "controls": [
+    {
+      "protocol": 6,
+      "file": "6_WN_0p625-25.csv",
+      "samples": 84296,
+      "modal_max_errors": [
+        7.271960811294775e-14,
+        7.932543510946743e-14,
+        8.992806499463768e-14,
+        2.3425705819590803e-14
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 1.4310171420650668,
+          "predicted_peak": 1.159089014874049,
+          "peak_error_pct": -19.002436742204566,
+          "relative_l2": 0.5287873922008285,
+          "correlation": 0.8488204565516565
+        },
+        "roof_m_s2": {
+          "measured_peak": 1.5146668259540361,
+          "predicted_peak": 1.2298164247766423,
+          "peak_error_pct": -18.80614246621375,
+          "relative_l2": 0.4762853396287092,
+          "correlation": 0.8906258465391129
+        },
+        "story1_mm": {
+          "measured_peak": 1.7701485972599251,
+          "predicted_peak": 1.8487359256257894,
+          "peak_error_pct": 4.4395893365964945,
+          "relative_l2": 0.47953080316039753,
+          "correlation": 0.8821751607095176
+        },
+        "story2_mm": {
+          "measured_peak": 1.036630756248957,
+          "predicted_peak": 0.4597920017347695,
+          "peak_error_pct": -55.64553733688893,
+          "relative_l2": 0.7448379777880583,
+          "correlation": 0.8628124216308586
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.3203125,
+        "predicted": 3.3203125
+      }
+    },
+    {
+      "protocol": 19,
+      "file": "19_WN_0p625-25.csv",
+      "samples": 39427,
+      "modal_max_errors": [
+        5.229150445984487e-14,
+        4.9960036108132044e-14,
+        1.0290032714799224e-13,
+        2.6693924848331108e-14
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 0.8734283535702719,
+          "predicted_peak": 0.8619971084259235,
+          "peak_error_pct": -1.3087788022476565,
+          "relative_l2": 0.8097192354249672,
+          "correlation": 0.6401433003683832
+        },
+        "roof_m_s2": {
+          "measured_peak": 0.8457845738050849,
+          "predicted_peak": 0.9722389331436745,
+          "peak_error_pct": 14.951130968218829,
+          "relative_l2": 0.711978294766091,
+          "correlation": 0.7158183118108102
+        },
+        "story1_mm": {
+          "measured_peak": 0.8181213611133209,
+          "predicted_peak": 1.3402113103465225,
+          "peak_error_pct": 63.81570926380995,
+          "relative_l2": 0.88949759500394,
+          "correlation": 0.6757209612375897
+        },
+        "story2_mm": {
+          "measured_peak": 0.510426684156433,
+          "predicted_peak": 0.3609491506857678,
+          "peak_error_pct": -29.284819565752585,
+          "relative_l2": 0.7833495137851437,
+          "correlation": 0.7079907629173806
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.369140625,
+        "predicted": 3.369140625
+      }
+    },
+    {
+      "protocol": 20,
+      "file": "20_WN_1-50.csv",
+      "samples": 145946,
+      "modal_max_errors": [
+        4.821143484434742e-14,
+        5.234701561107613e-14,
+        7.571721027943568e-14,
+        1.7055801215803967e-14
+      ],
+      "scores": {
+        "floor1_m_s2": {
+          "measured_peak": 1.7795787537444314,
+          "predicted_peak": 0.9570495446260824,
+          "peak_error_pct": -46.22044443875587,
+          "relative_l2": 0.6127171109529732,
+          "correlation": 0.791221730695304
+        },
+        "roof_m_s2": {
+          "measured_peak": 1.7022954563888848,
+          "predicted_peak": 1.030878897358855,
+          "peak_error_pct": -39.44183464216723,
+          "relative_l2": 0.5037330595068982,
+          "correlation": 0.8825817285974784
+        },
+        "story1_mm": {
+          "measured_peak": 2.076913665567246,
+          "predicted_peak": 1.6298845601215224,
+          "peak_error_pct": -21.523721127985894,
+          "relative_l2": 0.469179591006309,
+          "correlation": 0.8835315187630052
+        },
+        "story2_mm": {
+          "measured_peak": 1.1690737837700684,
+          "predicted_peak": 0.38154121328435303,
+          "peak_error_pct": -67.36380384359094,
+          "relative_l2": 0.7305458364786022,
+          "correlation": 0.8767511236100632
+        }
+      },
+      "roof_band_peak_hz": {
+        "measured": 3.3203125,
+        "predicted": 3.3203125
+      }
+    }
+  ]
+}

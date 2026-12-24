@@ -1,0 +1,50 @@
+[
+  {
+    "result": {
+      "b": 0.02,
+      "k_nm_per_rad": 68188364.1646082,
+      "measured_peak_nm": 369477.9,
+      "measured_work_j": 67491.60558383484,
+      "predicted_peak_nm": 434975.360946461,
+      "predicted_work_j": 111873.88925130837,
+      "prefix_samples": 5397,
+      "relative_l2": 0.724828317750682,
+      "scored_samples": 35589,
+      "yield_moment_nm": 362063.5
+    },
+    "sha256": "6fe33527c4d1161a22e7b688020127154b63d95b7deaeb8e09150e753fcdf736",
+    "specimen": "A3"
+  },
+  {
+    "result": {
+      "b": 0.02,
+      "k_nm_per_rad": 85897726.98514849,
+      "measured_peak_nm": 816669.5,
+      "measured_work_j": 150875.3337912872,
+      "predicted_peak_nm": 863273.2253185295,
+      "predicted_work_j": 183456.41841601633,
+      "prefix_samples": 38590,
+      "relative_l2": 0.8461698406202027,
+      "scored_samples": 21524,
+      "yield_moment_nm": 824888.2
+    },
+    "sha256": "93d1c1d4b0a0eb1a443f4e3a70dd7402de5f987106de073671f6a785af2f5323",
+    "specimen": "B3"
+  },
+  {
+    "result": {
+      "b": 0.02,
+      "k_nm_per_rad": 99055809.95642044,
+      "measured_peak_nm": 854372.9,
+      "measured_work_j": 205473.81790743698,
+      "predicted_peak_nm": 897802.5994490919,
+      "predicted_work_j": 349080.8268333248,
+      "prefix_samples": 37361,
+      "relative_l2": 0.814141595017776,
+      "scored_samples": 29204,
+      "yield_moment_nm": 829835.2
+    },
+    "sha256": "2526337df85c9779aad239eba174a94902f6b967a4f1a25a2790d34f6a712e70",
+    "specimen": "C3"
+  }
+]
