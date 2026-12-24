@@ -45,5 +45,6 @@ single single-long --stories 12 --bays 6 --pulses 3 --reference "$pulse"
 single recorded --recorded
 suite wide --workers 4 --stories 48 --bays 8 --motions 4 --reference "$wide"
 suite long --workers 11 --pulses 3 --reference "$pulse"
+taskset -c 0-3 python3 benchmarks/seismic/parallel.py --binary "$bin" --out "$out/parallel"
 python3 benchmarks/seismic/refresh.py --collect "$out" --machine "$machine" --binary "$bin" \
     --label "${FRAME_LABEL:-}"

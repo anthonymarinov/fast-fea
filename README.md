@@ -27,26 +27,43 @@ Use [checkpoints](benchmarks/seismic/README.md#recover-a-long-analysis) to resum
 
 ### Earthquake benchmarks
 
-Times are seconds from launch to exit, including gravity and history output. Fast-FEA values are medians of 5 runs on a Ryzen 7 3700X and GeForce RTX 5060 Ti (2026-12-23). **Bold** marks the faster Fast-FEA backend.
+Times are seconds from launch to exit, including gravity and history output. Fast-FEA values in this table are medians of 5 runs on a Ryzen 7 3700X and GeForce RTX 5060 Ti (2026-12-24). **Bold** marks the faster Fast-FEA backend.
 
 | Frame and motion | OpenSees CPU | Fast-FEA CPU | Fast-FEA hybrid CUDA |
 |---|---:|---:|---:|
-| 5 stories, Ridgecrest | 12.54 | **0.144** | 0.816 |
-| 12 stories, three pulses | 46.83 | **0.350** | 0.641 |
-| 12 stories, Ridgecrest | 309.57 | 2.113 | **1.878** |
-| 48 stories, one pulse | 181.32 | 2.277 | **1.426** |
-| 4 × 48-story motions | 193.07 | 3.431 | **1.661** |
-| 11 × 12-story motions | 74.53 | **0.677** | 0.865 |
+| 5 stories, Ridgecrest | 12.54 | **0.145** | 0.834 |
+| 12 stories, three pulses | 46.83 | **0.354** | 0.641 |
+| 12 stories, Ridgecrest | 309.57 | 2.114 | **1.886** |
+| 48 stories, one pulse | 181.32 | 2.307 | **1.442** |
+| 4 × 48-story motions | 193.07 | 3.461 | **1.672** |
+| 11 × 12-story motions | 74.53 | **0.685** | 0.858 |
 
-![Median elapsed seconds on the 12-story Ridgecrest frame. CPU and hybrid CUDA by measured build.](benchmarks/seismic/results/ridgecrest-history.svg)
+The December 2026 OpenSees 3.8.0 controls used Newton and UmfPack on a Ryzen 7 3700X. The first four rows averaged about one busy core with eight threads requested. The three-pulse row has three OpenSees timings. Other rows have one each. Concurrent suites used one OpenSees process or one Fast-FEA worker per motion.
 
-Each point represents a measured build on the same workstation. On the original workstation, **Elastic CPU** marks the switch from LU to the elastic Cholesky anchor. Builds are equally spaced, including those measured on the same day. [Raw trials and build hashes](benchmarks/seismic/results/history.json) · [Methods and three-station test](benchmarks/seismic/ROWS.md)
+The current build used modified Newton with `elastic_condensed` on CPU or `sparse` on CUDA. The comparison with OpenSees includes algorithm and implementation differences. Independent verification runs outside the timer.
 
-The December 2026 OpenSees 3.8.0 controls used Newton and UmfPack on a Ryzen 7 3700X. Single motions averaged about one busy core with eight available. Each row has one OpenSees timing except the three-pulse case, which has three. Concurrent suites used one OpenSees process or one Fast-FEA worker per motion.
+#### Four histories in parallel
 
-Fast-FEA used modified Newton with `elastic_condensed` on CPU or `sparse` on CUDA. The comparison with OpenSees includes algorithm and implementation differences. Independent verification runs outside the timer.
+Both solvers get the same four CPU cores. Fast-FEA runs four workers in one process, with one GPU for hybrid CUDA. OpenSees runs four CPU processes with one thread each. Times cover the **whole batch**. The size sweep shows medians of three launches per solver and size. The build history compares Fast-FEA medians of three launches with one OpenSees run on the original workstation.
 
-These example frames have localized yielding. Only the Ridgecrest rows use recorded ground motion. Project validation remains open.
+![Four copies of the 12-story Ridgecrest analysis by build, compared with a fixed four-process OpenSees control.](benchmarks/seismic/results/parallel-history.svg)
+
+The first six executables were replayed on 24 December 2026. Labels show original build dates at equal spacing. **Elastic CPU** marks the switch from LU to an elastic Cholesky anchor. [Trials and build hashes](benchmarks/seismic/results/history.json)
+
+![Whole-batch seconds for CPU, hybrid CUDA and four OpenSees processes as the frame grows from 3 to 48 stories.](benchmarks/seismic/results/frame-scaling.svg)
+
+The size sweep holds the four distinct synthetic motions, time grid and six-by-six bay layout fixed. Each step doubles the story count. [Matched workloads, timings and limitations](benchmarks/seismic/PARALLEL.md) · [OpenSees runs](benchmarks/seismic/results/parallel-controls.json) · [Repeats](benchmarks/seismic/results/parallel-repeats.json)
+
+<details>
+<summary>Single-history latency on the 12-story Ridgecrest frame</summary>
+
+![Seconds for one Ridgecrest history. OpenSees used about one CPU core with eight threads requested.](benchmarks/seismic/results/ridgecrest-history.svg)
+
+This measures one analysis per launch. The single OpenSees control used about one busy CPU core. [Build changes](benchmarks/seismic/ROWS.md) · [Thread study](benchmarks/seismic/PIVOTS.md)
+
+</details>
+
+These example frames have localized yielding. Only the Ridgecrest rows use recorded ground motion. A [separate three-station study](benchmarks/seismic/INITIAL_STRESS.md) tests an optional solver on 96 yielding hinges. Project validation remains open.
 
 [Timings and profiles](benchmarks/seismic/results/current.json) · [OpenSees controls](benchmarks/seismic/PIVOTS.md) · [Suite controls](benchmarks/seismic/FORCES.md) · [Refresh these results](benchmarks/seismic/SETUP.md#refresh-the-readme)
 

@@ -21,6 +21,9 @@ class Publication(unittest.TestCase):
             trend.CHART.read_text(), trend.render(refresh.read(trend.HISTORY), self.report)
         )
 
+        for path, svg in trend.parallel_charts(refresh.read(trend.HISTORY), self.report).items():
+            self.assertEqual(path.read_text(), svg)
+
     def test_write_only_replaces_the_marked_region(self):
         with tempfile.TemporaryDirectory() as tmp:
             readme = Path(tmp) / "README.md"
@@ -30,9 +33,15 @@ class Publication(unittest.TestCase):
             with (
                 patch.object(refresh, "README", readme),
                 patch.object(trend, "CHART", chart),
+                patch.object(trend, "PARALLEL", Path(tmp) / "history.svg"),
+                patch.object(trend, "SCALE", Path(tmp) / "size.svg"),
                 patch.object(refresh, "source_digest", return_value=self.report["source_sha256"]),
                 patch.object(sys, "argv", ["refresh.py"]),
             ):
+                trend.PARALLEL.write_text(
+                    refresh.RESULTS.joinpath("parallel-history.svg").read_text()
+                )
+                trend.SCALE.write_text(refresh.RESULTS.joinpath("frame-scaling.svg").read_text())
                 self.assertRaisesRegex(ValueError, "stale", refresh.main)
                 sys.argv.append("--write")
                 refresh.main()
@@ -40,8 +49,11 @@ class Publication(unittest.TestCase):
                     readme.read_text(), f"before\n{refresh.render(self.report)}\nafter\n"
                 )
                 sys.argv.pop()
-                chart.write_text("stale")
-                self.assertRaisesRegex(ValueError, "stale earthquake chart", refresh.main)
+                for path in (chart, trend.PARALLEL, trend.SCALE):
+                    content = path.read_text()
+                    path.write_text("stale")
+                    self.assertRaisesRegex(ValueError, "stale earthquake chart", refresh.main)
+                    path.write_text(content)
                 with patch.object(refresh, "source_digest", return_value="changed"):
                     self.assertRaisesRegex(ValueError, "solver changed", refresh.main)
 
