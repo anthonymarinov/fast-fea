@@ -848,6 +848,98 @@ fn recorded_ridgecrest_motion_matches_opensees_on_sparse_cuda() {
 }
 
 #[test]
+fn initial_stress_matches_signed_recorded_histories_and_reuses_factors() {
+    let (backend, solver, reported) = frame_solver();
+    let (model, mut suite) = fixture("ridgecrest");
+    let input = &mut suite["cases"][0]["input"];
+    input["linear_solver"] = json!(solver);
+    input["newton"] = json!("initial_stress");
+    input["profile"] = json!(true);
+    input["equilibrium_rtol"] = json!(1e-12);
+    let r = Run::new(&model, &suite).ok_with(&["--backend", backend]);
+    let target = &archived_history("ridgecrest")["response"];
+    assert_eq!(r["newton"], "initial_stress");
+    assert_eq!(r["linear_solver"], reported);
+    assert_eq!(r["steps"], 2201);
+    assert_eq!(r["cutbacks"], json!([]));
+    assert_eq!(r["profile"]["initial_stress_fallbacks"], 0);
+    assert!(r["dynamic_factorizations"].as_u64().unwrap() < 2201);
+    assert!(r["gpu"].get("full_retry").is_none());
+    check_record(&r["history"], target, &suite["cases"][0]["input"]);
+    assert!(check_hinges(&model, &r["history"], target) >= 8);
+}
+
+#[test]
+fn initial_stress_switches_to_full_tangent_on_slow_convergence() {
+    let (backend, _, _) = frame_solver();
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let input = &mut suite["cases"][0]["input"];
+    input["linear_solver"] = json!("sparse");
+    input["dt_s"] = json!(0.04);
+    input["profile"] = json!(true);
+    input["equilibrium_rtol"] = json!(1e-12);
+    input["newton"] = json!("initial_stress");
+    let r = Run::new(&model, &suite).ok_with(&["--backend", backend]);
+    assert!(r["profile"]["initial_stress_fallbacks"].as_u64().unwrap() > 0);
+    assert!(r["gpu"].get("full_retry").is_none());
+    assert_eq!(r["cutbacks"], json!([]));
+    suite["cases"][0]["input"]["newton"] = json!("full");
+    let full = Run::new(&model, &suite).ok_with(&["--backend", backend]);
+    for (id, hinge) in full["history"]["springs"].as_object().unwrap() {
+        for key in ["moment_nm", "rotation_rad"] {
+            for (i, v) in hinge[key].as_array().unwrap().iter().enumerate() {
+                check(
+                    &r["history"]["springs"][id][key][i],
+                    v.as_f64().unwrap(),
+                    if key == "moment_nm" { 1e-4 } else { 1e-10 },
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn initial_stress_restores_gravity_and_rejects_failed_steps() {
+    let (backend, solver, _) = frame_solver();
+    let (model, mut suite) = fixture("s1-nonlinear");
+    let input = &mut suite["cases"][0]["input"];
+    input["linear_solver"] = json!(solver);
+    input["newton"] = json!("initial_stress");
+    input["max_iterations"] = json!(1);
+    input["max_cutbacks"] = json!(1);
+    let failed = Run::new(&model, &suite);
+    failed.error(
+        &["--backend", backend, "--checkpoint-every", "1"],
+        "1 structural cases failed",
+    );
+    let dir = failed.0.join("out");
+    assert!(!dir.join("case-0000.json").exists());
+    suite["cases"][0]["input"]["max_iterations"] = json!(20);
+    let r = Run::new(&model, &suite).ok_with(&[
+        "--backend",
+        backend,
+        "--resume-from",
+        dir.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        r["steps"].as_u64().unwrap(),
+        r["accepted"].as_array().unwrap().len() as u64
+    );
+    assert_eq!(r["history"]["time_s"].as_array().unwrap().len(), 91);
+    assert!(!r["cutbacks"].as_array().unwrap().is_empty());
+    assert!(r["gpu"].get("full_retry").is_none());
+    let repeat = Run::new(&model, &suite).ok_with(&[
+        "--backend",
+        backend,
+        "--resume-from",
+        dir.to_str().unwrap(),
+    ]);
+    for key in ["accepted", "history", "cutbacks"] {
+        assert!(r[key] == repeat[key], "{key} did not replay");
+    }
+}
+
+#[test]
 fn modified_newton_refreshes_on_reversal_and_matches_reference() {
     let (model, mut suite) = fixture("s1-nonlinear");
     suite["cases"][0]["input"]["newton"] = json!("modified");

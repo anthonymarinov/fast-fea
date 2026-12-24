@@ -228,6 +228,22 @@ impl Effects {
                 values,
             );
         }
+        self.material_tangent(trials, values);
+    }
+
+    // Only N(gravity)/L times the transverse shape product belongs in
+    // the symmetric anchor. Axial coupling is in the full tangent only.
+    pub fn initial_stress(&self, gravity: &[f64], values: &mut [f64]) {
+        for c in &self.chords {
+            scatter(
+                &self.geometric_slots[c.normal_slots.clone()],
+                c.stiffness * dot(&self.kinematics[c.axial.clone()], gravity),
+                values,
+            );
+        }
+    }
+
+    pub fn material_tangent(&self, trials: &[SpringTrial], values: &mut [f64]) {
         for (spring, trial) in self.springs.iter().zip(trials) {
             scatter(&spring.slots, trial.tangent - spring.law.k, values);
         }
