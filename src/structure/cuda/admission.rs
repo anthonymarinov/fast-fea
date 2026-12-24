@@ -88,7 +88,7 @@ impl Storage {
             let fill = (n * (n + 1)).min(MAX_ENTRIES as u64);
             let scratch = 8 * n * batch_columns(n as usize, r as usize) as u64;
             let anchor = 12 * fill + 32 * n + 4 + columns + scratch;
-            private += 8 * n;
+            private += 8 * n + super::equilibrium::storage(model) as u64;
             if suite.cases.len() > 1 {
                 // At most one shared static and one shared dynamic operator.
                 shared = 2 * anchor;

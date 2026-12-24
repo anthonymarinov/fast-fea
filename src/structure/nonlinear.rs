@@ -117,6 +117,9 @@ fn slots(
     Ok(start..indices.len())
 }
 
+#[cfg(feature = "cuda")]
+type Term<'a> = (&'a [(usize, f64)], &'a [(usize, f64)], [f64; 3]);
+
 impl Effects {
     /// Only these CSC positions can vary within a record at a fixed step size.
     /// Compute the shared row map lazily so other solvers pay no setup cost.
@@ -132,6 +135,26 @@ impl Effects {
             entries.dedup();
             super::condensed::Rows::new(s, entries)
         })
+    }
+
+    /// Ordered (axial, scatter, law) rows. A chord uses the first coefficient
+    /// for EA/L². A spring has no axial row and uses all three coefficients.
+    #[cfg(feature = "cuda")]
+    pub(super) fn terms(&self) -> impl Iterator<Item = Term<'_>> {
+        self.chords
+            .iter()
+            .map(|c| {
+                (
+                    &self.kinematics[c.axial.clone()],
+                    &self.kinematics[c.transverse.clone()],
+                    [c.stiffness, 0., 0.],
+                )
+            })
+            .chain(
+                self.springs
+                    .iter()
+                    .map(|s| (&[][..], &s.row[..], [s.law.k, s.law.yield_moment, s.law.b])),
+            )
     }
 
     pub fn active(&self) -> bool {

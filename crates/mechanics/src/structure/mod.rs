@@ -182,3 +182,14 @@ impl Bilinear {
         }
     }
 }
+
+/// Error-free TwoSum of the rounded increment and current component.
+/// The tail is local to one attempt. Failed steps and restarts cannot reuse it.
+#[inline]
+pub fn add_correction(value: &mut f64, low: &mut f64, step: f64) {
+    let delta = *low + step;
+    let sum = *value + delta;
+    let z = sum - *value;
+    *low = (*value - (sum - z)) + (delta - z);
+    *value = sum;
+}

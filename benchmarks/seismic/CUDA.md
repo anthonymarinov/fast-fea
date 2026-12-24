@@ -46,7 +46,17 @@ The CLI preserves an inherited `CUBLAS_WORKSPACE_CONFIG`. Otherwise, structural 
 
 [GPU wrapper](../../src/structure/cuda.rs) · [Sparse blocks](../../src/structure/cuda/blocks.rs) · [Row updates](../../src/structure/cuda/update.rs) · [Rust PTX kernels](../../kernels/src/structure.rs) · [CPU comparison](../../src/structure/condensed.rs) · [Recovery and isolation tests](../../tests/structure.rs)
 
+## Dynamic equilibrium on large frames
+
+With explicit sparse CUDA and more than 16,384 equations, a worker with a GPU factorization starts each dynamic attempt by uploading its predictor, load and committed hinge states. One kernel computes P–Δ chord forces and bilinear hinge trials. A second kernel evaluates each equation in a fixed order, including transformed mass, stiffness, damping and nonlinear corrections. The host scans every residual and scaled error, including nonfinite checks, and verifies each correction against the original CSC tangent. A third kernel updates the device iterate from the checked solution. Full tangent assembly can request displacement. At convergence the worker downloads state and forces for the work ledger and reporting. Only then can an attempt commit. Rejected attempts restart from the last accepted state.
+
+Gravity and smaller frames keep the host residual. If gravity used a shared state or no correction, the first dynamic attempt may create the worker and use host residuals until the next attempt. The admission estimate includes the record-specific operator, trial data and vectors. Changing records discards this operator even when a worker retains its sparse plans.
+
+For large initial-stress histories both backends retain low-order displacement and velocity increments from the second correction onward. This reduces false stalls from cancellation on stiff rows. The row tolerance, original-system linear check, full tangent rescue and cutback rules stay in effect.
+
 ## Reading device counters
+
+- `equilibrium_evaluations` counts dynamic residuals assembled on the GPU. For these evaluations the optional `force_s` wall time includes nonlinear trials, row checks and their transfers. `nonlinear_s` counts separately timed host trials only. Use `residual_s` to compare the complete residual stage across releases.
 
 - A history that uses the GPU reports `cuda_sparse`, `cuda_condensed` or `cuda_dense` and a `gpu` object. A completed checkpoint can restore without any device work. Check the counters before counting an analysis as GPU execution.
 - Counters cover the current record in this process, including gravity. `factorizations` counts cuSOLVER LU calls. Subtract `reduced_factorizations` to count full factors. `solves` counts full correction solves. `influence_solves` counts multiple-RHS setup calls and `reduced_solves` counts update solves. `full_retry` records the reason for a full-system retry when present. The integrator's `dynamic_factorizations` counts requested tangent refreshes after gravity, including updates with an exactly zero difference.
