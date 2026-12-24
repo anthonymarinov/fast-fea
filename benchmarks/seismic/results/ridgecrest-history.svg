@@ -1,68 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="970" height="443" viewBox="0 0 970 443" role="img" aria-labelledby="title desc">
-<title id="title">12-story Ridgecrest frame. Median elapsed seconds per build</title>
-<desc id="desc">2026-12-18 Baseline, CPU 6.231 s, hybrid CUDA 2.723 s. 2026-12-18 Graphs, CPU 6.195 s, hybrid CUDA 2.553 s. 2026-12-18 Forces, CPU 5.959 s, hybrid CUDA 2.314 s. 2026-12-21 Elastic CPU, CPU 2.217 s, hybrid CUDA 2.102 s. 2026-12-23 Startup, CPU 2.239 s, hybrid CUDA 1.959 s. 2026-12-23 Row groups, CPU 2.113 s, hybrid CUDA 1.878 s</desc>
-<rect width="970" height="443" rx="12" fill="#f7fafc"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="970" height="454" viewBox="0 0 970 454" role="img" aria-labelledby="title desc">
+<title id="title">Ridgecrest · one history. Elapsed seconds on a logarithmic scale.</title>
+<desc id="desc">Baseline (2026-12-18), CPU 6.231 s, hybrid CUDA 2.723 s. Graphs (2026-12-18), CPU 6.195 s, hybrid CUDA 2.553 s. Forces (2026-12-18), CPU 5.959 s, hybrid CUDA 2.314 s. Elastic CPU (2026-12-21), CPU 2.217 s, hybrid CUDA 2.102 s. Startup (2026-12-23), CPU 2.239 s, hybrid CUDA 1.959 s. Row groups (2026-12-23), CPU 2.113 s, hybrid CUDA 1.878 s. Short rows (2026-12-24), CPU 2.114 s, hybrid CUDA 1.886 s. Fixed OpenSees CPU control 309.571 s, 8 threads requested · 1.00 cores used on average</desc>
+<rect width="970" height="454" rx="12" fill="#f7fafc"/>
 <g font-family="DejaVu Sans,Arial,sans-serif" font-size="15" fill="#152a43">
-<text x="29" y="35" font-size="22" font-weight="bold">12-story frame · Ridgecrest</text>
-<text x="30" y="62" fill="#485e73">Median seconds per run · 2,201 steps · Lower is faster</text>
-<path d="M637 34h36" stroke="#006499" stroke-width="3"/>
-<circle cx="655" cy="34" r="4.5" fill="#006499"/>
-<text x="681" y="40" font-weight="bold">CPU</text>
-<path d="M748 34h36" stroke="#b54214" stroke-width="3"/>
-<rect x="762" y="30" width="8" height="8" fill="#b54214"/>
-<text x="792" y="40" font-weight="bold">Hybrid CUDA</text>
-<path d="M66 345.0H932" stroke="#d4e0e9"/>
-<text x="51" y="350.0" text-anchor="end" fill="#485e73">0</text>
-<path d="M66 311.0H932" stroke="#d4e0e9"/>
-<text x="51" y="316.0" text-anchor="end" fill="#485e73">1</text>
-<path d="M66 277.0H932" stroke="#d4e0e9"/>
-<text x="51" y="282.0" text-anchor="end" fill="#485e73">2</text>
-<path d="M66 243.0H932" stroke="#d4e0e9"/>
-<text x="51" y="248.0" text-anchor="end" fill="#485e73">3</text>
-<path d="M66 209.0H932" stroke="#d4e0e9"/>
-<text x="51" y="214.0" text-anchor="end" fill="#485e73">4</text>
-<path d="M66 175.0H932" stroke="#d4e0e9"/>
-<text x="51" y="180.0" text-anchor="end" fill="#485e73">5</text>
-<path d="M66 141.0H932" stroke="#d4e0e9"/>
-<text x="51" y="146.0" text-anchor="end" fill="#485e73">6</text>
-<path d="M66 107.0H932" stroke="#d4e0e9"/>
-<text x="51" y="112.0" text-anchor="end" fill="#485e73">7</text>
-<polyline points="94.0,133.14 253.6,134.36 413.2,142.39 572.8,269.61 732.4,268.86 892.0,273.15" fill="none" stroke="#006499" stroke-width="3.5" stroke-linejoin="round"/>
-<circle cx="94.0" cy="133.14" r="4.5" fill="#006499"/>
-<text x="94.0" y="116.14" fill="#006499" text-anchor="middle" font-weight="bold">6.23</text>
-<circle cx="253.6" cy="134.36" r="4.5" fill="#006499"/>
-<text x="253.6" y="117.36" fill="#006499" text-anchor="middle" font-weight="bold">6.20</text>
-<circle cx="413.2" cy="142.39" r="4.5" fill="#006499"/>
-<text x="413.2" y="125.39" fill="#006499" text-anchor="middle" font-weight="bold">5.96</text>
-<circle cx="572.8" cy="269.61" r="4.5" fill="#006499"/>
-<text x="572.8" y="252.61" fill="#006499" text-anchor="middle" font-weight="bold">2.22</text>
-<circle cx="732.4" cy="268.86" r="4.5" fill="#006499"/>
-<text x="732.4" y="251.86" fill="#006499" text-anchor="middle" font-weight="bold">2.24</text>
-<circle cx="892.0" cy="273.15" r="4.5" fill="#006499"/>
-<text x="892.0" y="256.15" fill="#006499" text-anchor="middle" font-weight="bold">2.11</text>
-<polyline points="94.0,252.4 253.6,258.19 413.2,266.32 572.8,273.53 732.4,278.41 892.0,281.16" fill="none" stroke="#b54214" stroke-width="3.5" stroke-linejoin="round"/>
-<rect x="90" y="248.4" width="8" height="8" fill="#b54214"/>
-<text x="94.0" y="277.4" fill="#b54214" text-anchor="middle" font-weight="bold">2.72</text>
-<rect x="249.6" y="254.19" width="8" height="8" fill="#b54214"/>
-<text x="253.6" y="283.19" fill="#b54214" text-anchor="middle" font-weight="bold">2.55</text>
-<rect x="409.2" y="262.32" width="8" height="8" fill="#b54214"/>
-<text x="413.2" y="291.32" fill="#b54214" text-anchor="middle" font-weight="bold">2.31</text>
-<rect x="568.8" y="269.53" width="8" height="8" fill="#b54214"/>
-<text x="572.8" y="298.53" fill="#b54214" text-anchor="middle" font-weight="bold">2.10</text>
-<rect x="728.4" y="274.41" width="8" height="8" fill="#b54214"/>
-<text x="732.4" y="303.41" fill="#b54214" text-anchor="middle" font-weight="bold">1.96</text>
-<rect x="888" y="277.16" width="8" height="8" fill="#b54214"/>
-<text x="892.0" y="306.16" fill="#b54214" text-anchor="middle" font-weight="bold">1.88</text>
-<text x="94.0" y="383" text-anchor="middle" font-weight="bold">Baseline</text>
-<text x="94.0" y="407" text-anchor="middle" fill="#485e73" font-size="14">2026-12-18</text>
-<text x="253.6" y="383" text-anchor="middle" font-weight="bold">Graphs</text>
-<text x="253.6" y="407" text-anchor="middle" fill="#485e73" font-size="14">2026-12-18</text>
-<text x="413.2" y="383" text-anchor="middle" font-weight="bold">Forces</text>
-<text x="413.2" y="407" text-anchor="middle" fill="#485e73" font-size="14">2026-12-18</text>
-<text x="572.8" y="383" text-anchor="middle" font-weight="bold">Elastic CPU</text>
-<text x="572.8" y="407" text-anchor="middle" fill="#485e73" font-size="14">2026-12-21</text>
-<text x="732.4" y="383" text-anchor="middle" font-weight="bold">Startup</text>
-<text x="732.4" y="407" text-anchor="middle" fill="#485e73" font-size="14">2026-12-23</text>
-<text x="892.0" y="383" text-anchor="middle" font-weight="bold">Row groups</text>
-<text x="892.0" y="407" text-anchor="middle" fill="#485e73" font-size="14">2026-12-23</text>
+<text x="29" y="34" font-size="22" font-weight="bold">Ridgecrest · one history</text>
+<text x="30" y="63" fill="#455c72">12 stories · 2,201 steps · Elapsed seconds (log scale) · Lower is faster</text>
+<path d="M475 29h32" stroke="#006499" stroke-width="3"/>
+<circle cx="491" cy="29" r="4.5" fill="#006499"/>
+<text x="515" y="35" font-weight="bold">CPU</text>
+<path d="M579 29h32" stroke="#b54214" stroke-width="3"/>
+<rect x="591" y="25" width="8" height="8" fill="#b54214"/>
+<text x="619" y="35" font-weight="bold">Hybrid CUDA</text>
+<path d="M762 29h32" stroke="#087357" stroke-width="3" stroke-dasharray="7 5"/>
+<text x="802" y="35" font-weight="bold">OpenSees CPU</text>
+<path d="M69 349.68H930" stroke="#d4e0e9"/>
+<text x="55" y="354.68" text-anchor="end" fill="#455c72">1</text>
+<path d="M69 306.64H930" stroke="#d4e0e9"/>
+<text x="55" y="311.64" text-anchor="end" fill="#455c72">3</text>
+<path d="M69 259.47H930" stroke="#d4e0e9"/>
+<text x="55" y="264.47" text-anchor="end" fill="#455c72">10</text>
+<path d="M69 216.44H930" stroke="#d4e0e9"/>
+<text x="55" y="221.44" text-anchor="end" fill="#455c72">30</text>
+<path d="M69 169.27H930" stroke="#d4e0e9"/>
+<text x="55" y="174.27" text-anchor="end" fill="#455c72">100</text>
+<path d="M69 126.23H930" stroke="#d4e0e9"/>
+<text x="55" y="131.23" text-anchor="end" fill="#455c72">300</text>
+<path d="M69 125.0H930" stroke="#087357" stroke-width="3" stroke-dasharray="9 6"/>
+<text x="100" y="113" fill="#087357" font-weight="bold">OpenSees · 309.57 s · 8 threads requested · 1.00 cores used on average · fixed reference</text>
+<polyline points="100.0,278.01 231.67,278.23 363.33,279.75 495.0,318.48 626.67,318.1 758.33,320.37 890.0,320.36" fill="none" stroke="#006499" stroke-width="3.5" stroke-linejoin="round"/>
+<polyline points="100.0,310.43 231.67,312.96 363.33,316.81 495.0,320.58 626.67,323.34 758.33,325.0 890.0,324.81" fill="none" stroke="#b54214" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="100.0" cy="278.01" r="4.5" fill="#006499"/>
+<text x="100.0" y="263.01" fill="#006499" text-anchor="middle" font-weight="bold">6.231</text>
+<circle cx="231.67" cy="278.23" r="4.5" fill="#006499"/>
+<text x="231.67" y="263.23" fill="#006499" text-anchor="middle" font-weight="bold">6.195</text>
+<circle cx="363.33" cy="279.75" r="4.5" fill="#006499"/>
+<text x="363.33" y="264.75" fill="#006499" text-anchor="middle" font-weight="bold">5.959</text>
+<circle cx="495.0" cy="318.48" r="4.5" fill="#006499"/>
+<text x="495.0" y="303.48" fill="#006499" text-anchor="middle" font-weight="bold">2.217</text>
+<circle cx="626.67" cy="318.1" r="4.5" fill="#006499"/>
+<text x="626.67" y="303.1" fill="#006499" text-anchor="middle" font-weight="bold">2.239</text>
+<circle cx="758.33" cy="320.37" r="4.5" fill="#006499"/>
+<text x="758.33" y="305.37" fill="#006499" text-anchor="middle" font-weight="bold">2.113</text>
+<circle cx="890.0" cy="320.36" r="4.5" fill="#006499"/>
+<text x="890.0" y="305.36" fill="#006499" text-anchor="middle" font-weight="bold">2.114</text>
+<rect x="96" y="306.43" width="8" height="8" fill="#b54214"/>
+<text x="100.0" y="336.43" fill="#b54214" text-anchor="middle" font-weight="bold">2.723</text>
+<rect x="227.67" y="308.96" width="8" height="8" fill="#b54214"/>
+<text x="231.67" y="338.96" fill="#b54214" text-anchor="middle" font-weight="bold">2.553</text>
+<rect x="359.33" y="312.81" width="8" height="8" fill="#b54214"/>
+<text x="363.33" y="342.81" fill="#b54214" text-anchor="middle" font-weight="bold">2.314</text>
+<rect x="491" y="316.58" width="8" height="8" fill="#b54214"/>
+<text x="495.0" y="346.58" fill="#b54214" text-anchor="middle" font-weight="bold">2.102</text>
+<rect x="622.67" y="319.34" width="8" height="8" fill="#b54214"/>
+<text x="626.67" y="349.34" fill="#b54214" text-anchor="middle" font-weight="bold">1.959</text>
+<rect x="754.33" y="321" width="8" height="8" fill="#b54214"/>
+<text x="758.33" y="351" fill="#b54214" text-anchor="middle" font-weight="bold">1.878</text>
+<rect x="886" y="320.81" width="8" height="8" fill="#b54214"/>
+<text x="890.0" y="350.81" fill="#b54214" text-anchor="middle" font-weight="bold">1.886</text>
+<text x="100.0" y="395" text-anchor="middle" font-weight="bold">Baseline</text>
+<text x="100.0" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-18</text>
+<text x="231.67" y="395" text-anchor="middle" font-weight="bold">Graphs</text>
+<text x="231.67" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-18</text>
+<text x="363.33" y="395" text-anchor="middle" font-weight="bold">Forces</text>
+<text x="363.33" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-18</text>
+<text x="495.0" y="395" text-anchor="middle" font-weight="bold">Elastic CPU</text>
+<text x="495.0" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-21</text>
+<text x="626.67" y="395" text-anchor="middle" font-weight="bold">Startup</text>
+<text x="626.67" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-23</text>
+<text x="758.33" y="395" text-anchor="middle" font-weight="bold">Row groups</text>
+<text x="758.33" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-23</text>
+<text x="890.0" y="395" text-anchor="middle" font-weight="bold">Short rows</text>
+<text x="890.0" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-24</text>
 </g></svg>

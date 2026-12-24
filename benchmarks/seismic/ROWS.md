@@ -2,9 +2,9 @@
 
 The 12-story Ridgecrest case took **2.113 s on CPU** and **1.878 s on hybrid CUDA** after the row changes. CPU was faster on a new, smaller frame with yielding at every beam end. A high count of changing equations can make the reduced GPU solve expensive even for a small model.
 
-## Reading the README graph
+## Reading the single-history graph
 
-The [graph](results/ridgecrest-history.svg) uses one frame with 1,848 independent equations and 48 beam-end hinges. Every point includes all 2,201 steps of the same two-component CI.CLC motion. We use fresh processes from launch through exit, including gravity and response output. Independent output checks and separate instrumented runs are excluded. The [history](results/history.json) stores times in seconds, binary hashes and the common model and reference digests. The first four points use three trials per backend. The next two use five.
+The [graph](results/ridgecrest-history.svg) uses one frame with 1,848 independent equations and 48 beam-end hinges. Every point includes all 2,201 steps of the same two-component CI.CLC motion. We use fresh processes from launch through exit, including gravity and response output. Independent output checks and separate instrumented runs are excluded. The [history](results/history.json) stores times in seconds, binary hashes and the common model and reference digests. The first four points use three trials per backend. Later points use five. The [four-worker history and size sweep](PARALLEL.md) use separate measurements.
 
 | Build | Solver revision | What changed |
 |---|---|---|
@@ -14,6 +14,7 @@ The [graph](results/ridgecrest-history.svg) uses one frame with 1,848 independen
 | Elastic CPU | `169cb7c` | [Elastic Cholesky anchor, pivoted GPU corrections and story force recovery](PIVOTS.md) |
 | Startup | `8f719b8` | [Overlapped initialization and shared symbolic analysis](SETUP.md), using the README run at `96ad3d5` |
 | Row groups | `c9dbefd` | Four independent rows per force group and grouped equation checks |
+| Short rows | `6db00e4` | [Direct CUDA projection for short rows](INITIAL_STRESS.md), retaining modified Newton |
 
 The chart tracks the CPU configuration used for production comparisons at each milestone. The large CPU reduction at **Elastic CPU** includes switching from `condensed` to `elastic_condensed`. Both require localized changes. CUDA uses `sparse` throughout. All use adaptive modified Newton. Build spacing is ordinal. Measurements come from separate sessions on the same Ryzen 7 3700X and RTX 5060 Ti workstation. Host affinity, background work and cache state can vary. Use paired trials to attribute a change to a specific optimization.
 

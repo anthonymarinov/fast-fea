@@ -1,0 +1,232 @@
+{
+  "opensees": "3.8.0",
+  "motion": "ridgecrest-clc",
+  "binary_sha256": "028e24d758766b4fbcaf3c720e0b80f5677fa256316383298562d9ad18bd8129",
+  "report_dt_s": 0.01,
+  "runs": [
+    {
+      "backend": "cpu",
+      "linear_solver": "elastic_condensed",
+      "subdivisions": 1,
+      "step_s": 0.01,
+      "accepted": 2201,
+      "worst": {
+        "channel": "511.absolute_xy_m_s2.0",
+        "normalized_error": 7.546441920860263e-12
+      },
+      "reference_sha256": "4230ecee6341213beac2e75f5dcad3c295dfe38ce2943d2672544fe4370be7c1",
+      "peak_abs_drift_xy": [
+        0.002567657262472348,
+        0.004711573133658733
+      ],
+      "peak_abs_base_shear_xy_n": [
+        1081138.374535016,
+        1310274.4935930613
+      ],
+      "peak_abs_roof_center_xy_m_s2": [
+        4.576516910968441,
+        5.343360905843896
+      ],
+      "hinge_dissipation_j": 34510.626304849604,
+      "hinges_yielded": 16,
+      "max_work_imbalance_j": 4.560206434689462e-09,
+      "newton": "initial_stress"
+    },
+    {
+      "backend": "cuda",
+      "linear_solver": "cuda_sparse",
+      "subdivisions": 1,
+      "step_s": 0.01,
+      "accepted": 2201,
+      "worst": {
+        "channel": "511.absolute_xy_m_s2.0",
+        "normalized_error": 7.545450415066051e-12
+      },
+      "reference_sha256": "4230ecee6341213beac2e75f5dcad3c295dfe38ce2943d2672544fe4370be7c1",
+      "peak_abs_drift_xy": [
+        0.0025676572624723495,
+        0.0047115731336587335
+      ],
+      "peak_abs_base_shear_xy_n": [
+        1081138.374535007,
+        1310274.4935930625
+      ],
+      "peak_abs_roof_center_xy_m_s2": [
+        4.576516910968385,
+        5.343360905843885
+      ],
+      "hinge_dissipation_j": 34510.62630484954,
+      "hinges_yielded": 16,
+      "max_work_imbalance_j": 4.4547050492838025e-09,
+      "newton": "initial_stress"
+    },
+    {
+      "backend": "cpu",
+      "linear_solver": "elastic_condensed",
+      "subdivisions": 2,
+      "step_s": 0.005,
+      "accepted": 4402,
+      "worst": {
+        "channel": "511.absolute_xy_m_s2.0",
+        "normalized_error": 1.5575404360241957e-11
+      },
+      "reference_sha256": "8aec4ac0c7d1f96933a1d56c847a11d69fa58611593c9d0de1bb80560bf80cd4",
+      "peak_abs_drift_xy": [
+        0.002580516673935159,
+        0.004722699217282077
+      ],
+      "peak_abs_base_shear_xy_n": [
+        1062836.9854373538,
+        1310705.4093960563
+      ],
+      "peak_abs_roof_center_xy_m_s2": [
+        4.507881139572241,
+        5.461064385859374
+      ],
+      "hinge_dissipation_j": 34785.659954167575,
+      "hinges_yielded": 16,
+      "max_work_imbalance_j": 4.411049303598702e-09,
+      "newton": "initial_stress"
+    },
+    {
+      "backend": "cuda",
+      "linear_solver": "cuda_sparse",
+      "subdivisions": 2,
+      "step_s": 0.005,
+      "accepted": 4402,
+      "worst": {
+        "channel": "511.absolute_xy_m_s2.0",
+        "normalized_error": 1.5574733830744982e-11
+      },
+      "reference_sha256": "8aec4ac0c7d1f96933a1d56c847a11d69fa58611593c9d0de1bb80560bf80cd4",
+      "peak_abs_drift_xy": [
+        0.0025805166739351726,
+        0.004722699217282071
+      ],
+      "peak_abs_base_shear_xy_n": [
+        1062836.9854373508,
+        1310705.4093960524
+      ],
+      "peak_abs_roof_center_xy_m_s2": [
+        4.50788113957219,
+        5.46106438585939
+      ],
+      "hinge_dissipation_j": 34785.65995416753,
+      "hinges_yielded": 16,
+      "max_work_imbalance_j": 4.209596227155998e-09,
+      "newton": "initial_stress"
+    },
+    {
+      "backend": "cpu",
+      "linear_solver": "elastic_condensed",
+      "subdivisions": 4,
+      "step_s": 0.0025,
+      "accepted": 8804,
+      "worst": {
+        "channel": "511.absolute_xy_m_s2.0",
+        "normalized_error": 1.8778900272420975e-11
+      },
+      "reference_sha256": "672b58dc1a34cf296a62fc3746157010827d1dc47549f01001029b34e3f71d04",
+      "peak_abs_drift_xy": [
+        0.0025816078157258784,
+        0.004726775248864969
+      ],
+      "peak_abs_base_shear_xy_n": [
+        1056927.0091420398,
+        1310589.9430229957
+      ],
+      "peak_abs_roof_center_xy_m_s2": [
+        4.484944997196828,
+        5.509501235850642
+      ],
+      "hinge_dissipation_j": 34833.9266436524,
+      "hinges_yielded": 16,
+      "max_work_imbalance_j": 6.511072569992393e-09,
+      "newton": "initial_stress"
+    },
+    {
+      "backend": "cuda",
+      "linear_solver": "cuda_sparse",
+      "subdivisions": 4,
+      "step_s": 0.0025,
+      "accepted": 8804,
+      "worst": {
+        "channel": "511.absolute_xy_m_s2.0",
+        "normalized_error": 1.8778116414498997e-11
+      },
+      "reference_sha256": "672b58dc1a34cf296a62fc3746157010827d1dc47549f01001029b34e3f71d04",
+      "peak_abs_drift_xy": [
+        0.002581607815725869,
+        0.004726775248864975
+      ],
+      "peak_abs_base_shear_xy_n": [
+        1056927.0091420386,
+        1310589.9430229987
+      ],
+      "peak_abs_roof_center_xy_m_s2": [
+        4.484944997196853,
+        5.509501235850749
+      ],
+      "hinge_dissipation_j": 34833.926643652245,
+      "hinges_yielded": 16,
+      "max_work_imbalance_j": 5.701622285414487e-09,
+      "newton": "initial_stress"
+    },
+    {
+      "backend": "cpu",
+      "linear_solver": "elastic_condensed",
+      "subdivisions": 8,
+      "step_s": 0.00125,
+      "accepted": 17608,
+      "worst": {
+        "channel": "511.absolute_xy_m_s2.0",
+        "normalized_error": 4.7948892385411824e-11
+      },
+      "reference_sha256": "965f063b746f4b3d2a75553e64649960c80b6a08eb862df6bd518f2611fb6dd5",
+      "peak_abs_drift_xy": [
+        0.0025816955529068745,
+        0.004727788274603088
+      ],
+      "peak_abs_base_shear_xy_n": [
+        1055320.5399731044,
+        1310570.496294998
+      ],
+      "peak_abs_roof_center_xy_m_s2": [
+        4.479164323480243,
+        5.521886112719883
+      ],
+      "hinge_dissipation_j": 34844.19887767233,
+      "hinges_yielded": 16,
+      "max_work_imbalance_j": 1.374837665935047e-08,
+      "newton": "initial_stress"
+    },
+    {
+      "backend": "cuda",
+      "linear_solver": "cuda_sparse",
+      "subdivisions": 8,
+      "step_s": 0.00125,
+      "accepted": 17608,
+      "worst": {
+        "channel": "511.absolute_xy_m_s2.0",
+        "normalized_error": 4.79506192522326e-11
+      },
+      "reference_sha256": "965f063b746f4b3d2a75553e64649960c80b6a08eb862df6bd518f2611fb6dd5",
+      "peak_abs_drift_xy": [
+        0.002581695552906865,
+        0.004727788274603099
+      ],
+      "peak_abs_base_shear_xy_n": [
+        1055320.53997311,
+        1310570.4962949993
+      ],
+      "peak_abs_roof_center_xy_m_s2": [
+        4.479164323480278,
+        5.521886112719833
+      ],
+      "hinge_dissipation_j": 34844.19887767223,
+      "hinges_yielded": 16,
+      "max_work_imbalance_j": 1.2757936929119751e-08,
+      "newton": "initial_stress"
+    }
+  ]
+}

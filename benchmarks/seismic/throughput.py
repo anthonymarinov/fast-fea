@@ -100,7 +100,7 @@ def sharing(results, solver):
     return dict(summary, gpu_totals=totals)
 
 
-def run(args, binary, folder, backend, workers, cases, targets):
+def run(args, binary, folder, backend, workers, cases, targets, *, newton="modified"):
     start = time.perf_counter()
     subprocess.run(
         [
@@ -144,9 +144,7 @@ def run(args, binary, folder, backend, workers, cases, targets):
         file_hashes.append(hashlib.sha256(payload).hexdigest())
         result = json.loads(payload)
         solver = f"cuda_{args.cuda_solver}" if backend == "cuda" else args.cpu_solver
-        require(
-            result["linear_solver"] == solver and result["newton"] == "modified", "wrong method"
-        )
+        require(result["linear_solver"] == solver and result["newton"] == newton, "wrong method")
         records.append({k: result[k] for k in ("gpu", "gravity_reused") if k in result})
         if backend == "cuda":
             gpu = result["gpu"]
@@ -166,13 +164,19 @@ def run(args, binary, folder, backend, workers, cases, targets):
             springs = result["history"]["springs"]
             yielded = sum(s["dissipated_j"][-1] > 0 for s in springs.values())
             require(yielded == len(springs) == 96, "expected yielding at every beam end")
-            details = {"yielded": yielded, "cutbacks": len(result["cutbacks"])}
+            details = {
+                "yielded": yielded,
+                "cutbacks": len(result["cutbacks"]),
+                "corrections": sum(a["corrections"] for a in result["accepted"]),
+                "dynamic_refreshes": result["dynamic_factorizations"],
+            }
             if backend == "cuda":
                 details.update(
                     {
                         key: gpu[key]
                         for key in (
                             "update_rows",
+                            "reduced_rows_total",
                             "reduced_rows_min",
                             "reduced_rows_max",
                             "reduced_factorizations",

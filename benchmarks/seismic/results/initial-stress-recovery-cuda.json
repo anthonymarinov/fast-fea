@@ -1,0 +1,51 @@
+{
+  "binary_sha256": "028e24d758766b4fbcaf3c720e0b80f5677fa256316383298562d9ad18bd8129",
+  "backend": "cuda",
+  "methods": {
+    "full": {
+      "limits_without_cutbacks": [
+        "0.02-3",
+        "0.02-6",
+        "0.04-3",
+        "0.04-6",
+        "0.12-6"
+      ],
+      "finished_with_cutbacks": 12,
+      "bisections": 21,
+      "max_abs_difference": {
+        "rotation_rad": 0.0,
+        "moment_nm": 0.0
+      }
+    },
+    "modified": {
+      "limits_without_cutbacks": [
+        "0.02-3",
+        "0.02-6",
+        "0.04-3",
+        "0.04-6",
+        "0.12-6"
+      ],
+      "finished_with_cutbacks": 12,
+      "bisections": 21,
+      "max_abs_difference": {
+        "rotation_rad": 3.649858193455202e-15,
+        "moment_nm": 1.632142812013626e-07
+      }
+    },
+    "initial_stress": {
+      "limits_without_cutbacks": [
+        "0.02-3",
+        "0.02-6",
+        "0.04-3",
+        "0.04-6",
+        "0.12-6"
+      ],
+      "finished_with_cutbacks": 12,
+      "bisections": 21,
+      "max_abs_difference": {
+        "rotation_rad": 5.958775139980332e-15,
+        "moment_nm": 3.297245712019503e-07
+      }
+    }
+  }
+}

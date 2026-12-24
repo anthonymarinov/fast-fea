@@ -65,6 +65,44 @@ pub unsafe extern "ptx-kernel" fn frame_project(
     }
 }
 
+/// For short rows, one thread evaluates an entry instead of a warp.
+/// Match the butterfly order of warp_dot with eight occupied lanes.
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn frame_project_short(
+    n: u32,
+    rank: u32,
+    active: *const u32,
+    ptr: *const u32,
+    col: *const u32,
+    values: *const f64,
+    x: *const f64,
+    out: *mut f64,
+) {
+    let p = thread();
+    let r = rank as usize;
+    if p >= r * r {
+        return;
+    }
+    let i = p % r;
+    let j = p / r;
+    let row = *active.add(i) as usize;
+    let input = x.add(*active.add(j) as usize * n as usize);
+    let start = *ptr.add(row) as usize;
+    let end = *ptr.add(row + 1) as usize;
+    let term = |offset: usize| {
+        let k = start + offset;
+        if k < end {
+            *values.add(k) * *input.add(*col.add(k) as usize)
+        } else {
+            0.
+        }
+    };
+    let even = (term(0) + term(4)) + (term(2) + term(6));
+    let odd = (term(1) + term(5)) + (term(3) + term(7));
+    let sum = even + odd;
+    *out.add(p) = if i == j { 1. + sum } else { sum };
+}
+
 /// Expand the compact solution into a zeroed vector of influence weights.
 #[no_mangle]
 pub unsafe extern "ptx-kernel" fn frame_expand(

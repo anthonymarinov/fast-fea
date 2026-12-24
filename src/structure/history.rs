@@ -20,6 +20,9 @@ enum Newton {
     #[default]
     Full,
     Modified,
+    /// Freeze the symmetric initial-stress stiffness at equilibrated gravity.
+    /// Update the hinge tangent on each branch change.
+    InitialStress,
 }
 
 #[derive(Default, Serialize)]
@@ -36,6 +39,7 @@ struct Profile {
     compensated_force_s: f64,
     nonlinear_s: f64,
     residual_evaluations: usize,
+    initial_stress_fallbacks: usize,
     compensated_evaluations: usize,
     #[cfg(feature = "cuda")]
     early_launch_s: f64,
@@ -151,6 +155,7 @@ struct Integrator<'a> {
     model: &'a Model,
     forces: std::sync::Arc<Forces>,
     elastic: Vec<f64>,
+    gravity_q: Option<Vec<f64>>,
     gravity: Vec<f64>,
     gravity_reused: bool,
     gravity_wait_s: f64,
@@ -176,6 +181,7 @@ struct Factors {
     values: Vec<f64>,
     lu: Numeric,
     spring_tangents: Vec<f64>,
+    initial_stress: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -218,6 +224,7 @@ impl<'a> Integrator<'a> {
             model,
             forces: s.forces(input.rayleigh),
             elastic: Vec::new(),
+            gravity_q: None,
             gravity,
             gravity_reused: false,
             gravity_wait_s: 0.,
@@ -232,14 +239,23 @@ impl<'a> Integrator<'a> {
         })
     }
 
-    fn set_elastic(&mut self, h: f64) {
+    fn linear_values(&self, h: f64, out: &mut Vec<f64>) {
         let s = &self.model.system;
-        self.elastic.clone_from(&s.k);
+        out.clone_from(&s.k);
         if h > 0. {
-            for (i, v) in self.elastic.iter_mut().enumerate() {
+            for (i, v) in out.iter_mut().enumerate() {
                 *v += 2. / h * self.forces.damping[i] + 4. / (h * h) * s.m[i];
             }
         }
+    }
+
+    fn set_elastic(&mut self, h: f64) {
+        let mut values = std::mem::take(&mut self.elastic);
+        self.linear_values(h, &mut values);
+        if let Some(q) = &self.gravity_q {
+            self.model.effects.initial_stress(q, &mut values);
+        }
+        self.elastic = values;
     }
 
     fn gravity_state(&mut self, input: &Input) -> Result<State> {
@@ -259,7 +275,10 @@ impl<'a> Integrator<'a> {
             Err(std::sync::TryLockError::Poisoned(_)) => anyhow::bail!("gravity cache poisoned"),
             Err(std::sync::TryLockError::WouldBlock) => {
                 #[cfg(feature = "cuda")]
-                if self.linear_solver == LinearSolver::CudaSparse {
+                // An initial-stress plan needs the converged gravity state.
+                if self.linear_solver == LinearSolver::CudaSparse
+                    && input.newton != Newton::InitialStress
+                {
                     let s = &self.model.system;
                     if let Some(plans) = s.plans.get() {
                         let start = Instant::now();
@@ -345,6 +364,9 @@ impl<'a> Integrator<'a> {
         // h changes from zero to the dynamic step. Keep the workspace,
         // invalidate the numeric factor through that change of h.
         solver.newton = input.newton;
+        if solver.newton == Newton::InitialStress {
+            solver.gravity_q = Some(state.q.clone());
+        }
         if input.profile {
             solver.profile = Some(Profile {
                 gravity_s: start.elapsed().as_secs_f64(),
@@ -362,17 +384,19 @@ impl<'a> Integrator<'a> {
         trials: &[SpringTrial],
         rhs: &[f64],
         h: f64,
-        refresh: bool,
+        method: Newton,
     ) -> Result<Vec<f64>> {
         let s = &self.model.system;
         let effects = &self.model.effects;
-        // The modified strategy freezes geometry only within this attempt.
-        // A changed material branch always invalidates the numeric factors.
+        // In initial-stress mode the geometric forces still enter every residual.
+        // The correction matrix is constant across steps only while h and all
+        // spring tangents match. Never carry over a full-Newton rescue factor.
+        let initial_stress = method == Newton::InitialStress;
         if self.cache.as_ref().is_none_or(|c| {
             c.h != h
                 || (effects.active()
-                    && (refresh
-                        || self.newton == Newton::Full
+                    && (method == Newton::Full
+                        || c.initial_stress != initial_stress
                         || c.spring_tangents
                             .iter()
                             .copied()
@@ -406,7 +430,16 @@ impl<'a> Integrator<'a> {
                 }
                 None => (self.elastic.clone(), None),
             };
-            effects.tangent(q, trials, &mut values);
+            if initial_stress {
+                effects.material_tangent(trials, &mut values);
+            } else {
+                if self.gravity_q.is_some() {
+                    // Replace the gravity stress term with the current
+                    // geometric derivative. Do not count it twice.
+                    self.linear_values(h, &mut values);
+                }
+                effects.tangent(q, trials, &mut values);
+            }
             if let (Some(profile), Some(t)) = (&mut self.profile, start) {
                 profile.assemble_s += t.elapsed().as_secs_f64();
             }
@@ -453,6 +486,7 @@ impl<'a> Integrator<'a> {
                 h,
                 values,
                 lu,
+                initial_stress,
                 spring_tangents: trials.iter().map(|trial| trial.tangent).collect(),
             });
         }
@@ -510,6 +544,7 @@ impl<'a> Integrator<'a> {
             )
         };
         let mut previous_residual = 0.;
+        let mut method = self.newton;
         let mut compensate = false;
         for corrections in 0..=limit {
             let start = self.profile.as_ref().map(|_| Instant::now());
@@ -585,8 +620,22 @@ impl<'a> Integrator<'a> {
                 worst.1,
                 rhs[worst.1]
             );
-            let refresh = corrections == 0 || residual_inf >= 0.5 * previous_residual;
-            let dq = self.correct(&q, &springs, &rhs, h, refresh)?;
+            let stalled = corrections > 0 && residual_inf >= 0.5 * previous_residual;
+            // A poor direction should not consume the entire correction
+            // budget. Once triggered, keep the complete tangent for the
+            // rest of this attempt. A cutback starts a fresh attempt.
+            if method == Newton::InitialStress && (stalled || corrections >= 5) {
+                method = Newton::Full;
+                if let Some(profile) = &mut self.profile {
+                    profile.initial_stress_fallbacks += 1;
+                }
+            }
+            let tangent = if method == Newton::Modified && (corrections == 0 || stalled) {
+                Newton::Full
+            } else {
+                method
+            };
+            let dq = self.correct(&q, &springs, &rhs, h, tangent)?;
             previous_residual = residual_inf;
             for i in 0..n {
                 q[i] += dq[i];
@@ -873,6 +922,11 @@ impl Input {
             && self.dt_s == other.dt_s
             && self.subdivisions == other.subdivisions
             && self.rayleigh == other.rayleigh
+            && match (self.newton, other.newton) {
+                (Newton::InitialStress, Newton::InitialStress) => self.same_gravity(other),
+                (Newton::InitialStress, _) | (_, Newton::InitialStress) => false,
+                _ => true,
+            }
     }
 
     #[cfg(feature = "cuda")]
@@ -1002,7 +1056,13 @@ impl Input {
             .flatten();
         let (mut solver, mut progress, restored_steps) = if let Some(mut saved) = saved {
             saved.bind(model, self, layout)?;
-            let mut solver = Integrator::setup(model, self, std::mem::take(worker))?;
+            // Reconstruct the same fixed operator as an uninterrupted
+            // analysis. The saved dynamic state remains authoritative.
+            let mut solver = if self.newton == Newton::InitialStress {
+                Integrator::new(model, self, std::mem::take(worker))?.0
+            } else {
+                Integrator::setup(model, self, std::mem::take(worker))?
+            };
             solver.factorizations = saved.factorizations;
             let count = saved.accepted.len();
             (solver, saved, Some(count))

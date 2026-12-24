@@ -43,6 +43,7 @@ pub(super) struct Update {
     reduced: Dense,
     select: CudaFunction,
     project: CudaFunction,
+    short: Option<CudaFunction>,
     pub step: Option<f64>,
     pub active: bool,
     initialized: bool,
@@ -100,6 +101,12 @@ impl Update {
             reduced,
             select: module.load_function("frame_select")?,
             project: module.load_function("frame_project")?,
+            short: rows
+                .ptr
+                .windows(2)
+                .all(|p| p[1] - p[0] <= 8)
+                .then(|| module.load_function("frame_project_short"))
+                .transpose()?,
             step: None,
             active: false,
             initialized: false,
@@ -170,20 +177,29 @@ impl Update {
         d.stats.host_to_device_bytes += (4 * size) as u64;
         s.memcpy_htod(&self.delta, &mut self.values)?;
         d.stats.host_to_device_bytes += (8 * self.delta.len()) as u64;
-        let mut call = s.launch_builder(&self.project);
-        call.arg(&self.n)
-            .arg(&count)
-            .arg(&1u32)
-            .arg(&self.indices)
+        let mut call = s.launch_builder(self.short.as_ref().unwrap_or(&self.project));
+        call.arg(&self.n).arg(&count);
+        if self.short.is_none() {
+            call.arg(&1u32);
+        }
+        call.arg(&self.indices)
             .arg(&self.ptr)
             .arg(&self.col)
             .arg(&self.values)
-            .arg(self.influence.get()?)
-            .arg(&self.reduced.pivots)
-            .arg(&mut self.reduced.matrix);
-        // CSR columns index the n rows of H. Write count^2 column-major entries.
+            .arg(self.influence.get()?);
+        if self.short.is_none() {
+            call.arg(&self.reduced.pivots);
+        }
+        call.arg(&mut self.reduced.matrix);
+        // Both kernels write count² column-major entries. The short
+        // kernel is eligible only if every CSR row has at most 8 terms.
+        let config = if self.short.is_some() {
+            LaunchConfig::for_num_elems(count * count)
+        } else {
+            projection(count * count)
+        };
         unsafe {
-            call.launch(projection(count * count))?;
+            call.launch(config)?;
         }
         if d.stats.reduced_factorizations == 0 {
             d.stats.reduced_rows_min = size;
@@ -262,5 +278,76 @@ impl Update {
             d.blas.gemv(cfg, self.influence.get()?, weights, y)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::structure::{cuda::Lu, linear::Assembly};
+
+    #[test]
+    fn short_projection_matches_warp_order_and_checks_the_width_boundary() {
+        let n = 23;
+        let mut a = Assembly::default();
+        let unit = |i| vec![(i, 1.)];
+        for i in 0..n {
+            a.add(&unit(i), &unit(i), 4., 0.);
+            if i > 0 {
+                let edge = vec![(i, 1.), (i - 1, -1.)];
+                a.add(&edge, &edge, 0.7, 0.);
+            }
+            for j in 0..9 {
+                a.reserve(&unit(i), &unit(j));
+            }
+        }
+        let s = a.finish(&vec![String::new(); n]).unwrap();
+        for width in [8, 9] {
+            let mut entries = vec![];
+            for j in 0..width {
+                for p in s.graph.col_range(j) {
+                    let row = s.graph.row_idx()[p];
+                    if row % 2 == 0 && j <= row / 2 {
+                        entries.push(p);
+                    }
+                }
+            }
+            let rows = Rows::new(&s, entries);
+            let mut lu = Lu::new(&s, Some(&rows), true).unwrap();
+            assert_eq!(lu.update.as_ref().unwrap().short.is_some(), width == 8);
+            let mut values = s.k.clone();
+            for &pos in &rows.positions {
+                if s.graph.row_idx()[pos] != 4 {
+                    values[pos] += 0.25 * ((pos + 1) as f64).cos();
+                }
+            }
+            let solution: Vec<_> = (0..n).map(|i| ((i + 1) as f64).sin()).collect();
+            let rhs = s.multiply(&values, &solution);
+            lu.factor(&s, &values, 0.5, Some(&s.k)).unwrap();
+            let first = lu.checked_solve(&s, &values, &rhs, None).unwrap();
+            assert!(first
+                .iter()
+                .zip(&solution)
+                .all(|(a, b)| (a - b).abs() < 1e-12));
+            let stream = lu.device.handle.stream();
+            let result = || {
+                stream
+                    .clone_dtoh(&lu.update.as_ref().unwrap().reduced.matrix)
+                    .unwrap()
+            };
+            let packed = result();
+            lu.update.as_mut().unwrap().short = None;
+            lu.factor(&s, &values, 0.5, None).unwrap();
+            let second = lu.checked_solve(&s, &values, &rhs, None).unwrap();
+            let general = lu
+                .device
+                .handle
+                .stream()
+                .clone_dtoh(&lu.update.as_ref().unwrap().reduced.matrix)
+                .unwrap();
+            assert_eq!(packed, general);
+            assert_eq!(first, second);
+            assert!(lu.stats().full_retry.is_none());
+        }
     }
 }

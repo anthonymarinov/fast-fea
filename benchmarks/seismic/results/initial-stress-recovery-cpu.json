@@ -1,0 +1,51 @@
+{
+  "binary_sha256": "028e24d758766b4fbcaf3c720e0b80f5677fa256316383298562d9ad18bd8129",
+  "backend": "cpu",
+  "methods": {
+    "full": {
+      "limits_without_cutbacks": [
+        "0.02-3",
+        "0.02-6",
+        "0.04-3",
+        "0.04-6",
+        "0.12-6"
+      ],
+      "finished_with_cutbacks": 12,
+      "bisections": 21,
+      "max_abs_difference": {
+        "rotation_rad": 0.0,
+        "moment_nm": 0.0
+      }
+    },
+    "modified": {
+      "limits_without_cutbacks": [
+        "0.02-3",
+        "0.02-6",
+        "0.04-3",
+        "0.04-6",
+        "0.12-6"
+      ],
+      "finished_with_cutbacks": 12,
+      "bisections": 21,
+      "max_abs_difference": {
+        "rotation_rad": 3.641184576075318e-15,
+        "moment_nm": 1.2817326933145523e-07
+      }
+    },
+    "initial_stress": {
+      "limits_without_cutbacks": [
+        "0.02-3",
+        "0.02-6",
+        "0.04-3",
+        "0.04-6",
+        "0.12-6"
+      ],
+      "finished_with_cutbacks": 12,
+      "bisections": 21,
+      "max_abs_difference": {
+        "rotation_rad": 5.95443833129039e-15,
+        "moment_nm": 3.247259883210063e-07
+      }
+    }
+  }
+}

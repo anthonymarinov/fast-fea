@@ -17,7 +17,7 @@ def analyze(db, workers, expected):
     kernels = db.execute("""
         SELECT s.value, k.start, k.end, k.streamId, k.gridX, k.contextId, k.deviceId
         FROM CUPTI_ACTIVITY_KIND_KERNEL k JOIN StringIds s ON k.shortName = s.id
-        WHERE s.value IN ('frame_project','getrf_pivot') ORDER BY k.start
+        WHERE s.value IN ('frame_project','frame_project_short','getrf_pivot') ORDER BY k.start
     """)
     projected = {}
     by_order = defaultdict(list)
@@ -26,16 +26,17 @@ def analyze(db, workers, expected):
     for op, start, end, stream, grid, context, device in kernels:
         require(end > start and grid > 0, "invalid kernel activity")
         contexts.add((context, device))
-        if op == "frame_project":
+        if op in ("frame_project", "frame_project_short"):
             # Projections for solves with an existing factor have no following GETRF.
-            projected[stream] = end, grid
+            projected[stream] = end, grid, 4 if op == "frame_project" else 1024
         else:
             require(stream in projected, "pivot without a projection")
-            ready, blocks = projected.pop(stream)
-            # This cuSOLVER kernel launches n blocks. Our fused matrix projection
-            # uses one warp per entry and four warps per block.
+            ready, blocks, entries = projected.pop(stream)
+            # GETRF launches n blocks. The projection uses four warps per
+            # block or 1,024 individual threads for the short-row kernel.
             require(
-                ready <= start and blocks == (grid * grid + 3) // 4, "unexpected GETRF grid or time"
+                ready <= start and blocks == (grid * grid + entries - 1) // entries,
+                "unexpected GETRF grid or time",
             )
             by_order[grid].append((ready, stream))
             streams.add(stream)

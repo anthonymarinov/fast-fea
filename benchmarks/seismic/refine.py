@@ -40,6 +40,7 @@ def envelope(rows):
 def run(args, suite, ref, divisions, backend):
     suite = copy.deepcopy(suite)
     data = suite["cases"][0]["input"]
+    data["newton"] = args.newton
     data["linear_solver"] = args.cpu_solver if backend == "cpu" else "sparse"
     folder = args.out / f"{backend}-{divisions}"
     path = folder.with_suffix(".json")
@@ -72,7 +73,7 @@ def run(args, suite, ref, divisions, backend):
     )
     result = json.loads((folder / status["file"]).read_text())
     require(
-        result["newton"] == "modified"
+        result["newton"] == args.newton
         and result["linear_solver"] == (args.cpu_solver if backend == "cpu" else "cuda_sparse"),
         "wrong solution strategy",
     )
@@ -86,6 +87,7 @@ def run(args, suite, ref, divisions, backend):
     h = result["history"]
     return {
         "backend": backend,
+        "newton": result["newton"],
         "linear_solver": result["linear_solver"],
         "subdivisions": divisions,
         "step_s": data["dt_s"] / divisions,
@@ -112,6 +114,7 @@ def main():
     parser.add_argument(
         "--cpu-solver", choices=("condensed", "elastic_condensed"), default="condensed"
     )
+    parser.add_argument("--newton", choices=("modified", "initial_stress"), default="modified")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     folder = args.references or args.out
