@@ -23,7 +23,7 @@ The manifest identifies `cuda` and `hybrid-cusolver-lu`. Only history cases run 
 | `condensed` | Sparse anchor and dense update | Dense anchor and dense update on GPU |
 | `elastic_condensed` | Sparse elastic Cholesky anchor and pivoted dense update | CPU only |
 
-The default CUDA selection and both dense GPU anchor modes support up to 4,096 equations. Set `"linear_solver": "sparse"` explicitly in each history input to use GPU block solves through 16,384 equations, subject to [fill and update limits](BACKSOLVE.md#limits-and-recovery). Both CPU condensation modes support up to 16,384 equations. Each needs at least one changing row and fewer than half the equations potentially affected. The threshold limits storage and does not guarantee speed.
+The default CUDA selection and both dense GPU anchor modes support up to 4,096 equations. Set `"linear_solver": "sparse"` explicitly in each history input to use GPU block solves through 131,072 equations, subject to [fill and update limits](BACKSOLVE.md#limits-and-recovery). Both CPU condensation modes support up to 131,072 equations. Each needs at least one changing row and fewer than half the equations potentially affected. The threshold limits storage and does not guarantee speed.
 
 ## How the update works
 

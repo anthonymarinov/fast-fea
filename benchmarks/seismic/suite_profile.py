@@ -16,7 +16,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def read_cases(folder, cases, workers, backend, file_hashes=None):
+def read_cases(folder, cases, workers, backend, file_hashes=None, *, newton="modified"):
     manifest = json.loads((folder / "manifest.json").read_text())
     require(
         manifest["failed"] == 0
@@ -45,7 +45,7 @@ def read_cases(folder, cases, workers, backend, file_hashes=None):
                 if backend == "cuda"
                 else case.get("input", {}).get("linear_solver", "condensed")
             )
-            and record["newton"] == "modified",
+            and record["newton"] == newton,
             "wrong solver",
         )
         if backend == "cuda":
