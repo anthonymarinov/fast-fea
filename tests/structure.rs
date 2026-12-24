@@ -848,6 +848,30 @@ fn recorded_ridgecrest_motion_matches_opensees_on_sparse_cuda() {
 }
 
 #[test]
+fn floor_grillage_matches_opensees_through_plastic_reversals() {
+    let reference = archived_history("tower-three");
+    let model = &reference["model"];
+    let mut case = reference["case"].clone();
+    let (backend, solver) = if cfg!(feature = "cuda") {
+        ("cuda", "sparse")
+    } else {
+        ("cpu", "elastic_condensed")
+    };
+    case["input"]["linear_solver"] = json!(solver);
+    let run = Run::new(model, &json!({"version":1, "cases":[case]}));
+    let r = run.ok_with(&["--backend", backend]);
+    assert_eq!(run.read("manifest.json")["equations"], 1398);
+    assert_eq!(r["newton"], "initial_stress");
+    assert_eq!(r["steps"], 90);
+    assert_eq!(r["cutbacks"], json!([]));
+    assert!(r["profile"]["refined_evaluations"].as_u64().unwrap() > 0);
+    assert!(r["gpu"].get("full_retry").is_none());
+    let target = &reference["response"];
+    check_record(&r["history"], target, &case["input"]);
+    assert_eq!(check_hinges(model, &r["history"], target), 48);
+}
+
+#[test]
 fn initial_stress_matches_signed_recorded_histories_and_reuses_factors() {
     let (backend, solver, reported) = frame_solver();
     let (model, mut suite) = fixture("ridgecrest");
