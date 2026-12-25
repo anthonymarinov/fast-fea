@@ -1,0 +1,441 @@
+{
+  "parameters": {
+    "capacity_rad": 0.27,
+    "onset_rad": 0.0,
+    "residual_fraction": 0.28
+  },
+  "records": [
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.32541676710786904,
+        "dissipated_j": 67845.33570552373,
+        "k_nm_per_rad": 68188364.1646082,
+        "measured_peak_nm": 369477.9,
+        "measured_work_j": 67491.60558383484,
+        "predicted_peak_nm": 366990.08531695814,
+        "predicted_work_j": 63621.69438457175,
+        "prefix_samples": 5397,
+        "relative_l2": 0.21908709231187098,
+        "scored_samples": 35589,
+        "yield_moment_nm": 362063.5
+      },
+      "max_difference": {
+        "cumulative_rad": 2.0539125955565396e-15,
+        "dissipated_j": 4.0745362639427185e-10,
+        "moment_nm": 1.8917489796876907e-09
+      },
+      "program": "development",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 68188364.1646082,
+        "measured_peak_nm": 369477.9,
+        "measured_work_j": 67491.60558383484,
+        "predicted_peak_nm": 434975.360946461,
+        "predicted_work_j": 111873.88925130837,
+        "prefix_samples": 5397,
+        "relative_l2": 0.724828317750682,
+        "scored_samples": 35589,
+        "yield_moment_nm": 362063.5
+      },
+      "sha256": "6fe33527c4d1161a22e7b688020127154b63d95b7deaeb8e09150e753fcdf736",
+      "specimen": "A3"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.24076543208153778,
+        "dissipated_j": 134749.9382920408,
+        "k_nm_per_rad": 85897726.98514849,
+        "measured_peak_nm": 816669.5,
+        "measured_work_j": 150875.3337912872,
+        "predicted_peak_nm": 804167.3535114386,
+        "predicted_work_j": 121332.21688682487,
+        "prefix_samples": 38590,
+        "relative_l2": 0.37824551854989186,
+        "scored_samples": 21524,
+        "yield_moment_nm": 824888.2
+      },
+      "max_difference": {
+        "cumulative_rad": 5.828670879282072e-16,
+        "dissipated_j": 6.257323548197746e-10,
+        "moment_nm": 1.3387762010097504e-09
+      },
+      "program": "development",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 85897726.98514849,
+        "measured_peak_nm": 816669.5,
+        "measured_work_j": 150875.3337912872,
+        "predicted_peak_nm": 863273.2253185295,
+        "predicted_work_j": 183456.41841601633,
+        "prefix_samples": 38590,
+        "relative_l2": 0.8461698406202027,
+        "scored_samples": 21524,
+        "yield_moment_nm": 824888.2
+      },
+      "sha256": "93d1c1d4b0a0eb1a443f4e3a70dd7402de5f987106de073671f6a785af2f5323",
+      "specimen": "B3"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.46158919235386686,
+        "dissipated_j": 186728.21117331073,
+        "k_nm_per_rad": 99055809.95642044,
+        "measured_peak_nm": 854372.9,
+        "measured_work_j": 205473.81790743698,
+        "predicted_peak_nm": 770890.8797967653,
+        "predicted_work_j": 159104.05252287348,
+        "prefix_samples": 37361,
+        "relative_l2": 0.3189439807226434,
+        "scored_samples": 29204,
+        "yield_moment_nm": 829835.2
+      },
+      "max_difference": {
+        "cumulative_rad": 1.1102230246251565e-15,
+        "dissipated_j": 1.2223608791828156e-09,
+        "moment_nm": 1.4551915228366852e-09
+      },
+      "program": "development",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 99055809.95642044,
+        "measured_peak_nm": 854372.9,
+        "measured_work_j": 205473.81790743698,
+        "predicted_peak_nm": 897802.5994490919,
+        "predicted_work_j": 349080.8268333248,
+        "prefix_samples": 37361,
+        "relative_l2": 0.814141595017776,
+        "scored_samples": 29204,
+        "yield_moment_nm": 829835.2
+      },
+      "sha256": "2526337df85c9779aad239eba174a94902f6b967a4f1a25a2790d34f6a712e70",
+      "specimen": "C3"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.5393431348403935,
+        "dissipated_j": 929194.3102360852,
+        "k_nm_per_rad": 403883059.03904736,
+        "measured_peak_nm": 3763937.1505,
+        "measured_work_j": 1023595.474764646,
+        "predicted_peak_nm": 3639976.064568082,
+        "predicted_work_j": 854607.4708738682,
+        "prefix_samples": 27829,
+        "relative_l2": 0.5498166554735676,
+        "scored_samples": 18133,
+        "yield_moment_nm": 3766927.6355
+      },
+      "max_difference": {
+        "cumulative_rad": 1.9984014443252818e-15,
+        "dissipated_j": 3.259629011154175e-09,
+        "moment_nm": 1.1874362826347351e-08
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 403883059.03904736,
+        "measured_peak_nm": 3763937.1505,
+        "measured_work_j": 1023595.474764646,
+        "predicted_peak_nm": 4015740.6375827664,
+        "predicted_work_j": 1927533.652661183,
+        "prefix_samples": 27829,
+        "relative_l2": 0.9419723031345907,
+        "scored_samples": 18133,
+        "yield_moment_nm": 3766927.6355
+      },
+      "sha256": "91e28aa31c0fd56ae707c36dd46519ccf45165f17b7413d3d6831e14c749b38c",
+      "specimen": "C1"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.2439086813182411,
+        "dissipated_j": 352321.82685739966,
+        "k_nm_per_rad": 368634353.70039046,
+        "measured_peak_nm": 1232667.9327800001,
+        "measured_work_j": 115002.9902611949,
+        "predicted_peak_nm": 1524480.231377429,
+        "predicted_work_j": 137106.8268726242,
+        "prefix_samples": 60822,
+        "relative_l2": 0.6286983082304775,
+        "scored_samples": 11022,
+        "yield_moment_nm": 2158358.1322200005
+      },
+      "max_difference": {
+        "cumulative_rad": 1.27675647831893e-15,
+        "dissipated_j": 5.820766091346741e-10,
+        "moment_nm": 8.265487849712372e-09
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 368634353.70039046,
+        "measured_peak_nm": 1232667.9327800001,
+        "measured_work_j": 115002.9902611949,
+        "predicted_peak_nm": 2268271.7670112513,
+        "predicted_work_j": 265141.3387697896,
+        "prefix_samples": 60822,
+        "relative_l2": 1.756867823893766,
+        "scored_samples": 11022,
+        "yield_moment_nm": 2158358.1322200005
+      },
+      "sha256": "3c488e78421ca0b7f27100b922086c610c1dc3504ad5ec057f33ee9fe9bde5ed",
+      "specimen": "C2"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.8057297326650555,
+        "dissipated_j": 914551.4775167748,
+        "k_nm_per_rad": 256755541.7206544,
+        "measured_peak_nm": 2930819.58878,
+        "measured_work_j": 1292203.213158137,
+        "predicted_peak_nm": 2793079.1039738622,
+        "predicted_work_j": 873870.2505560667,
+        "prefix_samples": 59308,
+        "relative_l2": 0.31046214994113974,
+        "scored_samples": 51226,
+        "yield_moment_nm": 2854324.09322
+      },
+      "max_difference": {
+        "cumulative_rad": 1.4432899320127035e-15,
+        "dissipated_j": 1.257285475730896e-08,
+        "moment_nm": 4.423782229423523e-09
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 256755541.7206544,
+        "measured_peak_nm": 2930819.58878,
+        "measured_work_j": 1292203.213158137,
+        "predicted_peak_nm": 3057078.599826444,
+        "predicted_work_j": 2224660.6219183574,
+        "prefix_samples": 59308,
+        "relative_l2": 0.7572683151391089,
+        "scored_samples": 51226,
+        "yield_moment_nm": 2854324.09322
+      },
+      "sha256": "595501c148adc8a061a4c02998dbe8e56ba33845895ac64384f896cb258fe479",
+      "specimen": "C3"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.5582160680029176,
+        "dissipated_j": 619101.9601500228,
+        "k_nm_per_rad": 305613018.6175557,
+        "measured_peak_nm": 2789226.3484,
+        "measured_work_j": 892149.2837135015,
+        "predicted_peak_nm": 2454099.749799798,
+        "predicted_work_j": 602745.1839803946,
+        "prefix_samples": 2397,
+        "relative_l2": 0.4384492445406322,
+        "scored_samples": 63143,
+        "yield_moment_nm": 2457970.3476000004
+      },
+      "max_difference": {
+        "cumulative_rad": 4.551914400963142e-15,
+        "dissipated_j": 5.122274160385132e-09,
+        "moment_nm": 6.752088665962219e-09
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 305613018.6175557,
+        "measured_peak_nm": 2789226.3484,
+        "measured_work_j": 892149.2837135015,
+        "predicted_peak_nm": 2996905.126486903,
+        "predicted_work_j": 1355457.153105571,
+        "prefix_samples": 2397,
+        "relative_l2": 0.5089491985367925,
+        "scored_samples": 63143,
+        "yield_moment_nm": 2457970.3476000004
+      },
+      "sha256": "d7f731a482a06a311345768b0875f59e8a70e8153349c4c76f4fc17bf4fe1b51",
+      "specimen": "C5"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.3814741548404448,
+        "dissipated_j": 547953.4268007628,
+        "k_nm_per_rad": 286173215.99829084,
+        "measured_peak_nm": 2907885.5523,
+        "measured_work_j": 681180.9589461385,
+        "predicted_peak_nm": 2617019.832263185,
+        "predicted_work_j": 500074.09017421585,
+        "prefix_samples": 79113,
+        "relative_l2": 0.314794647678613,
+        "scored_samples": 33247,
+        "yield_moment_nm": 2694188.8302999996
+      },
+      "max_difference": {
+        "cumulative_rad": 7.216449660063518e-16,
+        "dissipated_j": 2.7939677238464355e-09,
+        "moment_nm": 7.450580596923828e-09
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 286173215.99829084,
+        "measured_peak_nm": 2907885.5523,
+        "measured_work_j": 681180.9589461385,
+        "predicted_peak_nm": 2869327.0685985032,
+        "predicted_work_j": 968866.7341429105,
+        "prefix_samples": 79113,
+        "relative_l2": 0.3953845813109681,
+        "scored_samples": 33247,
+        "yield_moment_nm": 2694188.8302999996
+      },
+      "sha256": "ce28ea7dbc343a51bb2768a37c4988ada36580bd51dd41168f4efa97c48e50dd",
+      "specimen": "C6"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.5632249633913331,
+        "dissipated_j": 360589.07053814497,
+        "k_nm_per_rad": 187941418.26409853,
+        "measured_peak_nm": 1403162.89296,
+        "measured_work_j": 403874.0113993483,
+        "predicted_peak_nm": 1219806.637361874,
+        "predicted_work_j": 278382.55469783006,
+        "prefix_samples": 55501,
+        "relative_l2": 0.3220801824655431,
+        "scored_samples": 30278,
+        "yield_moment_nm": 1427420.8159599998
+      },
+      "max_difference": {
+        "cumulative_rad": 1.4988010832439613e-15,
+        "dissipated_j": 4.249159246683121e-09,
+        "moment_nm": 3.259629011154175e-09
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 187941418.26409853,
+        "measured_peak_nm": 1403162.89296,
+        "measured_work_j": 403874.0113993483,
+        "predicted_peak_nm": 1549441.9469157956,
+        "predicted_work_j": 702586.1217555052,
+        "prefix_samples": 55501,
+        "relative_l2": 0.7355999729234034,
+        "scored_samples": 30278,
+        "yield_moment_nm": 1427420.8159599998
+      },
+      "sha256": "98e84cd1ffd7f686bb47e90812bffed3e32fc8a869b82e0f07d98cd60589b5bc",
+      "specimen": "C7"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.6395410331573691,
+        "dissipated_j": 358819.0785128705,
+        "k_nm_per_rad": 198189379.39729813,
+        "measured_peak_nm": 1347161.17846,
+        "measured_work_j": 449450.64483985084,
+        "predicted_peak_nm": 1313552.6278561328,
+        "predicted_work_j": 349797.72771988163,
+        "prefix_samples": 1950,
+        "relative_l2": 0.4647691241229298,
+        "scored_samples": 63130,
+        "yield_moment_nm": 1310627.22654
+      },
+      "max_difference": {
+        "cumulative_rad": 4.773959005888173e-15,
+        "dissipated_j": 2.6775524020195007e-09,
+        "moment_nm": 2.3283064365386963e-09
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 198189379.39729813,
+        "measured_peak_nm": 1347161.17846,
+        "measured_work_j": 449450.64483985084,
+        "predicted_peak_nm": 1665727.4039209392,
+        "predicted_work_j": 828551.2644386978,
+        "prefix_samples": 1950,
+        "relative_l2": 0.7799926749766561,
+        "scored_samples": 63130,
+        "yield_moment_nm": 1310627.22654
+      },
+      "sha256": "7d65df59606ba6f64484eff27f186ecdf32f07948b34eeeadd4b47122d7ef223",
+      "specimen": "C8"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.7701987234848156,
+        "dissipated_j": 395104.9918437222,
+        "k_nm_per_rad": 178131229.39074752,
+        "measured_peak_nm": 1365937.07396,
+        "measured_work_j": 421594.43825959804,
+        "predicted_peak_nm": 1101505.518555939,
+        "predicted_work_j": 324305.5284926364,
+        "prefix_samples": 78716,
+        "relative_l2": 0.3998937086571653,
+        "scored_samples": 46947,
+        "yield_moment_nm": 1277669.19896
+      },
+      "max_difference": {
+        "cumulative_rad": 3.3306690738754696e-15,
+        "dissipated_j": 3.259629011154175e-09,
+        "moment_nm": 5.3551048040390015e-09
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 178131229.39074752,
+        "measured_peak_nm": 1365937.07396,
+        "measured_work_j": 421594.43825959804,
+        "predicted_peak_nm": 1430369.5912435467,
+        "predicted_work_j": 892166.520271571,
+        "prefix_samples": 78716,
+        "relative_l2": 0.8691856774123718,
+        "scored_samples": 46947,
+        "yield_moment_nm": 1277669.19896
+      },
+      "sha256": "6d5152280e9afd9d515dfcb4b775f50c38d408ddc27e8d10d1a0007f605d441f",
+      "specimen": "C9"
+    },
+    {
+      "deteriorating": {
+        "b": 0.02,
+        "cumulative_plastic_rad": 0.5264862511051358,
+        "dissipated_j": 310463.0283135643,
+        "k_nm_per_rad": 151218357.36406657,
+        "measured_peak_nm": 1330256.80827,
+        "measured_work_j": 385368.7353342301,
+        "predicted_peak_nm": 1273367.6769696202,
+        "predicted_work_j": 299752.1789497392,
+        "prefix_samples": 3631,
+        "relative_l2": 0.3936954463666703,
+        "scored_samples": 70891,
+        "yield_moment_nm": 1276200.77473
+      },
+      "max_difference": {
+        "cumulative_rad": 1.7763568394002505e-15,
+        "dissipated_j": 5.587935447692871e-09,
+        "moment_nm": 5.122274160385132e-09
+      },
+      "program": "transfer",
+      "result": {
+        "b": 0.02,
+        "k_nm_per_rad": 151218357.36406657,
+        "measured_peak_nm": 1330256.80827,
+        "measured_work_j": 385368.7353342301,
+        "predicted_peak_nm": 1522113.5211153962,
+        "predicted_work_j": 655492.2756984945,
+        "prefix_samples": 3631,
+        "relative_l2": 0.7847364469089468,
+        "scored_samples": 70891,
+        "yield_moment_nm": 1276200.77473
+      },
+      "sha256": "fd69e593dfac241573fcc15c3e9903df4dc8bf7d641a73e5cf970731a7fb0a86",
+      "specimen": "C10"
+    }
+  ]
+}
