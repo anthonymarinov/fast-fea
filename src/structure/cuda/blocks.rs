@@ -620,12 +620,13 @@ impl Blocks {
     pub fn start(
         &mut self,
         rhs: &[f64],
+        resident: Option<&CudaSlice<f64>>,
         buffer: &mut CudaSlice<f64>,
         stats: &mut Stats,
     ) -> Result<()> {
         if self.use_graph {
             self.pending.clear();
-            self.enqueue(rhs, buffer, stats)?;
+            self.enqueue(rhs, resident, buffer, stats)?;
             self.pending.extend_from_slice(rhs);
         }
         Ok(())
@@ -653,7 +654,7 @@ impl Blocks {
                 return Ok(());
             }
         }
-        self.enqueue(rhs, buffer, stats)
+        self.enqueue(rhs, None, buffer, stats)
     }
 
     fn check_buffer(&self, buffer: &CudaSlice<f64>) -> Result<()> {
@@ -676,6 +677,7 @@ impl Blocks {
     fn enqueue(
         &mut self,
         rhs: &[f64],
+        resident: Option<&CudaSlice<f64>>,
         buffer: &mut CudaSlice<f64>,
         stats: &mut Stats,
     ) -> Result<()> {
@@ -685,8 +687,17 @@ impl Blocks {
             "invalid CUDA right-hand side"
         );
         let stream = self.scratch.stream().clone();
-        stream.memcpy_htod(rhs, buffer)?;
-        stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
+        if let Some(rows) = resident {
+            ensure!(
+                rows.len() == 2 * rhs.len() && Arc::ptr_eq(&stream, rows.stream()),
+                "invalid resident residual"
+            );
+            stream.memcpy_dtod(&rows.slice(..rhs.len()), buffer)?;
+            stats.resident_loads += 1;
+        } else {
+            stream.memcpy_htod(rhs, buffer)?;
+            stats.host_to_device_bytes += std::mem::size_of_val(rhs) as u64;
+        }
         if self.use_graph && self.graph.is_none() {
             self.graph = Some(CorrectionGraph::new(self, buffer)?);
             stats.graph_builds += 1;

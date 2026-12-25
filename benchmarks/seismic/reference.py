@@ -12,6 +12,8 @@ TARGET = Path(__file__).resolve().parents[2] / "tests/reference/seismic"
 
 
 def build(model, *, system="UmfPack", numberer="RCM"):
+    if any(h.get("deterioration") is not None for h in model.get("springs", [])):
+        raise ValueError("OpenSees Steel01 cannot represent cyclic deterioration")
     ops.wipe()
     ops.model("basic", "-ndm", 3, "-ndf", 6)
     tags = {}

@@ -57,6 +57,7 @@ pub struct Stats {
     permutation_builds: u64,
     triangular_solves: u64,
     early_solves: u64,
+    resident_loads: u64,
     pub(super) equilibrium_evaluations: u64,
     graph_builds: u64,
     graph_launches: u64,
@@ -582,7 +583,7 @@ impl Lu {
 
     pub fn start_correction(&mut self, rhs: &[f64]) -> Result<()> {
         if let Anchor::Sparse(blocks) = &mut self.anchor {
-            blocks.start(rhs, &mut self.rhs, &mut self.device.stats)?;
+            blocks.start(rhs, None, &mut self.rhs, &mut self.device.stats)?;
         }
         Ok(())
     }

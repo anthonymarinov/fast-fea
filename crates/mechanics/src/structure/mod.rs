@@ -141,6 +141,8 @@ pub struct Bilinear {
 pub struct SpringState {
     pub plastic: f64,
     pub dissipated: f64,
+    /// Total variation of slider plastic rotation for deteriorating springs.
+    pub cumulative: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -180,6 +182,77 @@ impl Bilinear {
             tangent,
             moment: self.b * self.k * rotation + (1. - self.b) * slider,
         }
+    }
+}
+
+/// Scalar loss of strength and stiffness driven by accumulated plastic
+/// rotation. Capacity marks the start of the residual plateau, not failure.
+#[derive(Clone, Copy, Debug)]
+pub struct Deterioration {
+    pub onset_rad: f64,
+    pub capacity_rad: f64,
+    pub residual_fraction: f64,
+}
+
+impl Deterioration {
+    fn rate(self) -> f64 {
+        (1. - self.residual_fraction) / (self.capacity_rad - self.onset_rad)
+    }
+
+    pub fn valid(self) -> bool {
+        self.onset_rad >= 0.
+            && self.capacity_rad > self.onset_rad
+            && self.capacity_rad.is_finite()
+            && self.residual_fraction > 0.
+            && self.residual_fraction < 1.
+            && self.rate().is_finite()
+    }
+
+    fn scale(self, z: f64) -> f64 {
+        if z <= self.onset_rad {
+            1.
+        } else if z >= self.capacity_rad {
+            self.residual_fraction
+        } else {
+            1. - (z - self.onset_rad) * self.rate()
+        }
+    }
+
+    pub fn trial(self, law: Bilinear, committed: SpringState, rotation: f64) -> SpringTrial {
+        let mut t = law.trial(committed, rotation);
+        let delta = t.state.plastic - committed.plastic;
+        let sign = 1_f64.copysign(delta);
+        let z0 = committed.cumulative;
+        let z = z0 + delta.abs();
+        t.state.cumulative = z;
+        let g = self.scale(z);
+        t.tangent *= g;
+        // Include the derivative of the multiplier on active plastic loading.
+        // This can legitimately produce a negative tangent.
+        if delta != 0. && z > self.onset_rad && z < self.capacity_rad {
+            t.tangent -= sign * self.rate() * t.moment;
+        }
+        t.moment *= g;
+        // Stored energy is g times the undamaged recoverable energy U.
+        // Integrate g (1-b) Y dz - U dg exactly along a monotone increment,
+        // splitting the plastic path at both ends of the degradation ramp.
+        let start = z0.max(self.onset_rad);
+        let end = z.min(self.capacity_rad);
+        let y = law.yield_moment;
+        let friction = (1. - law.b) * y;
+        let loss = if end > start {
+            let width = end - start;
+            let mid = rotation - sign * (z - end + 0.5 * width);
+            let mean_u =
+                0.5 * (law.b * law.k * (mid * mid + width * width / 12.) + friction * (y / law.k));
+            let area =
+                (start - z0) + 0.5 * width * (self.scale(start) + self.scale(end)) + (z - end) * g;
+            friction * area + self.rate() * width * mean_u
+        } else {
+            friction * delta.abs() * g
+        };
+        t.state.dissipated = committed.dissipated + loss;
+        t
     }
 }
 

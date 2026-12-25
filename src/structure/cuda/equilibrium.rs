@@ -11,6 +11,16 @@ use cudarc::driver::{CudaFunction, CudaModule, CudaSlice, LaunchConfig, PushKern
 use mechanics::structure::{SpringState, SpringTrial};
 use std::sync::Arc;
 
+// A nonlinear hinge uses more registers than a purely elastic term.
+// Keep blocks small enough for the most expensive trial branch.
+fn grid(n: u32) -> LaunchConfig {
+    LaunchConfig {
+        block_dim: (128, 1, 1),
+        grid_dim: (n.div_ceil(128), 1, 1),
+        shared_mem_bytes: 0,
+    }
+}
+
 struct Size {
     entries: usize,
     terms: usize,
@@ -44,10 +54,19 @@ impl Size {
             + 4 * (2 * self.terms + 1)
             + 12 * self.kinematics.max(1)
             + 24 * self.terms.max(1)
+            + 24 * self.springs.max(1)
+    }
+
+    fn lanes(&self) -> usize {
+        self.n.div_ceil(64)
     }
 
     fn bytes(&self) -> usize {
-        self.immutable() + 80 * self.n + 8 * self.terms.max(1) + 56 * self.springs.max(1)
+        self.immutable()
+            + 24 * self.lanes()
+            + 80 * self.n
+            + 8 * self.terms.max(1)
+            + 72 * self.springs.max(1)
     }
 }
 
@@ -62,6 +81,8 @@ pub(super) fn storage(model: &Model) -> usize {
 pub(super) struct Equilibrium {
     pub(super) bytes: usize,
     balance: CudaFunction,
+    reduce: CudaFunction,
+    maxima: CudaSlice<[f64; 3]>,
     increment: CudaFunction,
     trials: CudaFunction,
     rows: CudaSlice<u32>,
@@ -71,8 +92,9 @@ pub(super) struct Equilibrium {
     ids: CudaSlice<u32>,
     coeff: CudaSlice<f64>,
     laws: CudaSlice<[f64; 3]>,
-    prev: CudaSlice<[f64; 2]>,
-    trial: CudaSlice<[f64; 5]>,
+    deterioration: CudaSlice<[f64; 3]>,
+    prev: CudaSlice<[f64; 3]>,
+    trial: CudaSlice<[f64; 6]>,
     forces: CudaSlice<f64>,
     q: CudaSlice<f64>,
     v: CudaSlice<f64>,
@@ -153,9 +175,17 @@ impl Equilibrium {
                 insert(i, n + t, [w, 0., 0.]);
             }
         }
+        let mut deterioration = vec![[0.; 3]; size.springs.max(1)];
+        for (row, spring) in deterioration.iter_mut().zip(&model.effects.springs) {
+            if let Some(d) = spring.deterioration {
+                *row = [d.onset_rad, d.capacity_rad, d.residual_fraction];
+            }
+        }
         let bytes = size.bytes();
         let op = Self {
             bytes,
+            reduce: module.load_function("frame_maxima")?,
+            maxima: s.alloc_zeros(size.lanes())?,
             balance: module.load_function("frame_balance")?,
             increment: module.load_function("frame_increment")?,
             trials: module.load_function("frame_trials")?,
@@ -166,6 +196,7 @@ impl Equilibrium {
             ids: s.clone_htod(&ids)?,
             coeff: s.clone_htod(&coeff)?,
             laws: s.clone_htod(&laws)?,
+            deterioration: s.clone_htod(&deterioration)?,
             prev: s.alloc_zeros(size.springs.max(1))?,
             trial: s.alloc_zeros(size.springs.max(1))?,
             forces: s.alloc_zeros(size.terms.max(1))?,
@@ -215,10 +246,10 @@ impl Equilibrium {
                 let prev: Vec<_> = x
                     .prev
                     .iter()
-                    .map(|p| [p.state.plastic, p.state.dissipated])
+                    .map(|p| [p.state.plastic, p.state.dissipated, p.state.cumulative])
                     .collect();
                 s.memcpy_htod(&prev, &mut self.prev)?;
-                stats.host_to_device_bytes += 16 * hinges.len() as u64;
+                stats.host_to_device_bytes += 24 * hinges.len() as u64;
             }
         }
         // Both kernels use the bounded row pointers packed above. State is
@@ -233,10 +264,11 @@ impl Equilibrium {
                     .arg(&self.coeff)
                     .arg(&self.laws)
                     .arg(&self.q)
+                    .arg(&self.deterioration)
                     .arg(&self.prev)
                     .arg(&mut self.forces)
                     .arg(&mut self.trial)
-                    .launch(LaunchConfig::for_num_elems(count))?;
+                    .launch(grid(count))?;
             }
             s.launch_builder(&self.balance)
                 .arg(&n)
@@ -254,22 +286,36 @@ impl Equilibrium {
                 .arg(&mut self.internal)
                 .arg(&mut self.viscous)
                 .arg(&mut self.out)
-                .launch(LaunchConfig::for_num_elems(n))?;
+                .launch(grid(n))?;
+            let lanes = self.maxima.len() as u32;
+            s.launch_builder(&self.reduce)
+                .arg(&n)
+                .arg(&lanes)
+                .arg(&self.out)
+                .arg(&mut self.maxima)
+                .launch(grid(lanes))?;
         }
-        let mut rhs = s.clone_dtoh(&self.out)?;
+        // Retain a host RHS for the independent original-matrix check.
+        let rhs = s.clone_dtoh(&self.out.slice(..n as usize))?;
+        let maxima = s.clone_dtoh(&self.maxima)?;
         let trials = if hinges.is_empty() {
             vec![]
         } else {
             s.clone_dtoh(&self.trial)?
         };
         s.synchronize()?;
-        stats.device_to_host_bytes += 16 * u64::from(n) + 40 * hinges.len() as u64;
+        stats.device_to_host_bytes +=
+            8 * u64::from(n) + 24 * maxima.len() as u64 + 48 * hinges.len() as u64;
         stats.equilibrium_evaluations += 1;
         let mut springs = Vec::with_capacity(hinges.len());
-        for (spring, [plastic, dissipated, rotation, moment, tangent]) in hinges.iter().zip(trials)
+        for (spring, [plastic, dissipated, rotation, moment, tangent, cumulative]) in
+            hinges.iter().zip(trials)
         {
             ensure!(
-                moment.is_finite() && dissipated.is_finite(),
+                moment.is_finite()
+                    && tangent.is_finite()
+                    && dissipated.is_finite()
+                    && cumulative.is_finite(),
                 "nonfinite response at spring {}",
                 spring.id
             );
@@ -277,6 +323,7 @@ impl Equilibrium {
                 state: SpringState {
                     plastic,
                     dissipated,
+                    cumulative,
                 },
                 rotation,
                 moment,
@@ -285,14 +332,19 @@ impl Equilibrium {
         }
         let mut worst = (0., 0);
         let mut residual_inf = 0_f64;
-        for (i, (&r, &ratio)) in rhs.iter().zip(&rhs[n as usize..]).enumerate() {
-            ensure!(ratio.is_finite(), "nonfinite residual at equation {i}");
-            if ratio > worst.0 {
+        // Lanes are strided. Resolve ties in original equation order.
+        for [norm, ratio, index] in maxima {
+            let i = index as usize;
+            if ratio > worst.0 || (ratio == worst.0 && i < worst.1) {
                 worst = (ratio, i);
             }
-            residual_inf = residual_inf.max(r.abs());
+            residual_inf = residual_inf.max(norm);
         }
-        rhs.truncate(n as usize);
+        ensure!(
+            worst.0.is_finite(),
+            "nonfinite residual at equation {}",
+            worst.1
+        );
         // Work and energy need the full forces only at acceptance.
         let (internal, viscous) = if worst.0 <= 1. {
             stats.device_to_host_bytes += 16 * u64::from(n);
@@ -314,6 +366,16 @@ impl Equilibrium {
 }
 
 impl Lu {
+    /// Called on the same step immediately after a failed equilibrium test.
+    /// The residual kernel wrote the exact load also returned to the host.
+    pub(in crate::structure) fn start_resident(&mut self, rhs: &[f64]) -> Result<()> {
+        if let super::Anchor::Sparse(blocks) = &mut self.anchor {
+            let op = self.equilibrium.as_ref().unwrap();
+            blocks.start(rhs, Some(&op.out), &mut self.rhs, &mut self.device.stats)?;
+        }
+        Ok(())
+    }
+
     // Only called immediately after checked_solve succeeded. Its verified
     // correction is still in rhs, on this same worker stream.
     pub(in crate::structure) fn increment(
@@ -473,6 +535,37 @@ mod tests {
                     add_correction(&mut v[j], &mut low[j][1], 2. / h * dq[j]);
                 }
                 a[j] += 4. / (h * h) * dq[j];
+            }
+        }
+        // A lower equation in the last lane must win over a later row
+        // scanned by lane zero, for both equal finite ratios and errors.
+        let zero = vec![0.; n];
+        let stride = n.div_ceil(64);
+        assert!(stride > 1 && stride < n);
+        for value in [1., f64::INFINITY] {
+            let mut load = zero.clone();
+            load[stride - 1] = value;
+            load[stride] = -value;
+            let x = Iterate {
+                q: &zero,
+                v: &zero,
+                a: &zero,
+                load: &load,
+                prev: &[],
+                tail: &[],
+                precision: Precision::Ordinary,
+                rtol: 1e-12,
+            };
+            let result = lu.balance(&model, &f, &x, true);
+            if value.is_finite() {
+                let b = result.unwrap();
+                assert_eq!(b.worst.1, stride - 1);
+                assert_eq!(b.residual_inf, 1.);
+            } else {
+                assert_eq!(
+                    result.err().unwrap().to_string(),
+                    format!("nonfinite residual at equation {}", stride - 1)
+                );
             }
         }
         assert_eq!(lu.stats().allocated_bytes, initial + expected);
