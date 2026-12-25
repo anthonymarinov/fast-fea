@@ -12,8 +12,8 @@ from study import describe, experiment, target, trial
 from suite_profile import digest, response_hash
 from tower_audit import audit, validate
 
-ARCHIVE = HERE / "results/tower.json"
-RESULT = HERE / "results/residual.json"
+ARCHIVE = HERE / "results/tower-device.json"
+RESULT = HERE / "results/cyclic-profile.json"
 ORDER = ("before", "after", "after", "before", "before", "after")
 TIMERS = ("residual_s", "assemble_s", "factor_s", "solve_check_s", "linear_check_s", "recover_s")
 
@@ -61,6 +61,7 @@ def collect(root, deck):
                 fallbacks=p["initial_stress_fallbacks"],
                 evaluations=p["residual_evaluations"],
                 device_evaluations=gpu.get("equilibrium_evaluations", 0),
+                resident_loads=gpu.get("resident_loads", 0),
                 upload_bytes=gpu["host_to_device_bytes"],
                 download_bytes=gpu["device_to_host_bytes"],
                 **{k: p[k] for k in TIMERS},
@@ -90,6 +91,7 @@ def verify(result, old, current, *, local_baseline=None):
             "missing device residuals",
         )
     hashes = set()
+    responses = set()
     for build, binary in (("before", baseline), ("after", current["binary_sha256"])):
         runs = result[build]
         require(
@@ -98,6 +100,7 @@ def verify(result, old, current, *, local_baseline=None):
         )
         for r in runs:
             hashes.add(r["suite_sha256"])
+            responses.add(r["response_sha256"])
             require(
                 r["binary_sha256"] == binary
                 and r["model_sha256"] == result["model_sha256"]
@@ -110,7 +113,14 @@ def verify(result, old, current, *, local_baseline=None):
                 0 <= r["comparison"]["normalized_error"] <= 1e-4
                 and r["evaluations"] == 200 + r["corrections"]
                 and 0 <= r["fallbacks"] <= 200
-                and r["device_evaluations"] == (r["evaluations"] if build == "after" else 0),
+                and r["device_evaluations"] == r["evaluations"]
+                and r["upload_bytes"] > 0
+                and r["download_bytes"] > 0
+                and (
+                    0 < r["resident_loads"] <= r["corrections"]
+                    if build == "after"
+                    else r["resident_loads"] == 0
+                ),
                 "wrong comparison or residual count",
             )
             require(
@@ -119,18 +129,24 @@ def verify(result, old, current, *, local_baseline=None):
             )
             validate(r["audit"], r["peak_base_n"])
     require(len(hashes) == 1, "different profile suites")
+    require(len(responses) == 1, "changed numerical output between builds")
 
 
 def summary(current):
     old = read(ARCHIVE)
     profiles = read(RESULT)
     verify(profiles, old, current)
-    before, after = (median(t["wall_s"] for t in profiles[build]) for build in ("before", "after"))
-    previous = old["giant"]["cuda"]["wall_s"]
-    now = current["giant"]["cuda"]["wall_s"]
+
+    def times(field):
+        return [median(r[field] for r in profiles[build]) for build in ("before", "after")]
+
+    before, after = times("wall_s")
+    uploads, downloads = times("upload_bytes"), times("download_bytes")
+    change = 1 - (uploads[1] + downloads[1]) / (uploads[0] + downloads[0])
     return (
-        f"The [CUDA equilibrium update](benchmarks/seismic/EQUILIBRIUM.md) reduced the full tower run from {previous:.2f} s to **{now:.2f} s** ({previous / now:.2f}×). "
-        f"In a separate 200-step test from rest, median instrumented time fell from {before:.2f} s to {after:.2f} s across three runs per build."
+        f"The [CUDA residual transfer study](benchmarks/seismic/RESIDENT.md) measured **{change:.1%} less host–device traffic** on a separate 200-step excitation from rest. "
+        f"Median process time went from {before:.2f} s to {after:.2f} s across three instrumented runs per build. "
+        "The timing ranges overlapped. All six numerical response hashes matched."
     )
 
 

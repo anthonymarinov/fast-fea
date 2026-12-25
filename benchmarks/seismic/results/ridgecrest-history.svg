@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="970" height="454" viewBox="0 0 970 454" role="img" aria-labelledby="title desc">
 <title id="title">Ridgecrest · one history. Elapsed seconds on a logarithmic scale.</title>
-<desc id="desc">Baseline (2026-12-18), CPU 6.231 s, hybrid CUDA 2.723 s. Graphs (2026-12-18), CPU 6.195 s, hybrid CUDA 2.553 s. Forces (2026-12-18), CPU 5.959 s, hybrid CUDA 2.314 s. Elastic CPU (2026-12-21), CPU 2.217 s, hybrid CUDA 2.102 s. Startup (2026-12-23), CPU 2.239 s, hybrid CUDA 1.959 s. Row groups (2026-12-23), CPU 2.113 s, hybrid CUDA 1.878 s. Short rows (2026-12-24), CPU 2.114 s, hybrid CUDA 1.886 s. Tower (2026-12-24), CPU 2.157 s, hybrid CUDA 1.906 s. Device rows (2026-12-24), CPU 2.378 s, hybrid CUDA 1.852 s. Fixed OpenSees CPU control 309.571 s, 8 threads requested · 1.00 cores used on average</desc>
+<desc id="desc">Baseline (2026-12-18), CPU 6.231 s, hybrid CUDA 2.723 s. Graphs (2026-12-18), CPU 6.195 s, hybrid CUDA 2.553 s. Forces (2026-12-18), CPU 5.959 s, hybrid CUDA 2.314 s. Elastic CPU (2026-12-21), CPU 2.217 s, hybrid CUDA 2.102 s. Startup (2026-12-23), CPU 2.239 s, hybrid CUDA 1.959 s. Row groups (2026-12-23), CPU 2.113 s, hybrid CUDA 1.878 s. Short rows (2026-12-24), CPU 2.114 s, hybrid CUDA 1.886 s. Tower (2026-12-24), CPU 2.157 s, hybrid CUDA 1.906 s. Device rows (2026-12-24), CPU 2.378 s, hybrid CUDA 1.852 s. Cyclic (2026-12-25), CPU 2.211 s, hybrid CUDA 2.011 s. Fixed OpenSees CPU control 309.571 s, 8 threads requested · 1.00 cores used on average</desc>
 <rect width="970" height="454" rx="12" fill="#f7fafc"/>
 <g font-family="DejaVu Sans,Arial,sans-serif" font-size="15" fill="#152a43">
 <text x="29" y="34" font-size="22" font-weight="bold">Ridgecrest · one history</text>
@@ -27,44 +27,46 @@
 <text x="55" y="131.23" text-anchor="end" fill="#455c72">300</text>
 <path d="M69 125.0H930" stroke="#087357" stroke-width="3" stroke-dasharray="9 6"/>
 <text x="100" y="113" fill="#087357" font-weight="bold">OpenSees · 309.57 s · 8 threads requested · 1.00 cores used on average · fixed reference</text>
-<polyline points="100.0,277.6 198.75,277.82 297.5,279.34 396.25,317.96 495.0,317.58 593.75,319.84 692.5,319.84 791.25,319.05 890.0,315.24" fill="none" stroke="#006499" stroke-width="3.5" stroke-linejoin="round"/>
-<polyline points="100.0,309.93 198.75,312.45 297.5,316.3 396.25,320.05 495.0,322.81 593.75,324.47 692.5,324.28 791.25,323.88 890.0,325.0" fill="none" stroke="#b54214" stroke-width="3.5" stroke-linejoin="round"/>
+<polyline points="100.0,277.6 187.78,277.82 275.56,279.34 363.33,317.96 451.11,317.58 538.89,319.84 626.67,319.84 714.44,319.05 802.22,315.24 890.0,318.07" fill="none" stroke="#006499" stroke-width="3.5" stroke-linejoin="round"/>
+<polyline points="100.0,309.93 187.78,312.45 275.56,316.3 363.33,320.05 451.11,322.81 538.89,324.47 626.67,324.28 714.44,323.88 802.22,325.0 890.0,321.79" fill="none" stroke="#b54214" stroke-width="3.5" stroke-linejoin="round"/>
 <circle cx="100.0" cy="277.6" r="4.5" fill="#006499"/>
 <text x="100.0" y="262.6" fill="#006499" text-anchor="middle" font-weight="bold">6.231</text>
-<circle cx="198.75" cy="277.82" r="4.5" fill="#006499"/>
-<circle cx="297.5" cy="279.34" r="4.5" fill="#006499"/>
-<text x="297.5" y="264.34" fill="#006499" text-anchor="middle" font-weight="bold">5.959</text>
-<circle cx="396.25" cy="317.96" r="4.5" fill="#006499"/>
-<circle cx="495.0" cy="317.58" r="4.5" fill="#006499"/>
-<text x="495.0" y="302.58" fill="#006499" text-anchor="middle" font-weight="bold">2.239</text>
-<circle cx="593.75" cy="319.84" r="4.5" fill="#006499"/>
-<circle cx="692.5" cy="319.84" r="4.5" fill="#006499"/>
-<text x="692.5" y="304.84" fill="#006499" text-anchor="middle" font-weight="bold">2.114</text>
-<circle cx="791.25" cy="319.05" r="4.5" fill="#006499"/>
-<circle cx="890.0" cy="315.24" r="4.5" fill="#006499"/>
-<text x="890.0" y="300.24" fill="#006499" text-anchor="middle" font-weight="bold">2.378</text>
+<circle cx="187.78" cy="277.82" r="4.5" fill="#006499"/>
+<circle cx="275.56" cy="279.34" r="4.5" fill="#006499"/>
+<circle cx="363.33" cy="317.96" r="4.5" fill="#006499"/>
+<text x="363.33" y="302.96" fill="#006499" text-anchor="middle" font-weight="bold">2.217</text>
+<circle cx="451.11" cy="317.58" r="4.5" fill="#006499"/>
+<circle cx="538.89" cy="319.84" r="4.5" fill="#006499"/>
+<text x="538.89" y="304.84" fill="#006499" text-anchor="middle" font-weight="bold">2.113</text>
+<circle cx="626.67" cy="319.84" r="4.5" fill="#006499"/>
+<circle cx="714.44" cy="319.05" r="4.5" fill="#006499"/>
+<text x="714.44" y="304.05" fill="#006499" text-anchor="middle" font-weight="bold">2.157</text>
+<circle cx="802.22" cy="315.24" r="4.5" fill="#006499"/>
+<circle cx="890.0" cy="318.07" r="4.5" fill="#006499"/>
+<text x="890.0" y="303.07" fill="#006499" text-anchor="middle" font-weight="bold">2.211</text>
 <rect x="96" y="305.93" width="8" height="8" fill="#b54214"/>
 <text x="100.0" y="335.93" fill="#b54214" text-anchor="middle" font-weight="bold">2.723</text>
-<rect x="194.75" y="308.45" width="8" height="8" fill="#b54214"/>
-<rect x="293.5" y="312.3" width="8" height="8" fill="#b54214"/>
-<text x="297.5" y="342.3" fill="#b54214" text-anchor="middle" font-weight="bold">2.314</text>
-<rect x="392.25" y="316.05" width="8" height="8" fill="#b54214"/>
-<rect x="491" y="318.81" width="8" height="8" fill="#b54214"/>
-<text x="495.0" y="348.81" fill="#b54214" text-anchor="middle" font-weight="bold">1.959</text>
-<rect x="589.75" y="320.47" width="8" height="8" fill="#b54214"/>
-<rect x="688.5" y="320.28" width="8" height="8" fill="#b54214"/>
-<text x="692.5" y="350.28" fill="#b54214" text-anchor="middle" font-weight="bold">1.886</text>
-<rect x="787.25" y="319.88" width="8" height="8" fill="#b54214"/>
-<rect x="886" y="321" width="8" height="8" fill="#b54214"/>
-<text x="890.0" y="351" fill="#b54214" text-anchor="middle" font-weight="bold">1.852</text>
+<rect x="183.78" y="308.45" width="8" height="8" fill="#b54214"/>
+<rect x="271.56" y="312.3" width="8" height="8" fill="#b54214"/>
+<rect x="359.33" y="316.05" width="8" height="8" fill="#b54214"/>
+<text x="363.33" y="346.05" fill="#b54214" text-anchor="middle" font-weight="bold">2.102</text>
+<rect x="447.11" y="318.81" width="8" height="8" fill="#b54214"/>
+<rect x="534.89" y="320.47" width="8" height="8" fill="#b54214"/>
+<text x="538.89" y="350.47" fill="#b54214" text-anchor="middle" font-weight="bold">1.878</text>
+<rect x="622.67" y="320.28" width="8" height="8" fill="#b54214"/>
+<rect x="710.44" y="319.88" width="8" height="8" fill="#b54214"/>
+<text x="714.44" y="349.88" fill="#b54214" text-anchor="middle" font-weight="bold">1.906</text>
+<rect x="798.22" y="321" width="8" height="8" fill="#b54214"/>
+<rect x="886" y="317.79" width="8" height="8" fill="#b54214"/>
+<text x="890.0" y="347.79" fill="#b54214" text-anchor="middle" font-weight="bold">2.011</text>
 <text x="100.0" y="395" text-anchor="middle" font-weight="bold">Baseline</text>
 <text x="100.0" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-18</text>
-<text x="297.5" y="395" text-anchor="middle" font-weight="bold">Forces</text>
-<text x="297.5" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-18</text>
-<text x="495.0" y="395" text-anchor="middle" font-weight="bold">Startup</text>
-<text x="495.0" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-23</text>
-<text x="692.5" y="395" text-anchor="middle" font-weight="bold">Short rows</text>
-<text x="692.5" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-24</text>
-<text x="890.0" y="395" text-anchor="middle" font-weight="bold">Device rows</text>
-<text x="890.0" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-24</text>
+<text x="363.33" y="395" text-anchor="middle" font-weight="bold">Elastic CPU</text>
+<text x="363.33" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-21</text>
+<text x="538.89" y="395" text-anchor="middle" font-weight="bold">Row groups</text>
+<text x="538.89" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-23</text>
+<text x="714.44" y="395" text-anchor="middle" font-weight="bold">Tower</text>
+<text x="714.44" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-24</text>
+<text x="890.0" y="395" text-anchor="middle" font-weight="bold">Cyclic</text>
+<text x="890.0" y="420" text-anchor="middle" fill="#455c72" font-size="14">2026-12-25</text>
 </g></svg>

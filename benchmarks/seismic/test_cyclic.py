@@ -76,6 +76,22 @@ class CyclicEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "plastic rotation"):
             check_hinges(model, h, {})
 
+    def test_tower_pair_rejects_changed_grids_missing_work_and_energy_mismatch(self):
+        archive = json.loads(cyclic_tower.RESULT.read_bytes())
+        binary = archive["final"]["binary_sha256"]
+        cyclic_tower.verify_pair(archive, binary)
+        for change in [
+            lambda d: d.update(fine=d["final"]),
+            lambda d: d["fine"]["cuda"].update(dissipated_j=1),
+            lambda d: d["fine"]["cuda"]["gpu"].update(resident_loads=0),
+            lambda d: d["final"]["cuda"].update(yielded_sha256="swapped"),
+            lambda d: d["final"]["cpu"]["audit"].update(plastic_work_j=0.01),
+        ]:
+            bad = copy.deepcopy(archive)
+            change(bad)
+            with self.assertRaises(ValueError):
+                cyclic_tower.verify_pair(bad, binary)
+
     def test_refinement_preserves_two_component_input_and_duration(self):
         data = {"dt_s": 0.01, "ground_xy_m_s2": [[0, 0], [2, -8], [4, 10]]}
         deck = {"cases": [{"input": data}]}

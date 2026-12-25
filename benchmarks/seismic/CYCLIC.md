@@ -84,3 +84,20 @@ cmp "$q/checked.json" benchmarks/seismic/results/cyclic.json
 ```
 
 The example also accepts two folders without `--trace` to print scores only. A single folder retains the original three-column replay. The trace columns contain predicted moment, accumulated slider rotation and dissipated energy. The baseline keeps its accumulated rotation channel at zero. The audit checks every trace point and recomputes the split, fit and aggregate errors. A byte comparison additionally requires identical floating-point formatting and roundoff on the machine running the check.
+
+## Tower integration
+
+As a numerical stress test, enable the frozen multiplier on **all 560 beam-end hinges** of the [35-story model](TOWER.md). Retain the original stiffness, yield strength and hardening ratio of each hinge. This deliberately transfers a column proxy to a different use. The results test stability, computation and reproducibility. There is no physical building validation or OpenSees reference for this law.
+
+The 200-step test starts from rest with the [paired segment](RESIDENT.md#paired-measurements). For the 400-step test interpolate both accelerations linearly between the original samples. The model, gravity and two-second duration remain unchanged. The reported times cover one launch per backend through output, with other jobs sharing the machine. These short runs include startup.
+
+| Time step | CPU | Hybrid CUDA | CPU / CUDA | Peak drift | Peak base shear | Total hinge dissipation |
+|---|---:|---:|---:|---:|---:|---:|
+| 10 ms | 82.65 s | 17.02 s | 4.86× | 0.63497% | 25.26494 MN | 1.17130 MJ |
+| 5 ms | 135.83 s | 25.21 s | 5.39× | 0.63335% | 25.25887 MN | 1.17575 MJ |
+
+Both grids yielded the same 512 hinges. Relative to the coarse grid, peak drift decreased 0.256%, peak base shear decreased 0.024% and total dissipation increased 0.379%. These are differences between two time steps. A convergence order or engineering error bound would require more evidence. The maximum accumulated slider rotation reached 0.02524 rad, well below the 0.27 rad plateau. The column replays and material tests exercise deeper degradation.
+
+The [independent tower audit](tower_audit.py) recomputes every hinge state, work, mass motion, kinetic energy and floor force balance. The worst CPU versus CUDA signed normalized discrepancy was below 2.57 × 10⁻¹³ on both grids. Both completed without cutbacks. At 10 ms the CPU requested 965 corrections and CUDA 966. At 5 ms they requested 1,779 and 1,781. Iteration counts can differ while equilibrium and response checks pass. Continuously changing tangents required 930 refreshes on each backend on the coarse run. This is a priority for profiling.
+
+[Raw timings, input hashes and checks](results/cyclic-tower.json) · [Runner](cyclic_tower.py) · [Reproduction steps](RESIDENT.md#reproduction)
