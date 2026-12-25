@@ -5,7 +5,7 @@ use super::{
     model::{coord, lookup, Node},
 };
 use anyhow::{ensure, Context, Result};
-use mechanics::structure::{Bilinear, SpringTrial};
+use mechanics::structure::{Bilinear, Deterioration, SpringTrial};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -21,12 +21,23 @@ pub struct SpringInput {
     k: f64,
     yield_moment: f64,
     b: f64,
+    deterioration: Option<DeteriorationInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeteriorationInput {
+    #[serde(default)]
+    onset_rad: f64,
+    capacity_rad: f64,
+    residual_fraction: f64,
 }
 
 pub struct Spring {
     pub id: String,
     row: Row,
     law: Bilinear,
+    pub(super) deterioration: Option<Deterioration>,
     slots: Row,
 }
 
@@ -66,6 +77,13 @@ impl SpringInput {
             law.valid(),
             "invalid bilinear law, require k and yield_moment > 0, 0 <= b < 1"
         );
+        let deterioration = self.deterioration.map(|d| Deterioration {
+            onset_rad: d.onset_rad,
+            capacity_rad: d.capacity_rad,
+            residual_fraction: d.residual_fraction,
+        });
+        ensure!(deterioration.is_none_or(Deterioration::valid),
+            "invalid deterioration, require 0 <= onset_rad < capacity_rad and 0 < residual_fraction < 1");
         let row = project([(&map[6 * b + d], 1.), (&map[6 * a + d], -1.)].into_iter());
         ensure!(!row.is_empty(), "restrained relative rotation");
         assembly.add(&row, &row, law.k, 0.);
@@ -73,6 +91,7 @@ impl SpringInput {
             id: self.id,
             row,
             law,
+            deterioration,
             slots: vec![],
         })
     }
@@ -220,9 +239,15 @@ impl Effects {
             .zip(prev)
             .map(|(spring, old)| {
                 let rotation = dot(&spring.row, q);
-                let trial = spring.law.trial(old.state, rotation);
+                let trial = match spring.deterioration {
+                    Some(d) => d.trial(spring.law, old.state, rotation),
+                    None => spring.law.trial(old.state, rotation),
+                };
                 ensure!(
-                    trial.moment.is_finite() && trial.state.dissipated.is_finite(),
+                    trial.moment.is_finite()
+                        && trial.tangent.is_finite()
+                        && trial.state.dissipated.is_finite()
+                        && trial.state.cumulative.is_finite(),
                     "nonfinite response at spring {}",
                     spring.id
                 );
@@ -305,10 +330,25 @@ mod tests {
 
     #[test]
     fn projected_geometric_and_hinge_tangent_matches_force_derivative() {
-        let input: Input =
-            serde_json::from_str(include_str!("../../benchmarks/seismic/s1-nonlinear.json"))
-                .unwrap();
-        let m = input.compile().unwrap();
+        for cyclic in [false, true] {
+            let input: Input =
+                serde_json::from_str(include_str!("../../benchmarks/seismic/s1-nonlinear.json"))
+                    .unwrap();
+            let mut m = input.compile().unwrap();
+            if cyclic {
+                for spring in &mut m.effects.springs {
+                    spring.deterioration = Some(Deterioration {
+                        onset_rad: 0.,
+                        capacity_rad: 0.01,
+                        residual_fraction: 0.28,
+                    });
+                }
+            }
+            check_derivative(&m);
+        }
+    }
+
+    fn check_derivative(m: &crate::structure::Model) {
         let s = &m.system;
         let n = s.graph.ncols();
         let q: Vec<_> = (0..n).map(|i| 0.002 * (i as f64).sin()).collect();

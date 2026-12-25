@@ -325,7 +325,7 @@ def render(report):
             "",
             "![Four copies of the 12-story Ridgecrest analysis by build, compared with a fixed four-process OpenSees control.](benchmarks/seismic/results/parallel-history.svg)",
             "",
-            "The first six executables were replayed on 24 December 2026. Labels show original build dates at equal spacing. **Elastic CPU** marks the switch from LU to an elastic Cholesky anchor. [Trials and build hashes](benchmarks/seismic/results/history.json)",
+            "The first six executables were replayed on 24 December 2026. Labels show original build dates at equal spacing. The [December 25 repeat](benchmarks/seismic/RESIDENT.md#small-frame-timing-check) checks the effect of other workloads sharing the four cores. **Elastic CPU** marks the switch from LU to an elastic Cholesky anchor. [Trials and build hashes](benchmarks/seismic/results/history.json)",
             "",
             "![Whole-batch seconds for CPU, hybrid CUDA and four OpenSees processes as the frame grows from 3 to 48 stories.](benchmarks/seismic/results/frame-scaling.svg)",
             "",

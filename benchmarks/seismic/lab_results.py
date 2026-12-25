@@ -5,6 +5,7 @@ import json
 import math
 from statistics import median
 
+import cyclic
 from measure import HERE, require
 from shake_table import ARCHIVE, CHANNELS, CONTROLS, TESTS, TRAIN, frame
 
@@ -85,13 +86,19 @@ def readme():
     roof = [r["scores"]["roof_m_s2"] for r in lab["tests"]]
     error = median(abs(r["peak_error_pct"]) for r in roof)
     under = sum(r["peak_error_pct"] < 0 for r in roof)
-    moment = [c["result"]["relative_l2"] for c in columns]
+    data = json.loads(cyclic.RESULT.read_bytes())
+    cyclic.verify(data)
+    held = [r for r in data["records"] if r["program"] == "transfer"]
+    before, after = [cyclic.summarize([r[k] for r in held]) for k in ("result", "deteriorating")]
+    improved = sum(r["deteriorating"]["relative_l2"] < r["result"]["relative_l2"] for r in held)
     return [
         "#### Comparison with measured steel-frame response",
         "",
-        f"**The simple models miss important behavior.** After calibration on white noise, a two-story linear model underpredicted peak roof acceleration in {under} of 12 RWTH Aachen shake-table earthquake tests. Median absolute peak error was **{error:.1f}%**. An independent modal solution agreed with the computed acceleration to within 10⁻⁷ m/s². Three separate steel-column replays had {min(moment):.0%}–{max(moment):.0%} relative moment-history error with a bilinear spring.",
+        f"**The simple models miss important behavior.** After calibration on white noise, a two-story linear model underpredicted peak roof acceleration in {under} of 12 RWTH Aachen shake-table earthquake tests. Median absolute peak error was **{error:.1f}%**. An independent modal solution agreed with the computed acceleration to within 10⁻⁷ m/s².",
         "",
-        "[Experimental sources, errors and limits on use](benchmarks/seismic/SHAKE_TABLE.md) · [Shake-table scores](benchmarks/seismic/results/shake-table.json) · [Column replays](benchmarks/seismic/results/columns.json)",
+        f"The [optional deteriorating hinge](benchmarks/seismic/CYCLIC.md) improved signed moment histories on **{improved} of {len(held)} reserved steel-column tests**. Median relative L2 error fell from **{before['history']:.1%} to {after['history']:.1%}**, but median absolute peak error rose from **{before['peak']:.2%} to {after['peak']:.2%}**. The replay uses measured rotations and an early fit on each specimen. The three development columns supplied the deterioration parameters. Bilinear hinges remain the default.",
+        "",
+        "[Experimental sources, errors and limits on use](benchmarks/seismic/SHAKE_TABLE.md) · [Shake-table scores](benchmarks/seismic/results/shake-table.json) · [Bilinear controls](benchmarks/seismic/results/columns.json) · [All 12 paired replays](benchmarks/seismic/results/cyclic.json)",
         "",
     ]
 

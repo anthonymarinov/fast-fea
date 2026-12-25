@@ -2,6 +2,7 @@
 
 import math
 
+from cyclic import response
 from measure import require
 from tower import DEPTH, FT, HEIGHTS, PRESSURE, WIDTH, G
 
@@ -16,25 +17,28 @@ def check_hinges(model, history, errors):
     for h in model["springs"]:
         data = history["springs"][h["id"]]
         k, b, my = h["k"], h["b"], h["yield_moment"]
-        hard = k * b / (1 - b)
-        plastic = work = 0.0
+        loss = h.get("deterioration")
+        rotations = data["rotation_rad"]
+        path = response(rotations, k, my, b, loss)
+        z = data["cumulative_plastic_rad"] if loss else [0.0] * len(rotations)
         first = None
-        for t, r, m, w in zip(
+        for t, m, w, a, (moment, cumulative, work) in zip(
             history["time_s"],
-            data["rotation_rad"],
             data["moment_nm"],
             data["dissipated_j"],
+            z,
+            path,
             strict=True,
         ):
-            trial = k * (r - plastic) - hard * plastic
-            if abs(trial) > my:
-                dp = math.copysign((abs(trial) - my) / (k + hard), trial)
-                plastic += dp
-                work += my * abs(dp)
-                if first is None:
-                    first = t
-            update(errors, "moment_nm", m - k * (r - plastic))
+            if work > 0 and first is None:
+                first = t
+            update(errors, "moment_nm", m - moment)
             update(errors, "plastic_work_j", w - work)
+            if loss:
+                require(
+                    math.isfinite(a) and abs(a - cumulative) <= 1e-11,
+                    "plastic rotation",
+                )
         require(data["first_yield_s"] == first, "first yield time")
 
 
@@ -102,4 +106,7 @@ def validate(errors, base):
     }
     require(errors.keys() == limits.keys(), "incomplete audit")
     for key, limit in limits.items():
-        require(0 <= errors[key] <= limit, f"tower {key} error {errors[key]} exceeds {limit}")
+        require(
+            0 <= errors[key] <= limit,
+            f"tower {key} error {errors[key]} exceeds {limit}",
+        )

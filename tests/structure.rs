@@ -1635,3 +1635,39 @@ fn elastic_condensation_requires_the_cpu_backend() {
     suite["cases"][0]["input"]["linear_solver"] = json!("elastic_condensed");
     Run::new(&model, &suite).error(&["--backend", "cuda"], "elastic_condensed is CPU only");
 }
+
+#[test]
+fn cyclic_hinges_validate_parameters_and_resume_with_damage() {
+    let (mut model, mut suite) = fixture("s1-nonlinear");
+    for invalid in [
+        json!({"onset_rad":0.2,"capacity_rad":0.1,"residual_fraction":0.5}),
+        json!({"capacity_rad":0.1,"residual_fraction":0.}),
+        json!({"capacity_rad":0.,"residual_fraction":0.5}),
+    ] {
+        model["springs"][0]["deterioration"] = invalid;
+        Run::new(&model, &suite).error(&[], "invalid deterioration");
+    }
+    model["springs"][0]["deterioration"] = json!({"capacity_rad":0.27,"residual_fraction":0.28});
+    let data = &mut suite["cases"][0]["input"];
+    data["ground_xy_m_s2"].as_array_mut().unwrap().truncate(48);
+    data["max_iterations"] = json!(3);
+    data["max_cutbacks"] = json!(0);
+    let start = Run::new(&model, &suite);
+    start.error(&["--checkpoint-every", "20"], "1 structural cases failed");
+    suite["cases"][0]["input"]["max_cutbacks"] = json!(1);
+    let whole = Run::new(&model, &suite).ok();
+    let dir = start.0.join("out");
+    let resumed = Run::new(&model, &suite).ok_with(&["--resume-from", dir.to_str().unwrap()]);
+    let n = resumed["restored_steps"].as_u64().unwrap() as usize;
+    assert!(n > 0 && n < whole["accepted"].as_array().unwrap().len());
+    let history = &whole["history"]["springs"];
+    let z = history["h-101-111"]["cumulative_plastic_rad"]
+        .as_array()
+        .unwrap();
+    assert!(z[44].as_f64().unwrap() > 0.);
+    assert!(z.windows(2).all(|a| a[0].as_f64() <= a[1].as_f64()));
+    assert!(history["h-110-111"].get("cumulative_plastic_rad").is_none());
+    for key in ["history", "accepted", "cutbacks", "steps"] {
+        assert!(whole[key] == resumed[key], "{key} changed across restart");
+    }
+}

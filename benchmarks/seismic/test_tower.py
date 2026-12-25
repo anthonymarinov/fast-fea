@@ -215,6 +215,8 @@ class PublishedTower(unittest.TestCase):
         profiles.verify(data, old, self.report)
         for field, value in [
             ("device_evaluations", 0),
+            ("resident_loads", 0),
+            ("upload_bytes", -1),
             ("binary_sha256", "wrong"),
             ("wall_s", 0),
             ("response_sha256", "changed"),
@@ -224,6 +226,12 @@ class PublishedTower(unittest.TestCase):
             broken["after"][0][field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
                 profiles.verify(broken, old, self.report)
+
+        # A deterministic change in all three runs is still a regression.
+        for row in data["after"]:
+            row["response_sha256"] = "different"
+        with self.assertRaisesRegex(ValueError, "changed numerical output"):
+            profiles.verify(data, old, self.report)
 
     def test_refuse_incomplete_or_mislabelled_evidence(self):
         import copy

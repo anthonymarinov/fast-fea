@@ -421,6 +421,7 @@ impl<'a> Integrator<'a> {
         rhs: &[f64],
         h: f64,
         method: Newton,
+        _device: bool,
     ) -> Result<Vec<f64>> {
         let s = &self.model.system;
         let effects = &self.model.effects;
@@ -428,7 +429,8 @@ impl<'a> Integrator<'a> {
         // The correction matrix is constant across steps only while h and all
         // spring tangents match. Never carry over a full-Newton rescue factor.
         let initial_stress = method == Newton::InitialStress;
-        if self.cache.as_ref().is_none_or(|c| {
+        let new_step = self.cache.as_ref().is_none_or(|c| c.h != h);
+        let refresh = self.cache.as_ref().is_none_or(|c| {
             c.h != h
                 || (effects.active()
                     && (method == Newton::Full
@@ -437,19 +439,28 @@ impl<'a> Integrator<'a> {
                             .iter()
                             .copied()
                             .ne(trials.iter().map(|trial| trial.tangent))))
-        }) {
+        });
+        #[cfg(feature = "cuda")]
+        if !new_step
+            && h > 0.
+            && self.linear_solver == LinearSolver::CudaSparse
+            && (refresh || _device)
+        {
+            let t = self.profile.as_ref().map(|_| Instant::now());
+            let lu = self.worker.gpu.as_mut().unwrap();
+            if _device {
+                lu.start_resident(rhs)?;
+            } else {
+                lu.start_correction(rhs)?;
+            }
+            if let (Some(profile), Some(t)) = (&mut self.profile, t) {
+                profile.early_launch_s += t.elapsed().as_secs_f64();
+            }
+        }
+        if refresh {
             // Only the nonlinear terms change at fixed h. Rebuild the
             // elastic operator on first use, cutback, or return to a
             // longer step. Damping belongs to this record.
-            let new_step = self.cache.as_ref().is_none_or(|c| c.h != h);
-            #[cfg(feature = "cuda")]
-            if !new_step && h > 0. && self.linear_solver == LinearSolver::CudaSparse {
-                let t = self.profile.as_ref().map(|_| Instant::now());
-                self.worker.gpu.as_mut().unwrap().start_correction(rhs)?;
-                if let (Some(profile), Some(t)) = (&mut self.profile, t) {
-                    profile.early_launch_s += t.elapsed().as_secs_f64();
-                }
-            }
             let start = self.profile.as_ref().map(|_| Instant::now());
             if new_step {
                 // Keep the cached step and its elastic operator consistent
@@ -762,7 +773,7 @@ impl<'a> Integrator<'a> {
                     .unwrap()
                     .read_iterate(&mut q, None)?;
             }
-            let dq = self.correct(&q, &springs, &rhs, h, tangent)?;
+            let dq = self.correct(&q, &springs, &rhs, h, tangent, device)?;
             previous_residual = residual_inf;
             // On large initial-stress systems the second update can already
             // lose the increment needed to balance stiff, lightly loaded
@@ -935,6 +946,8 @@ struct SpringHistory {
     rotation_rad: Vec<f64>,
     moment_nm: Vec<f64>,
     dissipated_j: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cumulative_plastic_rad: Option<Vec<f64>>,
     first_yield_s: Option<f64>,
 }
 
@@ -1019,8 +1032,13 @@ impl Report {
             out.story_shears.insert(name.clone(), shear);
         }
         for spring in &model.effects.springs {
-            out.springs
-                .insert(spring.id.clone(), SpringHistory::default());
+            out.springs.insert(
+                spring.id.clone(),
+                SpringHistory {
+                    cumulative_plastic_rad: spring.deterioration.map(|_| Vec::new()),
+                    ..Default::default()
+                },
+            );
         }
         Ok(out)
     }
@@ -1056,6 +1074,9 @@ impl Report {
                 record.rotation_rad.push(trial.rotation);
                 record.moment_nm.push(trial.moment);
                 record.dissipated_j.push(trial.state.dissipated);
+                if let Some(z) = &mut record.cumulative_plastic_rad {
+                    z.push(trial.state.cumulative);
+                }
             }
         }
         if emit {
@@ -1372,10 +1393,25 @@ mod tests {
     #[cfg(feature = "cuda")]
     #[test]
     fn resident_equilibrium_matches_checked_host_trials_and_rolls_back() {
-        let model: model::Input =
+        for cyclic in [false, true] {
+            compare_residuals(cyclic);
+        }
+    }
+
+    #[cfg(feature = "cuda")]
+    fn compare_residuals(cyclic: bool) {
+        let mut raw: Value =
             serde_json::from_str(include_str!("../../benchmarks/seismic/s1-nonlinear.json"))
                 .unwrap();
-        let model = model.compile().unwrap();
+        if cyclic {
+            for spring in raw["springs"].as_array_mut().unwrap().iter_mut().step_by(2) {
+                spring["deterioration"] = json!({"capacity_rad":0.27,"residual_fraction":0.28});
+            }
+        }
+        let model = serde_json::from_value::<model::Input>(raw)
+            .unwrap()
+            .compile()
+            .unwrap();
         let mut suite: Suite = serde_json::from_str(include_str!(
             "../../benchmarks/seismic/s1-nonlinear-suite.json"
         ))
@@ -1422,6 +1458,10 @@ mod tests {
                 committed = actual;
             }
             assert!(yielded);
+            assert_eq!(
+                committed.springs.iter().any(|s| s.state.cumulative > 0.),
+                cyclic
+            );
             let profile = gpu.profile.as_ref().unwrap();
             assert_eq!(
                 gpu.worker

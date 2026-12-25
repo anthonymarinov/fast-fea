@@ -131,3 +131,106 @@ fn bilinear_trial_commit_reversal_and_dissipation() {
         close(numerical, eval(theta).tangent, 1e-7);
     }
 }
+
+#[test]
+fn cyclic_tangent_follows_plastic_loading_unloading_reversal_and_plateau() {
+    use mechanics::structure::{Bilinear, Deterioration, SpringState};
+    let law = Bilinear {
+        k: 1000.,
+        yield_moment: 10.,
+        b: 0.02,
+    };
+    let d = Deterioration {
+        onset_rad: 0.01,
+        capacity_rad: 0.11,
+        residual_fraction: 0.2,
+    };
+    assert!(d.valid());
+    for (onset_rad, capacity_rad, residual_fraction) in [
+        (-0.1, 0.2, 0.3),
+        (0.1, 0.1, 0.2),
+        (0., f64::INFINITY, 0.2),
+        (0., 0.2, 0.),
+        (0., 0.2, 1.),
+        (0., 0.2, f64::NAN),
+        (0., f64::from_bits(1), 0.1),
+    ] {
+        assert!(!Deterioration {
+            onset_rad,
+            capacity_rad,
+            residual_fraction
+        }
+        .valid());
+    }
+    let start = SpringState::default();
+    let first = d.trial(law, start, 0.045);
+    close(first.state.cumulative, 0.035, 1e-15);
+    assert!(first.tangent < 0.);
+    for (s, theta) in [
+        (start, 0.009),
+        (start, 0.015),
+        (start, 0.045),
+        (first.state, 0.04),
+        (first.state, -0.02),
+        (first.state, -0.14),
+    ] {
+        let t = d.trial(law, s, theta);
+        let fd =
+            (d.trial(law, s, theta + 1e-7).moment - d.trial(law, s, theta - 1e-7).moment) / 2e-7;
+        close(t.tangent, fd, 2e-7);
+    }
+    let rejected = d.trial(law, first.state, -0.14);
+    close(
+        rejected.moment,
+        0.2 * law.trial(first.state, -0.14).moment,
+        1e-14,
+    );
+    let unload = d.trial(law, first.state, 0.04);
+    assert_eq!(unload.state, first.state);
+    close(unload.tangent, 800., 1e-11);
+    close(
+        d.trial(law, first.state, -0.02).state.cumulative,
+        0.08,
+        1e-14,
+    );
+}
+
+#[test]
+fn cyclic_work_equals_recoverable_energy_plus_loss_across_both_knees() {
+    use mechanics::structure::{Bilinear, Deterioration, SpringTrial};
+    let d = Deterioration {
+        onset_rad: 0.012,
+        capacity_rad: 0.092,
+        residual_fraction: 0.25,
+    };
+    for b in [0., 0.02, 0.61] {
+        let law = Bilinear {
+            k: 1000.,
+            yield_moment: 10.,
+            b,
+        };
+        for targets in [[0.14, 0.13, -0.18, 0.], [0.026, 0.02, -0.042, 0.061]] {
+            let mut last = SpringTrial::default();
+            let mut work = 0.;
+            for end in targets {
+                let t = d.trial(law, last.state, end);
+                let mut fine = last;
+                // Independent trapezoidal integral of moment along this excursion.
+                for j in 1..=20000 {
+                    let x = last.rotation + (end - last.rotation) * (j as f64 / 20000.);
+                    let next = d.trial(law, fine.state, x);
+                    work += 0.5 * (next.moment + fine.moment) * (x - fine.rotation);
+                    assert!(next.state.dissipated >= fine.state.dissipated);
+                    fine = next;
+                }
+                close(t.state.dissipated, fine.state.dissipated, 1e-10);
+                close(t.state.cumulative, fine.state.cumulative, 1e-11);
+                let g = 1. - 0.75 * ((t.state.cumulative - 0.012) / 0.08).clamp(0., 1.);
+                let stored =
+                    0.5 * g * law.k * (b * end * end + (1. - b) * (end - t.state.plastic).powi(2));
+                close(work, stored + t.state.dissipated, 1e-7);
+                last = t;
+            }
+        }
+    }
+}

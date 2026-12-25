@@ -1,7 +1,7 @@
 //! Ordered, row-owned Newton residuals. Keep rounded products and sums
 //! separate, except for the explicit product-error term in a compensated dot.
 use crate::thread;
-use mechanics::structure::{Bilinear, SpringState};
+use mechanics::structure::{Bilinear, Deterioration, SpringState};
 
 #[inline(always)]
 unsafe fn dot(start: u32, end: u32, col: *const u32, weight: *const f64, q: *const f64) -> f64 {
@@ -22,9 +22,10 @@ pub unsafe extern "ptx-kernel" fn frame_trials(
     weight: *const f64,
     laws: *const [f64; 3],
     q: *const f64,
-    prev: *const [f64; 2],
+    deterioration: *const [f64; 3],
+    prev: *const [f64; 3],
     force: *mut f64,
-    trials: *mut [f64; 5],
+    trials: *mut [f64; 6],
 ) {
     let i = thread();
     if i >= count as usize {
@@ -37,15 +38,32 @@ pub unsafe extern "ptx-kernel" fn frame_trials(
         k * dot(*ptr.add(2 * i), mid, col, weight, q) * x
     } else {
         let j = i - chords as usize;
-        let [plastic, dissipated] = *prev.add(j);
-        let t = Bilinear { k, yield_moment, b }.trial(
-            SpringState {
-                plastic,
-                dissipated,
-            },
+        let [plastic, dissipated, cumulative] = *prev.add(j);
+        let state = SpringState {
+            plastic,
+            dissipated,
+            cumulative,
+        };
+        let law = Bilinear { k, yield_moment, b };
+        let [onset_rad, capacity_rad, residual_fraction] = *deterioration.add(j);
+        let t = if capacity_rad > 0. {
+            Deterioration {
+                onset_rad,
+                capacity_rad,
+                residual_fraction,
+            }
+            .trial(law, state, x)
+        } else {
+            law.trial(state, x)
+        };
+        *trials.add(j) = [
+            t.state.plastic,
+            t.state.dissipated,
             x,
-        );
-        *trials.add(j) = [t.state.plastic, t.state.dissipated, x, t.moment, t.tangent];
+            t.moment,
+            t.tangent,
+            t.state.cumulative,
+        ];
         t.moment - k * x
     };
 }
@@ -136,6 +154,40 @@ pub unsafe extern "ptx-kernel" fn frame_balance(
     } else {
         f64::NAN
     };
+}
+
+/// Each lane scans up to 64 rows, with adjacent lanes reading adjacent
+/// equations. Infinity wins on any invalid row, including a NaN inertia.
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn frame_maxima(
+    n: u32,
+    lanes: u32,
+    rows: *const f64,
+    maxima: *mut [f64; 3],
+) {
+    let lane = thread();
+    if lane >= lanes as usize {
+        return;
+    }
+    let mut i = lane;
+    let mut index = lane;
+    let mut norm = 0_f64;
+    let mut worst = 0_f64;
+    while i < n as usize {
+        let ratio = *rows.add(n as usize + i);
+        if !ratio.is_finite() {
+            worst = f64::INFINITY;
+            index = i;
+            break;
+        }
+        norm = norm.max((*rows.add(i)).abs());
+        if ratio > worst {
+            worst = ratio;
+            index = i;
+        }
+        i += lanes as usize;
+    }
+    *maxima.add(lane) = [norm, worst, index as f64];
 }
 
 /// Mode 0 applies an ordinary correction. Mode 1 starts a new compensated

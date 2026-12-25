@@ -2,13 +2,15 @@
 
 import math
 
+import cyclic_tower
 import residual_benchmark
 from events import ORIGINAL, PAIRS, SORTED
 from measure import HERE, require
+from opensees_compare import read
 from tower import HEIGHTS
 from tower_audit import validate
 
-RESULT = HERE / "results/tower-device.json"
+RESULT = HERE / "results/tower-cyclic.json"
 CHART = HERE / "results/tower-drift.svg"
 
 
@@ -121,6 +123,10 @@ def verify(data):
 def readme(data):
     verify(data)
     full, peak, batch = data["giant"], data["peak"], data["frame"]
+    runs = read(cyclic_tower.RESULT)
+    cyclic_tower.verify_pair(runs, data["binary_sha256"])
+    coarse, fine = runs["final"], runs["fine"]
+    drift_change = abs(fine["cpu"]["peak_drift"] / coarse["cpu"]["peak_drift"] - 1)
     response = full["response"]
     count = sum(row["steps"] for row in batch["events"])
     rows = []
@@ -144,13 +150,15 @@ def readme(data):
         "|---|---:|---:|---:|",
         *rows,
         "",
-        "Each entry covers one run through output on a Ryzen 7 3700X and GeForce RTX 5060 Ti (24 December 2026). The tower used one host core per solver. The 11-event batch used four workers or four single-threaded OpenSees processes. OpenSees times come from the original checked runs. Other jobs shared this workstation.",
+        "Each entry covers one run through output on a Ryzen 7 3700X and GeForce RTX 5060 Ti (25 December 2026). The tower used one host core per solver. The 11-event batch used four workers or four single-threaded OpenSees processes. OpenSees times come from the original checked runs. Other jobs shared this workstation.",
         "",
         f"Hybrid CUDA was {full['cpu']['wall_s'] / full['cuda']['wall_s']:.2f}× faster than CPU on the full record. Independent checks cover floor motion, energy and hinge response. OpenSees verified a separate 0.48 s tower test starting from rest ({peak['response']['yielded']} hinges yielded) and all 11 complete records on the smaller frame. The tower approximates a published building. These runs do not validate its seismic safety.",
         "",
+        f"A [separate tower test with deteriorating hinges](benchmarks/seismic/CYCLIC.md#tower-integration) used 200 steps from rest. It took **{coarse['cpu']['wall_s']:.2f} s on CPU** and **{coarse['cuda']['wall_s']:.2f} s on hybrid CUDA**. Halving the time step changed peak drift by {drift_change:.2%} relative to the coarse result. This checks numerical sensitivity with an experimental hinge law.",
+        "",
         "![35-story frame and peak interstory drift by floor in both horizontal directions during Northridge](benchmarks/seismic/results/tower-drift.svg)",
         "",
-        "[Model assumptions, source records and reproduction](benchmarks/seismic/TOWER.md) · [Measurements and validation errors](benchmarks/seismic/results/tower-device.json)",
+        "[Model assumptions, source records and reproduction](benchmarks/seismic/TOWER.md) · [Measurements and validation errors](benchmarks/seismic/results/tower-cyclic.json)",
         "",
     ]
 

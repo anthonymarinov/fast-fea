@@ -15,25 +15,37 @@ pub(super) mod springs {
                 t.tangent,
                 t.state.plastic,
                 t.state.dissipated,
+                t.state.cumulative,
             ]
         }))
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<SpringTrial>, D::Error> {
-        Ok(Vec::<[f64; 5]>::deserialize(d)?
+        Vec::<Vec<f64>>::deserialize(d)?
             .into_iter()
-            .map(
-                |[rotation, moment, tangent, plastic, dissipated]| SpringTrial {
-                    rotation,
-                    moment,
-                    tangent,
+            .map(|row| {
+                // Checkpoints predating deterioration have five components.
+                let [rotation, moment, tangent, plastic, dissipated, rest @ ..] = row.as_slice()
+                else {
+                    return Err(serde::de::Error::custom("incomplete spring state"));
+                };
+                let cumulative = match rest {
+                    [] => 0.,
+                    [z] if *z >= 0. => *z,
+                    _ => return Err(serde::de::Error::custom("invalid spring state")),
+                };
+                Ok(SpringTrial {
+                    rotation: *rotation,
+                    moment: *moment,
+                    tangent: *tangent,
                     state: SpringState {
-                        plastic,
-                        dissipated,
+                        plastic: *plastic,
+                        dissipated: *dissipated,
+                        cumulative,
                     },
-                },
-            )
-            .collect())
+                })
+            })
+            .collect()
     }
 }
 
@@ -154,7 +166,20 @@ impl Progress {
             drift.indices = expected.indices;
             drift.height = expected.height;
         }
-        for s in r.springs.values() {
+        for (spring, t) in model.effects.springs.iter().zip(&state.springs) {
+            let s = &r.springs[&spring.id];
+            ensure!(
+                match (&s.cumulative_plastic_rad, spring.deterioration) {
+                    (None, None) => t.state.cumulative == 0.,
+                    (Some(z), Some(_)) =>
+                        z.len() == m
+                            && z.windows(2).all(|a| a[0] <= a[1])
+                            && z[m - 1] <= t.state.cumulative
+                            && (t.state.dissipated == 0. || t.state.cumulative > 0.),
+                    _ => false,
+                },
+                "invalid cumulative plastic rotation"
+            );
             ensure!(
                 s.rotation_rad.len() == m && s.moment_nm.len() == m && s.dissipated_j.len() == m,
                 "invalid spring history"
