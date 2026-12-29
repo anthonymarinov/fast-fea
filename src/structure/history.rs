@@ -497,19 +497,29 @@ impl<'a> Integrator<'a> {
                 profile.assemble_s += t.elapsed().as_secs_f64();
             }
             let start = self.profile.as_ref().map(|_| Instant::now());
+            // Only the elastic anchor plus a pure material correction
+            // admits this decomposition. Gravity and full Newton use rows.
+            let hinges = if initial_stress && q.len() > LARGE_FRAME {
+                effects.hinge_changes(s, trials)
+            } else {
+                None
+            };
             let lu = match self.linear_solver {
                 LinearSolver::Condensed | LinearSolver::ElasticCondensed => {
                     let rows = effects.update_rows(s);
-                    let lu = match previous {
-                        Some(Numeric::Condensed(mut lu)) => {
-                            lu.update(s, rows, &values)?;
-                            lu
-                        }
-                        _ if self.linear_solver == LinearSolver::ElasticCondensed => {
-                            Box::new(Condensed::elastic(s, rows, &self.elastic, &values)?)
+                    let elastic = self.linear_solver == LinearSolver::ElasticCondensed;
+                    let mut lu = match previous {
+                        Some(Numeric::Condensed(lu)) => lu,
+                        _ if elastic => {
+                            Box::new(Condensed::elastic_anchor(s, rows, &self.elastic)?)
                         }
                         _ => Box::new(Condensed::new(s, rows, &values)?),
                     };
+                    if let Some(pairs) = hinges.as_deref().filter(|_| elastic) {
+                        lu.update_hinges(s, rows, &values, pairs)?;
+                    } else if elastic || !new_step {
+                        lu.update(s, rows, &values)?;
+                    }
                     Numeric::Condensed(lu)
                 }
                 LinearSolver::Dense => Numeric::Host(Box::new(s.dense_factor(&values)?)),
@@ -527,7 +537,13 @@ impl<'a> Integrator<'a> {
                         *gpu = Some(Box::new(super::cuda::Lu::new(s, rows, sparse)?));
                     }
                     let elastic = (sparse && new_step).then_some(self.elastic.as_slice());
-                    gpu.as_mut().unwrap().factor(s, &values, h, elastic)?;
+                    gpu.as_mut().unwrap().factor_update(
+                        s,
+                        &values,
+                        h,
+                        elastic,
+                        hinges.as_deref().filter(|_| sparse),
+                    )?;
                     Numeric::Device
                 }
             };

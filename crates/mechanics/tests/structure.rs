@@ -234,3 +234,51 @@ fn cyclic_work_equals_recoverable_energy_plus_loss_across_both_knees() {
         }
     }
 }
+
+#[test]
+fn axial_moment_interaction_in_web_flange_and_limit_states() {
+    use mechanics::structure::WideFlange;
+    // Two flange forces of 500 kN each and a 270 kN web.
+    let section = WideFlange {
+        depth_m: 0.2,
+        flange_width_m: 0.1,
+        flange_thickness_m: 0.01,
+        web_thickness_m: 0.006,
+        flange_yield_pa: 500e6,
+        web_yield_pa: 250e6,
+    };
+    close(section.plastic_moment(0.).unwrap(), 107150., 1e-9);
+    close(section.plastic_moment(150000.).unwrap(), 103400., 1e-9);
+    close(section.plastic_moment(270000.).unwrap(), 95000., 1e-9);
+    // At 770 kN only the outer 5 mm of the tension flange is in tension.
+    close(section.plastic_moment(770000.).unwrap(), 48750., 1e-9);
+    let mut previous = f64::INFINITY;
+    for p in (0..1270000).step_by(1000) {
+        let m = section.plastic_moment(p as f64).unwrap();
+        assert!(m < previous && m > 0.);
+        previous = m;
+    }
+    for p in [-1., 1270000., 1270001., f64::INFINITY, f64::NAN] {
+        assert_eq!(section.plastic_moment(p), None);
+    }
+    for bad in [
+        WideFlange {
+            depth_m: 0.02,
+            ..section
+        },
+        WideFlange {
+            flange_width_m: 0.001,
+            ..section
+        },
+        WideFlange {
+            web_yield_pa: 0.,
+            ..section
+        },
+        WideFlange {
+            web_thickness_m: f64::NAN,
+            ..section
+        },
+    ] {
+        assert_eq!(bad.plastic_moment(0.), None);
+    }
+}

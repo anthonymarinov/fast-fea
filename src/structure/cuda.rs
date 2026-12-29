@@ -69,6 +69,7 @@ pub struct Stats {
     workspace_reused: bool,
     update_rows: usize,
     update_entries: usize,
+    pub(super) hinge_factorizations: u64,
     reduced_factorizations: u64,
     reduced_rows_total: u64,
     reduced_rows_max: usize,
@@ -541,12 +542,24 @@ impl Lu {
         lu.factor(&mut self.device, values)
     }
 
+    #[cfg(test)]
     pub fn factor(
         &mut self,
         s: &System,
         values: &[f64],
         h: f64,
         elastic: Option<&[f64]>,
+    ) -> Result<()> {
+        self.factor_update(s, values, h, elastic, None)
+    }
+
+    pub fn factor_update(
+        &mut self,
+        s: &System,
+        values: &[f64],
+        h: f64,
+        elastic: Option<&[f64]>,
+        hinges: Option<&[super::condensed::Hinge]>,
     ) -> Result<()> {
         ensure!(
             values.len() == s.k.len() && super::linear::finite(values),
@@ -566,7 +579,7 @@ impl Lu {
         }
         if let Some(u) = &mut self.update {
             if u.step == Some(h) {
-                let pivot = u.factor(&mut self.device, &mut self.anchor, values)?;
+                let pivot = u.factor(&mut self.device, &mut self.anchor, values, hinges)?;
                 if pivot == 0 {
                     return Ok(());
                 }

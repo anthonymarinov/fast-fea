@@ -91,7 +91,16 @@ impl Rows {
     }
 }
 
+/// One rank-one material change per disjoint pair of relative rotations.
+/// The indices refer to columns of the existing unit-load influence matrix.
+#[derive(Clone, Copy)]
+pub(super) struct Hinge {
+    pub ends: [u32; 2],
+    pub change: f64,
+}
+
 pub struct Condensed {
+    hinges: Vec<Hinge>,
     full: Factor,
     base: Vec<f64>,
     delta: Vec<f64>,
@@ -116,14 +125,20 @@ impl Condensed {
         Ok(Self::from_anchor(s.factor(values)?, rows, values))
     }
 
+    #[cfg(test)]
     pub fn elastic(s: &System, rows: &Rows, base: &[f64], values: &[f64]) -> Result<Self> {
-        let mut op = Self::from_anchor(s.elastic_factor(base)?, rows, base);
+        let mut op = Self::elastic_anchor(s, rows, base)?;
         op.update(s, rows, values)?;
         Ok(op)
     }
 
+    pub fn elastic_anchor(s: &System, rows: &Rows, base: &[f64]) -> Result<Self> {
+        Ok(Self::from_anchor(s.elastic_factor(base)?, rows, base))
+    }
+
     fn from_anchor(full: Factor, rows: &Rows, values: &[f64]) -> Self {
         Self {
+            hinges: vec![],
             full,
             base: rows.positions.iter().map(|&p| values[p]).collect(),
             delta: vec![0.; rows.positions.len()],
@@ -136,19 +151,13 @@ impl Condensed {
     pub fn update(&mut self, s: &System, rows: &Rows, values: &[f64]) -> Result<()> {
         ensure!(super::linear::finite(values), "nonfinite tangent");
         self.reduced = None;
+        self.hinges.clear();
         rows.differences(&self.base, values, &mut self.delta, &mut self.active);
         if self.active.is_empty() {
             return Ok(());
         }
-        let rank = rows.ids.len();
-        let h = self.influence.get_or_insert_with(|| {
-            let mut h = Mat::zeros(s.graph.ncols(), rank);
-            for (j, &i) in rows.ids.iter().enumerate() {
-                h[(i as usize, j)] = 1.;
-            }
-            self.full.apply_columns(&mut h);
-            h
-        });
+        self.initialize(s, rows);
+        let h = self.influence.as_ref().unwrap();
         let rank = self.active.len();
         // Share the traversal of a sparse row across four independent
         // columns without changing the order of products within each dot.
@@ -172,6 +181,50 @@ impl Condensed {
                 }
             }
         }
+        self.factor(matrix)
+    }
+
+    fn initialize(&mut self, s: &System, rows: &Rows) {
+        self.influence.get_or_insert_with(|| {
+            let mut h = Mat::zeros(s.graph.ncols(), rows.ids.len());
+            for (j, &i) in rows.ids.iter().enumerate() {
+                h[(i as usize, j)] = 1.;
+            }
+            self.full.apply_columns(&mut h);
+            h
+        });
+    }
+
+    // For q_i = e_a - e_b the material update is Q D Q^T. Use differences
+    // of existing influence columns, so full Newton needs no second cache.
+    pub(super) fn update_hinges(
+        &mut self,
+        s: &System,
+        rows: &Rows,
+        values: &[f64],
+        hinges: &[Hinge],
+    ) -> Result<()> {
+        ensure!(super::linear::finite(values), "nonfinite tangent");
+        self.reduced = None;
+        self.active.clear();
+        self.hinges.clear();
+        self.hinges.extend_from_slice(hinges);
+        if hinges.is_empty() {
+            return Ok(());
+        }
+        self.initialize(s, rows);
+        let h = self.influence.as_ref().unwrap();
+        let matrix = Mat::from_fn(hinges.len(), hinges.len(), |i, j| {
+            let [a, b] = hinges[i].ends.map(|k| rows.ids[k as usize] as usize);
+            let [c, d] = hinges[j].ends.map(|k| k as usize);
+            let jump = (h[(a, c)] - h[(b, c)]) - (h[(a, d)] - h[(b, d)]);
+            f64::from(i == j) + hinges[i].change * jump
+        });
+        self.factor(matrix)
+    }
+
+    fn factor(&mut self, matrix: Mat<f64>) -> Result<()> {
+        let rank = matrix.ncols();
         let lu = matrix.partial_piv_lu();
         ensure!(
             (0..rank).all(|i| lu.U()[(i, i)].is_normal()),
@@ -185,6 +238,20 @@ impl Condensed {
         let mut y = self.full.apply(rhs);
         if let Some(reduced) = &self.reduced {
             let h = self.influence.as_ref().unwrap();
+            if !self.hinges.is_empty() {
+                let z = reduced.solve(Col::from_fn(self.hinges.len(), |i| {
+                    let [a, b] = self.hinges[i].ends.map(|k| rows.ids[k as usize] as usize);
+                    self.hinges[i].change * (y[a] - y[b])
+                }));
+                for (j, hinge) in self.hinges.iter().enumerate() {
+                    let [a, b] = hinge.ends.map(|k| h.col_as_slice(k as usize));
+                    let v = z[j];
+                    for ((value, &left), &right) in y.iter_mut().zip(a).zip(b) {
+                        *value -= (left - right) * v;
+                    }
+                }
+                return y;
+            }
             let z = reduced.solve(Col::from_fn(self.active.len(), |i| {
                 rows.project(&self.delta, &y, self.active[i] as usize)
             }));
@@ -341,5 +408,73 @@ mod tests {
     #[test]
     fn compact_updates_match_fresh_sparse_lu() {
         changing_support(cfg!(feature = "cuda"));
+    }
+    #[test]
+    fn hinge_pairs_match_sparse_lu_and_switch_back_to_general_rows() {
+        // Nonlocal influence through a tridiagonal anchor. A signed change
+        // may grow, shrink, vanish or cross the triangular-solve boundary.
+        let n = 526;
+        let mut assembly = Assembly::default();
+        for i in 0..n {
+            let r = vec![(i, 1.)];
+            assembly.add(&r, &r, 4., 0.);
+            if i > 0 {
+                let edge = vec![(i, 1.), (i - 1, -1.)];
+                assembly.add(&edge, &edge, 0.25, 0.);
+            }
+        }
+        let s = assembly.finish(&vec![String::new(); n]).unwrap();
+        let rows = Rows::new(&s, (0..s.k.len()).collect());
+        let mut host = Condensed::elastic_anchor(&s, &rows, &s.k).unwrap();
+        #[cfg(feature = "cuda")]
+        let mut device = crate::structure::cuda::Lu::new(&s, Some(&rows), true).unwrap();
+        for (pass, count) in [3, 256, 257, 0, 7, 7, 1].into_iter().enumerate() {
+            let mut values = s.k.clone();
+            let mut hinges = Vec::new();
+            for i in 0..count {
+                let a = 2 * i + pass % 2;
+                let change = if i % 2 == 0 { -1.2 } else { 0.75 };
+                for j in [a, a + 1] {
+                    for p in s.graph.col_range(j) {
+                        let row = s.graph.row_idx()[p];
+                        if row == a || row == a + 1 {
+                            values[p] += if row == j { change } else { -change };
+                        }
+                    }
+                }
+                hinges.push(Hinge {
+                    ends: [a as u32, a as u32 + 1],
+                    change,
+                });
+            }
+            let pairs = if pass == 4 {
+                // Nonsymmetric full-Newton rescue on the same step size.
+                values[1] += 0.12;
+                host.update(&s, &rows, &values).unwrap();
+                None
+            } else {
+                host.update_hinges(&s, &rows, &values, &hinges).unwrap();
+                Some(hinges.as_slice())
+            };
+            let rhs: Vec<_> = (0..n).map(|j| (0.5 + j as f64 * 0.73).sin()).collect();
+            let oracle = s.factor(&values).unwrap().apply(&rhs);
+            let x = s
+                .check_solution(&values, &rhs, host.apply(&rows, &rhs), None)
+                .unwrap();
+            assert!(x.iter().zip(&oracle).all(|(v, w)| (v - w).abs() < 1e-12));
+            #[cfg(feature = "cuda")]
+            {
+                device
+                    .factor_update(&s, &values, 1., (pass == 0).then_some(&s.k), pairs)
+                    .unwrap();
+                let y = device.checked_solve(&s, &values, &rhs, None).unwrap();
+                assert!(y.iter().zip(&oracle).all(|(v, w)| (v - w).abs() < 1e-12));
+                assert!(device.stats().full_retry.is_none());
+            }
+            #[cfg(not(feature = "cuda"))]
+            let _ = pairs;
+        }
+        #[cfg(feature = "cuda")]
+        assert_eq!(device.stats().hinge_factorizations, 5);
     }
 }

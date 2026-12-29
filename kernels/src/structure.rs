@@ -11,6 +11,33 @@ pub unsafe extern "ptx-kernel" fn frame_select(n: u32, rank: u32, rows: *const u
     }
 }
 
+// For a short vector, gather the pivoted right-hand side directly.
+// Trace each destination back through the swaps in reverse order.
+#[inline(always)]
+unsafe fn projection_source(
+    mode: u32,
+    mut source: u32,
+    rank: u32,
+    pivots: *const i32,
+) -> Option<u32> {
+    if mode == 2 {
+        for k in (0..rank).rev() {
+            let other = (*pivots.add(k as usize) as u32).wrapping_sub(1);
+            if other < k || other >= rank {
+                return None;
+            }
+            source = if source == k {
+                other
+            } else if source == other {
+                k
+            } else {
+                source
+            };
+        }
+    }
+    Some(source)
+}
+
 /// Multiply sparse B by either H (forming I + B H) or a single vector y.
 /// Each destination has one writer and a reproducible accumulation order.
 #[no_mangle]
@@ -31,27 +58,12 @@ pub unsafe extern "ptx-kernel" fn frame_project(
     if p < if mode == 1 { r * r } else { r } {
         let i = p % r;
         let j = p / r;
-        // For a short vector, gather the pivoted B y directly. Trace
-        // each destination back through the swaps in reverse order.
-        let mut source = i as u32;
-        if mode == 2 {
-            for k in (0..rank).rev() {
-                let other = (*pivots.add(k as usize) as u32).wrapping_sub(1);
-                if other < k || other >= rank {
-                    if thread() % 32 == 0 {
-                        *out.add(p) = f64::NAN;
-                    }
-                    return;
-                }
-                source = if source == k {
-                    other
-                } else if source == other {
-                    k
-                } else {
-                    source
-                };
+        let Some(source) = projection_source(mode, i as u32, rank, pivots) else {
+            if thread() % 32 == 0 {
+                *out.add(p) = f64::NAN;
             }
-        }
+            return;
+        };
         let row = *active.add(source as usize) as usize;
         let column = if mode == 1 {
             *active.add(j) as usize
@@ -107,13 +119,57 @@ pub unsafe extern "ptx-kernel" fn frame_project_short(
 #[no_mangle]
 pub unsafe extern "ptx-kernel" fn frame_expand(
     count: u32,
+    paired: u32,
     active: *const u32,
     z: *const f64,
     out: *mut f64,
 ) {
     let i = thread();
     if i < count as usize {
-        *out.add(*active.add(i) as usize) = *z.add(i);
+        if paired != 0 {
+            *out.add(*active.add(2 * i) as usize) = *z.add(i);
+            *out.add(*active.add(2 * i + 1) as usize) = -*z.add(i);
+        } else {
+            *out.add(*active.add(i) as usize) = *z.add(i);
+        }
+    }
+}
+
+/// For each hinge let Q_i be the difference between its two unit loads.
+/// Form I + D Q^T A0^-1 Q or D Q^T y using the same influence matrix
+/// as full Newton. The signed change D may be negative or very small.
+#[no_mangle]
+pub unsafe extern "ptx-kernel" fn frame_hinges(
+    n: u32,
+    count: u32,
+    mode: u32,
+    pivots: *const i32,
+    ids: *const u32,
+    pairs: *const u32,
+    delta: *const f64,
+    x: *const f64,
+    out: *mut f64,
+) {
+    let p = thread();
+    let r = count as usize;
+    if p >= if mode == 1 { r * r } else { r } {
+        return;
+    }
+    let Some(source) = projection_source(mode, (p % r) as u32, count, pivots) else {
+        *out.add(p) = f64::NAN;
+        return;
+    };
+    let i = source as usize;
+    let a = *ids.add(*pairs.add(2 * i) as usize) as usize;
+    let b = *ids.add(*pairs.add(2 * i + 1) as usize) as usize;
+    if mode == 1 {
+        let j = p / r;
+        let left = x.add(n as usize * *pairs.add(2 * j) as usize);
+        let right = x.add(n as usize * *pairs.add(2 * j + 1) as usize);
+        let jump = (*left.add(a) - *left.add(b)) - (*right.add(a) - *right.add(b));
+        *out.add(p) = if i == j { 1. } else { 0. } + *delta.add(i) * jump;
+    } else {
+        *out.add(p) = *delta.add(i) * (*x.add(a) - *x.add(b));
     }
 }
 

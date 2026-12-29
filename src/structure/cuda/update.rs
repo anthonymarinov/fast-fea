@@ -32,6 +32,8 @@ pub(super) struct Update {
     indices: CudaSlice<u32>,
     expanded: CudaSlice<f64>,
     expand: CudaFunction,
+    hinges: CudaFunction,
+    paired: bool,
     base: Vec<f64>,
     delta: Vec<f64>,
     ids: CudaSlice<u32>,
@@ -85,6 +87,8 @@ impl Update {
             changed: Vec::with_capacity(rank),
             indices: s.alloc_zeros(rank)?,
             expanded: s.alloc_zeros(rank)?,
+            paired: false,
+            hinges: module.load_function("frame_hinges")?,
             expand: module.load_function("frame_expand")?,
             base: vec![0.; entries],
             delta: vec![0.; entries],
@@ -129,10 +133,43 @@ impl Update {
         }
     }
 
-    pub fn factor(&mut self, d: &mut Device, full: &mut Anchor, values: &[f64]) -> Result<i32> {
-        self.rows
-            .differences(&self.base, values, &mut self.delta, &mut self.changed);
-        let size = self.changed.len();
+    fn size(&self) -> usize {
+        if self.paired {
+            self.changed.len() / 2
+        } else {
+            self.changed.len()
+        }
+    }
+
+    pub fn factor(
+        &mut self,
+        d: &mut Device,
+        full: &mut Anchor,
+        values: &[f64],
+        hinges: Option<&[crate::structure::condensed::Hinge]>,
+    ) -> Result<i32> {
+        // Reuse the row buffers. Disjoint active pairs need two indices
+        // and one coefficient each, bounded by the original support.
+        self.paired = hinges.is_some();
+        if let Some(hinges) = hinges {
+            self.changed.clear();
+            ensure!(
+                hinges.len() * 2 <= self.rank as usize,
+                "invalid hinge count"
+            );
+            for (i, h) in hinges.iter().enumerate() {
+                ensure!(
+                    h.ends.iter().all(|&k| k < self.rank),
+                    "invalid hinge column"
+                );
+                self.changed.extend_from_slice(&h.ends);
+                self.delta[i] = h.change;
+            }
+        } else {
+            self.rows
+                .differences(&self.base, values, &mut self.delta, &mut self.changed);
+        }
+        let size = self.size();
         self.active = size != 0;
         if !self.active {
             return Ok(0);
@@ -173,33 +210,57 @@ impl Update {
         self.reduced.resize(d, size)?;
         let count = size as u32;
         let s = d.handle.stream();
-        s.memcpy_htod(&self.changed, &mut self.indices.slice_mut(..size))?;
-        d.stats.host_to_device_bytes += (4 * size) as u64;
-        s.memcpy_htod(&self.delta, &mut self.values)?;
-        d.stats.host_to_device_bytes += (8 * self.delta.len()) as u64;
-        let mut call = s.launch_builder(self.short.as_ref().unwrap_or(&self.project));
-        call.arg(&self.n).arg(&count);
-        if self.short.is_none() {
-            call.arg(&1u32);
-        }
-        call.arg(&self.indices)
-            .arg(&self.ptr)
-            .arg(&self.col)
-            .arg(&self.values)
-            .arg(self.influence.get()?);
-        if self.short.is_none() {
-            call.arg(&self.reduced.pivots);
-        }
-        call.arg(&mut self.reduced.matrix);
-        // Both kernels write count² column-major entries. The short
-        // kernel is eligible only if every CSR row has at most 8 terms.
-        let config = if self.short.is_some() {
-            LaunchConfig::for_num_elems(count * count)
+        let coefficients = if self.paired { size } else { self.delta.len() };
+        s.memcpy_htod(
+            &self.changed,
+            &mut self.indices.slice_mut(..self.changed.len()),
+        )?;
+        s.memcpy_htod(
+            &self.delta[..coefficients],
+            &mut self.values.slice_mut(..coefficients),
+        )?;
+        d.stats.host_to_device_bytes += (4 * self.changed.len() + 8 * coefficients) as u64;
+        if self.paired {
+            let mut call = s.launch_builder(&self.hinges);
+            call.arg(&self.n)
+                .arg(&count)
+                .arg(&1u32)
+                .arg(&self.reduced.pivots)
+                .arg(&self.ids)
+                .arg(&self.indices)
+                .arg(&self.values)
+                .arg(self.influence.get()?)
+                .arg(&mut self.reduced.matrix);
+            // All packed row indices lie in the allocated influence support.
+            unsafe {
+                call.launch(LaunchConfig::for_num_elems(count * count))?;
+            }
+            d.stats.hinge_factorizations += 1;
         } else {
-            projection(count * count)
-        };
-        unsafe {
-            call.launch(config)?;
+            let mut call = s.launch_builder(self.short.as_ref().unwrap_or(&self.project));
+            call.arg(&self.n).arg(&count);
+            if self.short.is_none() {
+                call.arg(&1u32);
+            }
+            call.arg(&self.indices)
+                .arg(&self.ptr)
+                .arg(&self.col)
+                .arg(&self.values)
+                .arg(self.influence.get()?);
+            if self.short.is_none() {
+                call.arg(&self.reduced.pivots);
+            }
+            call.arg(&mut self.reduced.matrix);
+            // Both kernels write count² column-major entries. The short
+            // kernel is eligible only if every CSR row has at most 8 terms.
+            let config = if self.short.is_some() {
+                LaunchConfig::for_num_elems(count * count)
+            } else {
+                projection(count * count)
+            };
+            unsafe {
+                call.launch(config)?;
+            }
         }
         if d.stats.reduced_factorizations == 0 {
             d.stats.reduced_rows_min = size;
@@ -214,30 +275,46 @@ impl Update {
     // Replaying all swaps per active row is quadratic. Bound that work
     // and keep cuSOLVER GETRS for larger reduced systems.
     pub fn uses_triangular_pair(&self) -> bool {
-        self.changed.len() <= 256
+        self.size() <= 256
     }
 
     pub fn correct(&mut self, d: &mut Device, y: &mut CudaSlice<f64>) -> Result<()> {
-        let count = self.changed.len() as u32;
+        let count = self.size() as u32;
         let mode = if self.uses_triangular_pair() {
             2u32
         } else {
             0u32
         };
-        let mut call = d.handle.stream().launch_builder(&self.project);
-        call.arg(&self.n)
-            .arg(&count)
-            .arg(&mode)
-            .arg(&self.indices)
-            .arg(&self.ptr)
-            .arg(&self.col)
-            .arg(&self.values)
-            .arg(&*y)
-            .arg(&self.reduced.pivots)
-            .arg(&mut self.rhs);
-        // One column of length n on input and length count on output.
-        unsafe {
-            call.launch(projection(count))?;
+        if self.paired {
+            let mut call = d.handle.stream().launch_builder(&self.hinges);
+            call.arg(&self.n)
+                .arg(&count)
+                .arg(&mode)
+                .arg(&self.reduced.pivots)
+                .arg(&self.ids)
+                .arg(&self.indices)
+                .arg(&self.values)
+                .arg(&*y)
+                .arg(&mut self.rhs);
+            unsafe {
+                call.launch(LaunchConfig::for_num_elems(count))?;
+            }
+        } else {
+            let mut call = d.handle.stream().launch_builder(&self.project);
+            call.arg(&self.n)
+                .arg(&count)
+                .arg(&mode)
+                .arg(&self.indices)
+                .arg(&self.ptr)
+                .arg(&self.col)
+                .arg(&self.values)
+                .arg(&*y)
+                .arg(&self.reduced.pivots)
+                .arg(&mut self.rhs);
+            // One column of length n on input and length count on output.
+            unsafe {
+                call.launch(projection(count))?;
+            }
         }
         if self.uses_triangular_pair() {
             self.reduced
@@ -252,7 +329,9 @@ impl Update {
             let s = d.handle.stream();
             s.memset_zeros(&mut self.expanded)?;
             let mut call = s.launch_builder(&self.expand);
+            let paired = u32::from(self.paired);
             call.arg(&count)
+                .arg(&paired)
                 .arg(&self.indices)
                 .arg(&self.rhs)
                 .arg(&mut self.expanded);
