@@ -5,7 +5,7 @@ use super::{
     model::{coord, lookup, Node},
 };
 use anyhow::{ensure, Context, Result};
-use mechanics::structure::{Bilinear, Deterioration, SpringTrial};
+use mechanics::structure::{Bilinear, Deterioration, SpringTrial, WideFlange};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -19,9 +19,37 @@ pub struct SpringInput {
     nodes: [String; 2],
     axis: String,
     k: f64,
-    yield_moment: f64,
+    yield_moment: Option<f64>,
+    axial_interaction: Option<AxialInput>,
     b: f64,
     deterioration: Option<DeteriorationInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AxialInput {
+    compression_n: f64,
+    depth_m: f64,
+    flange_width_m: f64,
+    flange_thickness_m: f64,
+    web_thickness_m: f64,
+    flange_yield_pa: f64,
+    web_yield_pa: f64,
+}
+
+impl AxialInput {
+    fn capacity(self) -> Result<f64> {
+        WideFlange {
+            depth_m: self.depth_m,
+            flange_width_m: self.flange_width_m,
+            flange_thickness_m: self.flange_thickness_m,
+            web_thickness_m: self.web_thickness_m,
+            flange_yield_pa: self.flange_yield_pa,
+            web_yield_pa: self.web_yield_pa,
+        }
+        .plastic_moment(self.compression_n)
+        .context("invalid axial_interaction section or compression outside [0, squash load)")
+    }
 }
 
 #[derive(Deserialize)]
@@ -70,7 +98,11 @@ impl SpringInput {
         ensure!(d >= 3, "expected rotational axis rx, ry or rz");
         let law = Bilinear {
             k: self.k,
-            yield_moment: self.yield_moment,
+            yield_moment: match (self.yield_moment, self.axial_interaction) {
+                (Some(y), None) => y,
+                (None, Some(section)) => section.capacity()?,
+                _ => anyhow::bail!("specify exactly one of yield_moment and axial_interaction"),
+            },
             b: self.b,
         };
         ensure!(
@@ -291,6 +323,46 @@ impl Effects {
         }
     }
 
+    /// An unclamped two-end spring has one relative rotation. Keep the
+    /// generic row solve if constraints mix coordinates or active pairs
+    /// share endpoints, so expansion needs no atomics on CUDA.
+    pub(super) fn hinge_changes(
+        &self,
+        s: &System,
+        trials: &[SpringTrial],
+    ) -> Option<Vec<super::condensed::Hinge>> {
+        if trials.len() != self.springs.len() {
+            return None;
+        }
+        let rows = self.update_rows(s);
+        let mut used = vec![false; rows.ids.len()];
+        let mut changes = Vec::with_capacity(trials.len());
+        for (spring, trial) in self.springs.iter().zip(trials) {
+            let change = trial.tangent - spring.law.k;
+            if change == 0. {
+                continue;
+            }
+            let &[(a, x), (b, y)] = spring.row.as_slice() else {
+                return None;
+            };
+            if x.abs() != 1. || y != -x {
+                return None;
+            }
+            let i = rows.ids.binary_search(&(a as u32)).ok()?;
+            let j = rows.ids.binary_search(&(b as u32)).ok()?;
+            if i == j || used[i] || used[j] {
+                return None;
+            }
+            used[i] = true;
+            used[j] = true;
+            changes.push(super::condensed::Hinge {
+                ends: [i as u32, j as u32],
+                change,
+            });
+        }
+        Some(changes)
+    }
+
     pub fn material_tangent(&self, trials: &[SpringTrial], values: &mut [f64]) {
         for (spring, trial) in self.springs.iter().zip(trials) {
             scatter(&spring.slots, trial.tangent - spring.law.k, values);
@@ -372,5 +444,28 @@ mod tests {
                 expected[i]
             );
         }
+    }
+
+    #[test]
+    fn overlapping_hinges_and_nonunit_constraints_use_general_rows() {
+        let m = serde_json::from_str::<Input>(include_str!(
+            "../../benchmarks/seismic/s1-nonlinear.json"
+        ))
+        .unwrap()
+        .compile()
+        .unwrap();
+        let mut e = m.effects;
+        let mut trials = vec![SpringTrial::default(); e.springs.len()];
+        for (s, t) in e.springs.iter().zip(&mut trials) {
+            t.tangent = s.law.k;
+        }
+        trials[0].tangent = 0.;
+        assert_eq!(e.hinge_changes(&m.system, &trials).unwrap().len(), 1);
+        trials[1].tangent = 0.;
+        e.springs[1].row = e.springs[0].row.clone();
+        assert!(e.hinge_changes(&m.system, &trials).is_none());
+        trials[1].tangent = e.springs[1].law.k;
+        e.springs[0].row[0].1 *= 2.;
+        assert!(e.hinge_changes(&m.system, &trials).is_none());
     }
 }

@@ -451,6 +451,51 @@ fn p_delta_and_reversing_hinges_match_opensees() {
     assert!(check_hinges(&model, record, target) >= 8);
 }
 
+#[test]
+fn constant_axial_strength_matches_independent_opensees_frame() {
+    let reference = archived_history("axial-frame");
+    let mut model = reference["model"].clone();
+    let mut suite = json!({"version":1, "cases":[reference["case"]]});
+    let (backend, solver, _) = frame_solver();
+    let input = &mut suite["cases"][0]["input"];
+    input["linear_solver"] = json!(solver);
+    input["equilibrium_rtol"] = json!(1e-12);
+    let result = Run::new(&model, &suite).ok_with(&["--backend", backend]);
+    assert_eq!(result["cutbacks"], json!([]));
+    let record = &result["history"];
+    let target = &reference["response"];
+    check_record(record, target, &suite["cases"][0]["input"]);
+    // Recover first yield and work using the independently integrated strengths.
+    for h in model["springs"].as_array_mut().unwrap() {
+        h["yield_moment"] = reference["capacities"][h["id"].as_str().unwrap()].clone();
+    }
+    assert!(check_hinges(&model, record, target) >= 8);
+}
+
+#[test]
+fn axial_interaction_rejects_ambiguous_or_infeasible_strengths() {
+    let reference = archived_history("axial-frame");
+    let model = &reference["model"];
+    let suite = json!({"version":1, "cases":[reference["case"]]});
+    for p in [-1., 1_600_000.] {
+        let mut invalid = model.clone();
+        invalid["springs"][0]["axial_interaction"]["compression_n"] = json!(p);
+        Run::new(&invalid, &suite).error(&[], "invalid axial_interaction");
+    }
+    let mut invalid = model.clone();
+    invalid["springs"][0]["yield_moment"] = json!(100_000.);
+    Run::new(&invalid, &suite).error(&[], "specify exactly one");
+    invalid["springs"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("yield_moment");
+    invalid["springs"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("axial_interaction");
+    Run::new(&invalid, &suite).error(&[], "specify exactly one");
+}
+
 fn check_hinges(model: &Value, record: &Value, target: &Value) -> usize {
     let n = model["springs"].as_array().unwrap().len();
     assert_eq!(record["springs"].as_object().unwrap().len(), n);

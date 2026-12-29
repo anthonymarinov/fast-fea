@@ -652,5 +652,72 @@
       }
     },
     "replayed": "2026-12-25"
+  },
+  {
+    "date": "2026-12-28",
+    "label": "Hinge pairs",
+    "machine": "a Ryzen 7 3700X and GeForce RTX 5060 Ti",
+    "binary_sha256": "c47671839d1e4fbae87a6f0523ec53c16614a122716262323b015cb1ad544bb4",
+    "experiment_sha256": "7023c48ea7577017c832f78d53edac5a8dd91b4dab9911c525a7a4233c7429a2",
+    "model_sha256": "fba775a286c2ddabd67c8721751a4f632b62c04efd151a492aacefc49d2d5da6",
+    "reference_sha256": "734254c25644de6333e9e65d7d08c1379a8d47ac03eca26ed32735eb2d3e589e",
+    "cpu_solver": "elastic_condensed",
+    "cpu_s": [
+      2.186083107953891,
+      2.174016530858353,
+      2.159374715993181,
+      2.142950699897483,
+      2.1559253248851746
+    ],
+    "cuda_s": [
+      1.9050647199619561,
+      1.855845731915906,
+      1.8976728350389749,
+      1.9069671740289778,
+      1.9438427109271288
+    ],
+    "parallel": {
+      "equations": 1848,
+      "workers": 4,
+      "affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "control_sha256": "661010a69c60fd5d152dd2a8960b037b76a6305db03ed18a629f63c88e6055d5",
+      "cpu_solver": "elastic_condensed",
+      "cpu": {
+        "process_s": [
+          2.4573762379586697,
+          2.462550310883671,
+          2.4484930620528758
+        ],
+        "input_sha256": "56a33431b939b2b396654a615c39d944600ac9abf3f695cc85b9a78a00b7c385",
+        "response_sha256": [
+          "e229e160c6be33fe267c966107caac10aa02364ef7a7dcc5ca75a4cdf667fe62",
+          "e229e160c6be33fe267c966107caac10aa02364ef7a7dcc5ca75a4cdf667fe62",
+          "e229e160c6be33fe267c966107caac10aa02364ef7a7dcc5ca75a4cdf667fe62",
+          "e229e160c6be33fe267c966107caac10aa02364ef7a7dcc5ca75a4cdf667fe62"
+        ],
+        "max_normalized_error": 8.22217909618803e-12
+      },
+      "cuda": {
+        "process_s": [
+          2.124064995907247,
+          2.033041429007426,
+          2.134342469042167
+        ],
+        "input_sha256": "13b175417b1c594b9cf2f01a0bc3ff7c9c695b9f77660a38c3150ace4608fe0f",
+        "response_sha256": [
+          "e9862995b5431f1390642a49b8253c9e8dbbf55e15509b34b15bc88c0bafd51e",
+          "e9862995b5431f1390642a49b8253c9e8dbbf55e15509b34b15bc88c0bafd51e",
+          "e9862995b5431f1390642a49b8253c9e8dbbf55e15509b34b15bc88c0bafd51e",
+          "e9862995b5431f1390642a49b8253c9e8dbbf55e15509b34b15bc88c0bafd51e"
+        ],
+        "max_normalized_error": 8.212126716606804e-12
+      }
+    },
+    "replayed": "2026-12-28"
   }
 ]

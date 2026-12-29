@@ -2,6 +2,8 @@
 
 **Sparse CUDA is available for larger frames.** See [startup and sparse plan measurements](SETUP.md), [OpenSees CPU use and matched CPU and CUDA results](PIVOTS.md), [direct OpenSees comparisons and force timings](FORCES.md), [Newton correction timings](CORRECTIONS.md), [worker memory and throughput](MEMORY.md), [multi-record setup](SHARED.md), [block timings through 12,000 equations](BLOCKS.md), [recorded earthquake checks](ACTIVE_ROWS.md) and the [sparse solver limits](BACKSOLVE.md#limits-and-recovery). Short records and small systems can favor CPU. The nonlinear state, residual, Newton controller and verification remain on the host. These fixtures have no project calibration.
 
+The [hinge-pair study](PAIRS.md) covers the current large-frame initial-stress path, including fresh sparse LU checks, limitations and measured results.
+
 ## Try it
 
 Follow the [CUDA build instructions](../../README.md#run-a-solve) and install the CUDA runtime libraries including [NVIDIA cuSOLVER](https://docs.nvidia.com/cuda/cusolver/index.html) and [cuBLAS](https://docs.nvidia.com/cuda/cublas/index.html). Use a fresh output directory.

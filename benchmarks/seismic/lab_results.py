@@ -5,6 +5,7 @@ import json
 import math
 from statistics import median
 
+import axial
 import cyclic
 from measure import HERE, require
 from shake_table import ARCHIVE, CHANNELS, CONTROLS, TESTS, TRAIN, frame
@@ -97,6 +98,8 @@ def readme():
         f"**The simple models miss important behavior.** After calibration on white noise, a two-story linear model underpredicted peak roof acceleration in {under} of 12 RWTH Aachen shake-table earthquake tests. Median absolute peak error was **{error:.1f}%**. An independent modal solution agreed with the computed acceleration to within 10⁻⁷ m/s².",
         "",
         f"The [optional deteriorating hinge](benchmarks/seismic/CYCLIC.md) improved signed moment histories on **{improved} of {len(held)} reserved steel-column tests**. Median relative L2 error fell from **{before['history']:.1%} to {after['history']:.1%}**, but median absolute peak error rose from **{before['peak']:.2%} to {after['peak']:.2%}**. The replay uses measured rotations and an early fit on each specimen. The three development columns supplied the deterioration parameters. Bilinear hinges remain the default.",
+        "",
+        axial.summary(),
         "",
         "[Experimental sources, errors and limits on use](benchmarks/seismic/SHAKE_TABLE.md) · [Shake-table scores](benchmarks/seismic/results/shake-table.json) · [Bilinear controls](benchmarks/seismic/results/columns.json) · [All 12 paired replays](benchmarks/seismic/results/cyclic.json)",
         "",

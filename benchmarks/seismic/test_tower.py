@@ -6,7 +6,9 @@ import math
 import unittest
 from unittest.mock import patch
 
+import cyclic_tower
 import events
+import hinge_benchmark
 import residual_benchmark as profiles
 import tower
 import tower_audit
@@ -210,9 +212,10 @@ class PublishedTower(unittest.TestCase):
     def test_profile_rejects_missing_device_work_and_changed_builds(self):
         import copy
 
+        current = json.loads(hinge_benchmark.ARCHIVE.read_bytes())
         old = json.loads(profiles.ARCHIVE.read_bytes())
         data = json.loads(profiles.RESULT.read_bytes())
-        profiles.verify(data, old, self.report)
+        profiles.verify(data, old, current)
         for field, value in [
             ("device_evaluations", 0),
             ("resident_loads", 0),
@@ -225,13 +228,59 @@ class PublishedTower(unittest.TestCase):
             broken = copy.deepcopy(data)
             broken["after"][0][field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
-                profiles.verify(broken, old, self.report)
+                profiles.verify(broken, old, current)
 
         # A deterministic change in all three runs is still a regression.
         for row in data["after"]:
             row["response_sha256"] = "different"
         with self.assertRaisesRegex(ValueError, "changed numerical output"):
-            profiles.verify(data, old, self.report)
+            profiles.verify(data, old, current)
+
+    def test_paired_profile_rejects_corrupted_counts_or_comparisons(self):
+        import copy
+
+        runs = json.loads(cyclic_tower.RESULT.read_bytes())
+        data = json.loads(hinge_benchmark.RESULT.read_bytes())
+        old = json.loads(hinge_benchmark.ARCHIVE.read_bytes())
+        args = (old["binary_sha256"], self.report["binary_sha256"], runs)
+        hinge_benchmark.verify(data, *args)
+        for field, value in [
+            ("hinge_factorizations", 0),
+            ("reduced_rows_total", 0),
+            ("reduced_rows_max", 1024),
+            ("resident_loads", 0),
+            ("binary_sha256", "wrong"),
+            ("corrections", 0),
+            ("response_sha256", "different"),
+        ]:
+            bad = copy.deepcopy(data)
+            bad["after"][0][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                hinge_benchmark.verify(bad, *args)
+
+        for key, value in (
+            ("normalized_error", 0.001),
+            ("max_state_difference", {"dissipated_j": 1.0}),
+        ):
+            bad = copy.deepcopy(data)
+            bad["after"][0]["comparison"][key] = value
+            with self.assertRaises(ValueError):
+                hinge_benchmark.verify(bad, *args)
+
+    def test_compare_state_checks_interior_samples_and_yield_time(self):
+        row = {
+            "first_yield_s": 0.01,
+            "dissipated_j": [0.0, 1.0, 2.0],
+            "cumulative_plastic_rad": [0.0, 0.01, 0.02],
+        }
+        for key, value in (
+            ("first_yield_s", None),
+            ("dissipated_j", [0.0, 0.99, 2.0]),
+            ("cumulative_plastic_rad", [0.0, math.nan, 0.02]),
+            ("dissipated_j", [0.0, 2.0]),
+        ):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                profiles.compare_state({"h": row}, {"h": {**row, key: value}}, 3)
 
     def test_refuse_incomplete_or_mislabelled_evidence(self):
         import copy

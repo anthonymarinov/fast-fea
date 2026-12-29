@@ -16,7 +16,7 @@ from study import describe, experiment, target, tower_suite, trial
 from suite_profile import digest
 from tower_audit import audit, validate
 
-RESULT = HERE / "results/cyclic-tower.json"
+RESULT = HERE / "results/cyclic-pairs.json"
 
 
 def inputs(source):

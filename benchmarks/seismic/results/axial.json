@@ -1,0 +1,2978 @@
+{
+  "revision": "d08327961b0c12531f87ca828ce050a8b4893566",
+  "parameters": {
+    "onset_rad": 0.0,
+    "capacity_rad": 0.27,
+    "residual_fraction": 0.28
+  },
+  "records": [
+    {
+      "id": "Cheng_Chen_Pan_S-H1-0.2",
+      "program": "Cheng, Chen & Pan",
+      "protocol": "Symmetric",
+      "sha256": "ebdecbbe11a5842f32625005f47264399da3999e74978c2024e322594d6999f8",
+      "samples": 183,
+      "compression_n": 231300.0,
+      "pure_nm": 158062.90399999978,
+      "loaded_nm": 151675.64397134646,
+      "measured_nm": 128527.6,
+      "bilinear": {
+        "peak_nm": 162867.18238712338,
+        "peak_bias": 0.2671767183633973,
+        "relative_l2": 0.902111863039824
+      },
+      "compressed": {
+        "peak_nm": 156607.66755904316,
+        "peak_bias": 0.2184750011596197,
+        "relative_l2": 0.8577388733603988
+      },
+      "deteriorating": {
+        "peak_nm": 158027.35346015805,
+        "peak_bias": 0.229520767991918,
+        "relative_l2": 0.49107820364798893
+      },
+      "combined": {
+        "peak_nm": 151659.49140157874,
+        "peak_bias": 0.17997606274122235,
+        "relative_l2": 0.4206562209403007
+      },
+      "replay_max_abs_nm": 2.9103830456733704e-10
+    },
+    {
+      "id": "Cheng_Chen_Pan_S-H2-0.2",
+      "program": "Cheng, Chen & Pan",
+      "protocol": "Symmetric",
+      "sha256": "adc6b8185eb7e9fc51cc078280b592975a2cc4f7ba8bc4997654c0ef84bed759",
+      "samples": 182,
+      "compression_n": 217500.0,
+      "pure_nm": 162773.2760000002,
+      "loaded_nm": 156600.74859916512,
+      "measured_nm": 124758.3,
+      "bilinear": {
+        "peak_nm": 168297.73014169716,
+        "peak_bias": 0.34899024867842177,
+        "relative_l2": 0.9955423968238248
+      },
+      "compressed": {
+        "peak_nm": 162248.6532888788,
+        "peak_bias": 0.30050388061458677,
+        "relative_l2": 0.9460560350863766
+      },
+      "deteriorating": {
+        "peak_nm": 162804.02092151824,
+        "peak_bias": 0.3049554291900278,
+        "relative_l2": 0.528166744534788
+      },
+      "combined": {
+        "peak_nm": 156677.08155376164,
+        "peak_bias": 0.2558449542335992,
+        "relative_l2": 0.46977869724602994
+      },
+      "replay_max_abs_nm": 5.238689482212067e-10
+    },
+    {
+      "id": "Cheng_Chen_Pan_S-H3-0.2",
+      "program": "Cheng, Chen & Pan",
+      "protocol": "Symmetric",
+      "sha256": "df0a1d394accfdb38a7dc2d41105c2dbe60f68a2f39f97c3e9ddc4e795bbdd4f",
+      "samples": 180,
+      "compression_n": 191000.0,
+      "pure_nm": 172039.5560000003,
+      "loaded_nm": 167279.5090271402,
+      "measured_nm": 113207.8,
+      "bilinear": {
+        "peak_nm": 176502.85301746434,
+        "peak_bias": 0.5591050529863166,
+        "relative_l2": 1.0921935376648848
+      },
+      "compressed": {
+        "peak_nm": 171838.00698406142,
+        "peak_bias": 0.5178990050514312,
+        "relative_l2": 1.0573348122642832
+      },
+      "deteriorating": {
+        "peak_nm": 171997.52787031702,
+        "peak_bias": 0.5193081030663702,
+        "relative_l2": 0.7078050119737
+      },
+      "combined": {
+        "peak_nm": 167229.46564153655,
+        "peak_bias": 0.47719031410853785,
+        "relative_l2": 0.6520480052694584
+      },
+      "replay_max_abs_nm": 7.275957614183426e-10
+    },
+    {
+      "id": "Cheng_Chen_Pan_S-H4-0.2",
+      "program": "Cheng, Chen & Pan",
+      "protocol": "Symmetric",
+      "sha256": "478cce2f5aa841a716baf6403bd0cc935531aa9955c3105eeb6f912a45a4212c",
+      "samples": 201,
+      "compression_n": 258900.0,
+      "pure_nm": 198790.07600000023,
+      "loaded_nm": 190044.09348434262,
+      "measured_nm": 142110.5,
+      "bilinear": {
+        "peak_nm": 205552.0241813195,
+        "peak_bias": 0.44642390380246,
+        "relative_l2": 1.3868798476697688
+      },
+      "compressed": {
+        "peak_nm": 196980.96131597503,
+        "peak_bias": 0.3861112396056241,
+        "relative_l2": 1.3189223052902133
+      },
+      "deteriorating": {
+        "peak_nm": 198819.9430334026,
+        "peak_bias": 0.3990517451800015,
+        "relative_l2": 0.7857703196923261
+      },
+      "combined": {
+        "peak_nm": 190057.12707704777,
+        "peak_bias": 0.33738975710484276,
+        "relative_l2": 0.7013056555339332
+      },
+      "replay_max_abs_nm": 7.566995918750763e-10
+    },
+    {
+      "id": "Cheng_Chen_Pan_S-H5-0.2",
+      "program": "Cheng, Chen & Pan",
+      "protocol": "Symmetric",
+      "sha256": "7afa1f2f45411da2ca6133f7acbba2a7d8e3a1b8bf3a810c4afa0046dda2f0a7",
+      "samples": 219,
+      "compression_n": 245100.0,
+      "pure_nm": 162857.3760000001,
+      "loaded_nm": 155018.90914196253,
+      "measured_nm": 118072.8,
+      "bilinear": {
+        "peak_nm": 168684.21416722395,
+        "peak_bias": 0.42864583686694946,
+        "relative_l2": 1.2503744276701587
+      },
+      "compressed": {
+        "peak_nm": 161002.51664634713,
+        "peak_bias": 0.3635868434249643,
+        "relative_l2": 1.182553370839219
+      },
+      "deteriorating": {
+        "peak_nm": 162828.52709801876,
+        "peak_bias": 0.37905196707470945,
+        "relative_l2": 0.7859736454085021
+      },
+      "combined": {
+        "peak_nm": 155004.37047023812,
+        "peak_bias": 0.31278643743722623,
+        "relative_l2": 0.6905577146636548
+      },
+      "replay_max_abs_nm": 6.693881005048752e-10
+    },
+    {
+      "id": "Cheng_Chen_Pan_S-H5-0.4",
+      "program": "Cheng, Chen & Pan",
+      "protocol": "Symmetric",
+      "sha256": "4dc0cbc437c63f3a3f4712a4248f12c21887d1cf093613e3db5af14238b91a32",
+      "samples": 102,
+      "compression_n": 490200.0,
+      "pure_nm": 162857.3760000001,
+      "loaded_nm": 131503.5085678498,
+      "measured_nm": 64132.37,
+      "bilinear": {
+        "peak_nm": 163945.26453361852,
+        "peak_bias": 1.556357492068647,
+        "relative_l2": 2.17127850989566
+      },
+      "compressed": {
+        "peak_nm": 133218.47445011119,
+        "peak_bias": 1.0772423418955386,
+        "relative_l2": 1.8473264385798476
+      },
+      "deteriorating": {
+        "peak_nm": 162815.54592034617,
+        "peak_bias": 1.538742072378522,
+        "relative_l2": 2.118668607842388
+      },
+      "combined": {
+        "peak_nm": 131546.02815685142,
+        "peak_bias": 1.0511643052775286,
+        "relative_l2": 1.748681642594399
+      },
+      "replay_max_abs_nm": 6.111804395914078e-10
+    },
+    {
+      "id": "MacRae_C0",
+      "program": "MacRae",
+      "protocol": "Symmetric",
+      "sha256": "35bbe56d190f0bfaf927aae15353d5bd52088b62a24e8fd3f026153835393333",
+      "samples": 490,
+      "compression_n": 20000.0,
+      "pure_nm": 276057.66547125,
+      "loaded_nm": 276020.2249081439,
+      "measured_nm": 397543.824,
+      "bilinear": {
+        "peak_nm": 319232.92648869497,
+        "peak_bias": -0.19698682958612646,
+        "relative_l2": 0.2539130136594408
+      },
+      "compressed": {
+        "peak_nm": 319196.234736851,
+        "peak_bias": -0.19707912570451358,
+        "relative_l2": 0.2539668590925626
+      },
+      "deteriorating": {
+        "peak_nm": 276407.1935024204,
+        "peak_bias": -0.3047126459637306,
+        "relative_l2": 0.6829266812632282
+      },
+      "combined": {
+        "peak_nm": 276370.0815868698,
+        "peak_bias": -0.30480599898120975,
+        "relative_l2": 0.6829644837521581
+      },
+      "replay_max_abs_nm": 3.7834979593753815e-10
+    },
+    {
+      "id": "MacRae_C3",
+      "program": "MacRae",
+      "protocol": "Symmetric",
+      "sha256": "5c448cb6cd238dff19f629fe371a6e3544f704e885c73a2882a2090067b5fda7",
+      "samples": 190,
+      "compression_n": 832000.0,
+      "pure_nm": 276057.66547125,
+      "loaded_nm": 216137.4239222337,
+      "measured_nm": 317115.0,
+      "bilinear": {
+        "peak_nm": 314281.46039484313,
+        "peak_bias": -0.008935369204095878,
+        "relative_l2": 0.3479644339417308
+      },
+      "compressed": {
+        "peak_nm": 255559.62367680692,
+        "peak_bias": -0.1941105792005836,
+        "relative_l2": 0.323699153729393
+      },
+      "deteriorating": {
+        "peak_nm": 276653.35801469855,
+        "peak_bias": -0.1275929614975686,
+        "relative_l2": 0.4942174623595552
+      },
+      "combined": {
+        "peak_nm": 217644.5024121189,
+        "peak_bias": -0.3136732654963692,
+        "relative_l2": 0.5935121879028962
+      },
+      "replay_max_abs_nm": 4.94765117764473e-10
+    },
+    {
+      "id": "MacRae_C4",
+      "program": "MacRae",
+      "protocol": "Symmetric",
+      "sha256": "d78186b23d6d0f648899ecf2d55ad6714a57fa738a29e28e4f2ff5b8586e9a53",
+      "samples": 184,
+      "compression_n": 1058000.0,
+      "pure_nm": 276057.66547125,
+      "loaded_nm": 190243.50997586787,
+      "measured_nm": 314058.0,
+      "bilinear": {
+        "peak_nm": 307562.96836935316,
+        "peak_bias": -0.02068099405411372,
+        "relative_l2": 0.47080128689024103
+      },
+      "compressed": {
+        "peak_nm": 223465.09598387853,
+        "peak_bias": -0.2884591509088177,
+        "relative_l2": 0.3862640734995948
+      },
+      "deteriorating": {
+        "peak_nm": 276315.8961233218,
+        "peak_bias": -0.1201755850087507,
+        "relative_l2": 0.38358046507105065
+      },
+      "combined": {
+        "peak_nm": 191562.79400836115,
+        "peak_bias": -0.3900400753734624,
+        "relative_l2": 0.5532900654567127
+      },
+      "replay_max_abs_nm": 3.4924596548080444e-10
+    },
+    {
+      "id": "MacRae_C5",
+      "program": "MacRae",
+      "protocol": "Symmetric",
+      "sha256": "336e48fdd1aba999afca362963ca90206b8cb9257447a49278df96d7ca5ecd8c",
+      "samples": 184,
+      "compression_n": 1323000.0,
+      "pure_nm": 276057.66547125,
+      "loaded_nm": 159443.26244116854,
+      "measured_nm": 246162.2,
+      "bilinear": {
+        "peak_nm": 300444.02548809507,
+        "peak_bias": 0.2205124324047114,
+        "relative_l2": 0.6550658606928274
+      },
+      "compressed": {
+        "peak_nm": 186161.91051861504,
+        "peak_bias": -0.2437429039933222,
+        "relative_l2": 0.2774575552808167
+      },
+      "deteriorating": {
+        "peak_nm": 277257.3035992354,
+        "peak_bias": 0.12631957140143935,
+        "relative_l2": 0.398580011864209
+      },
+      "combined": {
+        "peak_nm": 160683.9640568396,
+        "peak_bias": -0.34724354894114695,
+        "relative_l2": 0.49429406703572093
+      },
+      "replay_max_abs_nm": 3.2014213502407074e-10
+    },
+    {
+      "id": "MacRae_C6",
+      "program": "MacRae",
+      "protocol": "Symmetric",
+      "sha256": "327d33b2900538cbc5b55b73e6f98835269fe027dbf2075a2d6d065601967172",
+      "samples": 258,
+      "compression_n": 1663000.0,
+      "pure_nm": 276057.66547125,
+      "loaded_nm": 119233.66016737028,
+      "measured_nm": 236006.14270000003,
+      "bilinear": {
+        "peak_nm": 296221.20650274015,
+        "peak_bias": 0.25514193450160616,
+        "relative_l2": 0.6936122822698882
+      },
+      "compressed": {
+        "peak_nm": 142533.68130493796,
+        "peak_bias": -0.3960594428844163,
+        "relative_l2": 0.3641204617516266
+      },
+      "deteriorating": {
+        "peak_nm": 276977.3903517872,
+        "peak_bias": 0.17360246298278725,
+        "relative_l2": 0.3635368438730192
+      },
+      "combined": {
+        "peak_nm": 120816.74912750132,
+        "peak_bias": -0.48807794684785843,
+        "relative_l2": 0.6235372626670573
+      },
+      "replay_max_abs_nm": 1.7462298274040222e-10
+    },
+    {
+      "id": "MacRae_C7",
+      "program": "MacRae",
+      "protocol": "Symmetric",
+      "sha256": "fb00cacb9b58551c29aa5a8e8c4dd716e4478612b7a1d72328e91e8584ac177f",
+      "samples": 220,
+      "compression_n": 1852000.0,
+      "pure_nm": 276057.66547125,
+      "loaded_nm": 96545.35597080569,
+      "measured_nm": 179487.8,
+      "bilinear": {
+        "peak_nm": 288637.8985167219,
+        "peak_bias": 0.6081198750930255,
+        "relative_l2": 1.1620365339864522
+      },
+      "compressed": {
+        "peak_nm": 112715.83520628663,
+        "peak_bias": -0.37201394631676,
+        "relative_l2": 0.32390481079808536
+      },
+      "deteriorating": {
+        "peak_nm": 276349.4338162678,
+        "peak_bias": 0.5396558084519829,
+        "relative_l2": 0.8489109535732131
+      },
+      "combined": {
+        "peak_nm": 97643.46740935383,
+        "peak_bias": -0.45598827658841523,
+        "relative_l2": 0.4782604680144135
+      },
+      "replay_max_abs_nm": 4.220055416226387e-10
+    },
+    {
+      "id": "MacRae_C8",
+      "program": "MacRae",
+      "protocol": "Symmetric",
+      "sha256": "577c3be2eac431fc3ae1e36ce519c9ebce9f1e571710f56bdd7596e86844dacd",
+      "samples": 287,
+      "compression_n": 2032000.0,
+      "pure_nm": 276057.66547125,
+      "loaded_nm": 74713.90417963464,
+      "measured_nm": 162909.1,
+      "bilinear": {
+        "peak_nm": 288157.5643381713,
+        "peak_bias": 0.7688242359584041,
+        "relative_l2": 1.4726283910031601
+      },
+      "compressed": {
+        "peak_nm": 90840.67827238802,
+        "peak_bias": -0.44238426047171087,
+        "relative_l2": 0.41303072311321476
+      },
+      "deteriorating": {
+        "peak_nm": 276364.95534807816,
+        "peak_bias": 0.696436573206028,
+        "relative_l2": 1.0936695713454168
+      },
+      "combined": {
+        "peak_nm": 75975.2583380448,
+        "peak_bias": -0.5336340429230485,
+        "relative_l2": 0.5644529444812272
+      },
+      "replay_max_abs_nm": 2.764863893389702e-10
+    },
+    {
+      "id": "Nakashima_et_al_M103600",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "02932473671a7af2ce28b1ef956d48b7607b7e1cdaac69e6649cc8a3de8d1576",
+      "samples": 11,
+      "compression_n": 0.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 33252.253312,
+      "measured_nm": 46037.04,
+      "bilinear": {
+        "peak_nm": 61878.24864704871,
+        "peak_bias": 0.3440970281114666,
+        "relative_l2": 0.35683816713592875
+      },
+      "compressed": {
+        "peak_nm": 61878.24864704871,
+        "peak_bias": 0.3440970281114666,
+        "relative_l2": 0.35683816713592875
+      },
+      "deteriorating": {
+        "peak_nm": 33225.20109925877,
+        "peak_bias": -0.27829414968341215,
+        "relative_l2": 0.4797647354361694
+      },
+      "combined": {
+        "peak_nm": 33225.20109925877,
+        "peak_bias": -0.27829414968341215,
+        "relative_l2": 0.4797647354361694
+      },
+      "replay_max_abs_nm": 1.0913936421275139e-10
+    },
+    {
+      "id": "Nakashima_et_al_M103603",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "3032ef6e43018b3fc5202bf272fd6248c9c794d49e06eda18f240f6ef0a17840",
+      "samples": 24,
+      "compression_n": 279000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 25690.92365529472,
+      "measured_nm": 42522.8481,
+      "bilinear": {
+        "peak_nm": 47954.89905647191,
+        "peak_bias": 0.12774428805186044,
+        "relative_l2": 0.1922504703394492
+      },
+      "compressed": {
+        "peak_nm": 40544.795992900734,
+        "peak_bias": -0.04651739465916138,
+        "relative_l2": 0.1898098795578567
+      },
+      "deteriorating": {
+        "peak_nm": 33214.1698251591,
+        "peak_bias": -0.2189100375626275,
+        "relative_l2": 0.301815242367278
+      },
+      "combined": {
+        "peak_nm": 25696.637760003436,
+        "peak_bias": -0.39569810329794364,
+        "relative_l2": 0.40122764469057937
+      },
+      "replay_max_abs_nm": 5.093170329928398e-11
+    },
+    {
+      "id": "Nakashima_et_al_M103606",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "f40552f48d893f49c63f4df8bbf4980296d14422d587fde87b6ab2f31e890406",
+      "samples": 7,
+      "compression_n": 558000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 13301.516700925362,
+      "measured_nm": 28406.27,
+      "bilinear": {
+        "peak_nm": 39453.741140237886,
+        "peak_bias": 0.38890960130414465,
+        "relative_l2": 0.571201930938786
+      },
+      "compressed": {
+        "peak_nm": 19902.01926138474,
+        "peak_bias": -0.29937935317150965,
+        "relative_l2": 0.30297979797395774
+      },
+      "deteriorating": {
+        "peak_nm": 33121.37539887863,
+        "peak_bias": 0.1659881920040409,
+        "relative_l2": 0.4625862061691869
+      },
+      "combined": {
+        "peak_nm": 14944.425215706855,
+        "peak_bias": -0.47390399317802534,
+        "relative_l2": 0.4126934815691623
+      },
+      "replay_max_abs_nm": 5.093170329928398e-11
+    },
+    {
+      "id": "Nakashima_et_al_M105002",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "f8b1c4c96b055999da65d719f1ee43eb0303a0b63c05caef7d2e357533e838cf",
+      "samples": 9,
+      "compression_n": 186000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 29579.953719608697,
+      "measured_nm": 43850.31,
+      "bilinear": {
+        "peak_nm": 48267.7423097369,
+        "peak_bias": 0.10073890719898904,
+        "relative_l2": 0.15121209215196849
+      },
+      "compressed": {
+        "peak_nm": 44668.88870919342,
+        "peak_bias": 0.018667569492517355,
+        "relative_l2": 0.16564415061340387
+      },
+      "deteriorating": {
+        "peak_nm": 32994.04780965014,
+        "peak_bias": -0.24757549468521112,
+        "relative_l2": 0.38145676249320515
+      },
+      "combined": {
+        "peak_nm": 29362.280874912594,
+        "peak_bias": -0.3303974162346265,
+        "relative_l2": 0.42309343238424524
+      },
+      "replay_max_abs_nm": 4.3655745685100555e-11
+    },
+    {
+      "id": "Nakashima_et_al_M105004",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "a4b8cf90a9a6dbd01133282ec695d53146d7aeefbadcdcf73478f2eb52f6688a",
+      "samples": 7,
+      "compression_n": 372000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 21677.471423267147,
+      "measured_nm": 39148.3,
+      "bilinear": {
+        "peak_nm": 40404.8157719916,
+        "peak_bias": 0.03209630487126125,
+        "relative_l2": 0.12408599584806283
+      },
+      "compressed": {
+        "peak_nm": 29061.529521033415,
+        "peak_bias": -0.2576553893519409,
+        "relative_l2": 0.25321757382551774
+      },
+      "deteriorating": {
+        "peak_nm": 33162.13862339836,
+        "peak_bias": -0.15290986777463245,
+        "relative_l2": 0.2289980374803664
+      },
+      "combined": {
+        "peak_nm": 21674.73482685425,
+        "peak_bias": -0.4463428852120208,
+        "relative_l2": 0.40709205053808917
+      },
+      "replay_max_abs_nm": 3.2741809263825417e-11
+    },
+    {
+      "id": "Nakashima_et_al_M105006",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "327d1e25ef57edfc6f7108f9a47dc6d1564bbf7278b7783858eafd3882b1d09a",
+      "samples": 6,
+      "compression_n": 558000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 13301.516700925362,
+      "measured_nm": 26130.73,
+      "bilinear": {
+        "peak_nm": 36212.76539976809,
+        "peak_bias": 0.38583060633086363,
+        "relative_l2": 0.4582040392193573
+      },
+      "compressed": {
+        "peak_nm": 16661.043520914944,
+        "peak_bias": -0.36239655298895423,
+        "relative_l2": 0.3269222100159618
+      },
+      "deteriorating": {
+        "peak_nm": 33022.55427166729,
+        "peak_bias": 0.26374403897890697,
+        "relative_l2": 0.3697268867858913
+      },
+      "combined": {
+        "peak_nm": 13983.360525379321,
+        "peak_bias": -0.4648691205573162,
+        "relative_l2": 0.3912463298246561
+      },
+      "replay_max_abs_nm": 7.275957614183426e-12
+    },
+    {
+      "id": "Nakashima_et_al_M106402",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "3b6bedaeb289cffbe94b2c55ea7eba4459cbb1106d7ad7328e10f12b6e52e94d",
+      "samples": 9,
+      "compression_n": 186000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 29579.953719608697,
+      "measured_nm": 42317.19,
+      "bilinear": {
+        "peak_nm": 42894.40808575119,
+        "peak_bias": 0.013640274454688184,
+        "relative_l2": 0.1070193239947328
+      },
+      "compressed": {
+        "peak_nm": 39295.55448520771,
+        "peak_bias": -0.07140444615515096,
+        "relative_l2": 0.14864878193722597
+      },
+      "deteriorating": {
+        "peak_nm": 33095.09279620881,
+        "peak_bias": -0.21792792016178753,
+        "relative_l2": 0.3135251247400021
+      },
+      "combined": {
+        "peak_nm": 29402.101679265474,
+        "peak_bias": -0.3051972099455216,
+        "relative_l2": 0.36144357975953423
+      },
+      "replay_max_abs_nm": 8.003553375601768e-11
+    },
+    {
+      "id": "Nakashima_et_al_M106404",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "4c2947763f4f78b0c258396bb828b11de3571800d8a10101ccf82a0ea03774da",
+      "samples": 16,
+      "compression_n": 372000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 21677.471423267147,
+      "measured_nm": 34367.38,
+      "bilinear": {
+        "peak_nm": 37119.939160771384,
+        "peak_bias": 0.08009220257032656,
+        "relative_l2": 0.1714530823233543
+      },
+      "compressed": {
+        "peak_nm": 25776.652909813194,
+        "peak_bias": -0.24996747177663248,
+        "relative_l2": 0.23270696575669325
+      },
+      "deteriorating": {
+        "peak_nm": 33225.65143086792,
+        "peak_bias": -0.0332212862642447,
+        "relative_l2": 0.16512688811981482
+      },
+      "combined": {
+        "peak_nm": 21661.625217378343,
+        "peak_bias": -0.3697039105867731,
+        "relative_l2": 0.3331688069149652
+      },
+      "replay_max_abs_nm": 2.546585164964199e-11
+    },
+    {
+      "id": "Nakashima_et_al_M106406",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "f807d13c8bf83a674ef5c35cf41355ffb9c1a0358de86a117be95ed32e399d93",
+      "samples": 13,
+      "compression_n": 558000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 13301.516700925362,
+      "measured_nm": 23741.63,
+      "bilinear": {
+        "peak_nm": 34619.65362346284,
+        "peak_bias": 0.458183520822405,
+        "relative_l2": 0.4507210165343035
+      },
+      "compressed": {
+        "peak_nm": 15067.931744609687,
+        "peak_bias": -0.3653371000807575,
+        "relative_l2": 0.3489235642502667
+      },
+      "deteriorating": {
+        "peak_nm": 33072.27066695809,
+        "peak_bias": 0.3930075848607735,
+        "relative_l2": 0.39751765225175945
+      },
+      "combined": {
+        "peak_nm": 13504.417397942236,
+        "peak_bias": -0.43119249192484954,
+        "relative_l2": 0.38653619090751234
+      },
+      "replay_max_abs_nm": 1.2732925824820995e-11
+    },
+    {
+      "id": "Nakashima_et_al_M107802",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "7ceb1978774436ec61ed83873ed66be2c01d414990d91019b416f1848df2a215",
+      "samples": 7,
+      "compression_n": 186000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 29579.953719608697,
+      "measured_nm": 39272.66,
+      "bilinear": {
+        "peak_nm": 39301.53514932809,
+        "peak_bias": 0.000735248117343934,
+        "relative_l2": 0.06623351772723186
+      },
+      "compressed": {
+        "peak_nm": 35702.68154878462,
+        "peak_bias": -0.09090238479429158,
+        "relative_l2": 0.12220110320253652
+      },
+      "deteriorating": {
+        "peak_nm": 32670.910459065974,
+        "peak_bias": -0.16810039200130644,
+        "relative_l2": 0.2637917915332054
+      },
+      "combined": {
+        "peak_nm": 29544.538257354816,
+        "peak_bias": -0.24770722794547628,
+        "relative_l2": 0.32336679607885915
+      },
+      "replay_max_abs_nm": 2.1827872842550278e-11
+    },
+    {
+      "id": "Nakashima_et_al_M107804",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "7ecf2d206956a51be246a1b118bfe06d841614c245cf4b718df4897672008255",
+      "samples": 6,
+      "compression_n": 372000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 21677.471423267147,
+      "measured_nm": 35550.49,
+      "bilinear": {
+        "peak_nm": 35798.51568078794,
+        "peak_bias": 0.006976716236202218,
+        "relative_l2": 0.06832574506037138
+      },
+      "compressed": {
+        "peak_nm": 24455.229429829757,
+        "peak_bias": -0.31209866784312235,
+        "relative_l2": 0.26528046983138837
+      },
+      "deteriorating": {
+        "peak_nm": 33126.780600381724,
+        "peak_bias": -0.06817653989068151,
+        "relative_l2": 0.11830851891878046
+      },
+      "combined": {
+        "peak_nm": 21629.267176896,
+        "peak_bias": -0.3915901812634369,
+        "relative_l2": 0.34496666066757536
+      },
+      "replay_max_abs_nm": 1.4551915228366852e-11
+    },
+    {
+      "id": "Nakashima_et_al_M107806",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "92009b1418a36a3ed4f7d4f393b8b62c38f6629eb3b0d502323936c828bbb6df",
+      "samples": 6,
+      "compression_n": 558000.0,
+      "pure_nm": 33252.253312,
+      "loaded_nm": 13301.516700925362,
+      "measured_nm": 21200.33,
+      "bilinear": {
+        "peak_nm": 33879.11368892447,
+        "peak_bias": 0.5980465251684512,
+        "relative_l2": 0.5983503064228708
+      },
+      "compressed": {
+        "peak_nm": 14327.391810071324,
+        "peak_bias": -0.32419015128201667,
+        "relative_l2": 0.26233611684872427
+      },
+      "deteriorating": {
+        "peak_nm": 32935.713845101316,
+        "peak_bias": 0.5535472252130658,
+        "relative_l2": 0.5652460663161253
+      },
+      "combined": {
+        "peak_nm": 13316.86493302689,
+        "peak_bias": -0.37185577144191195,
+        "relative_l2": 0.2947849788105593
+      },
+      "replay_max_abs_nm": 1.0913936421275139e-11
+    },
+    {
+      "id": "Nakashima_et_al_M123500",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "c2a4790497bbf1cc75fcf51ff9da2b6d394922ec8a1abe8e6f9f758b80e17bba",
+      "samples": 11,
+      "compression_n": 0.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 58537.861434,
+      "measured_nm": 75669.17,
+      "bilinear": {
+        "peak_nm": 85454.81226508421,
+        "peak_bias": 0.1293213902714172,
+        "relative_l2": 0.19002491116195885
+      },
+      "compressed": {
+        "peak_nm": 85454.81226508421,
+        "peak_bias": 0.1293213902714172,
+        "relative_l2": 0.19002491116195885
+      },
+      "deteriorating": {
+        "peak_nm": 58441.55795129096,
+        "peak_bias": -0.22767016010231167,
+        "relative_l2": 0.32500721937913196
+      },
+      "combined": {
+        "peak_nm": 58441.55795129096,
+        "peak_bias": -0.22767016010231167,
+        "relative_l2": 0.32500721937913196
+      },
+      "replay_max_abs_nm": 5.820766091346741e-11
+    },
+    {
+      "id": "Nakashima_et_al_M123503",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "455cbc05d7283c4b5d914c0b176e38053ada7e51609ca0963594bb489d35596b",
+      "samples": 10,
+      "compression_n": 352500.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 46969.647021857796,
+      "measured_nm": 68587.89,
+      "bilinear": {
+        "peak_nm": 86163.35059898061,
+        "peak_bias": 0.25624728503793626,
+        "relative_l2": 0.3156200320078516
+      },
+      "compressed": {
+        "peak_nm": 74826.50047508124,
+        "peak_bias": 0.09095790051394248,
+        "relative_l2": 0.20661859793466178
+      },
+      "deteriorating": {
+        "peak_nm": 58489.09272176281,
+        "peak_bias": -0.14723878046455707,
+        "relative_l2": 0.2297060889401183
+      },
+      "combined": {
+        "peak_nm": 47043.501399030465,
+        "peak_bias": -0.31411359353625745,
+        "relative_l2": 0.2965011250410789
+      },
+      "replay_max_abs_nm": 1.6007106751203537e-10
+    },
+    {
+      "id": "Nakashima_et_al_M123506",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "28744839681f27535cf412dbfa46dd3b31e2e73b12c48b831222db098d522578",
+      "samples": 8,
+      "compression_n": 705000.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 27092.595171459943,
+      "measured_nm": 44759.95,
+      "bilinear": {
+        "peak_nm": 70009.42933665884,
+        "peak_bias": 0.5641087475892812,
+        "relative_l2": 0.6906868643000136
+      },
+      "compressed": {
+        "peak_nm": 39193.06839936954,
+        "peak_bias": -0.12437193519274381,
+        "relative_l2": 0.15713207916857874
+      },
+      "deteriorating": {
+        "peak_nm": 58464.21242019224,
+        "peak_bias": 0.3061724246830535,
+        "relative_l2": 0.5619678244576396
+      },
+      "combined": {
+        "peak_nm": 29902.240354757858,
+        "peak_bias": -0.3319420518843774,
+        "relative_l2": 0.2692072504649877
+      },
+      "replay_max_abs_nm": 4.3655745685100555e-11
+    },
+    {
+      "id": "Nakashima_et_al_M124802",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "0a3b98e67a4e51d91627b6ca2bb6818b566e0f79be8a8efde9739af1ff7a4ee3",
+      "samples": 10,
+      "compression_n": 235000.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 53152.3683773609,
+      "measured_nm": 65876.94,
+      "bilinear": {
+        "peak_nm": 81963.68963746709,
+        "peak_bias": 0.2441939415745038,
+        "relative_l2": 0.2544361916692306
+      },
+      "compressed": {
+        "peak_nm": 76685.90644196077,
+        "peak_bias": 0.16407814998633463,
+        "relative_l2": 0.1960049989505403
+      },
+      "deteriorating": {
+        "peak_nm": 58474.08293200342,
+        "peak_bias": -0.11237402751245862,
+        "relative_l2": 0.22511460433707808
+      },
+      "combined": {
+        "peak_nm": 53072.38216671536,
+        "peak_bias": -0.1943708653329168,
+        "relative_l2": 0.26088248066740105
+      },
+      "replay_max_abs_nm": 7.275957614183426e-11
+    },
+    {
+      "id": "Nakashima_et_al_M124804",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "f657f3954291e893077af67a4b801cf84b292f11441033d684e590aaf4210f22",
+      "samples": 8,
+      "compression_n": 470000.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 40490.44848286573,
+      "measured_nm": 56142.72,
+      "bilinear": {
+        "peak_nm": 71018.20917403988,
+        "peak_bias": 0.26495846966516545,
+        "relative_l2": 0.31265171545154263
+      },
+      "compressed": {
+        "peak_nm": 53331.74448192828,
+        "peak_bias": -0.05006838852965656,
+        "relative_l2": 0.10252177925018349
+      },
+      "deteriorating": {
+        "peak_nm": 58341.297777388834,
+        "peak_bias": 0.03916051408604426,
+        "relative_l2": 0.22902256032924193
+      },
+      "combined": {
+        "peak_nm": 40489.34652395197,
+        "peak_bias": -0.2788139490934538,
+        "relative_l2": 0.25532100186543966
+      },
+      "replay_max_abs_nm": 3.637978807091713e-11
+    },
+    {
+      "id": "Nakashima_et_al_M124806",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "d2c436aa661eef4e66199a0bd2cd256f9aa9777471166746f6fbf392dfdf01a8",
+      "samples": 8,
+      "compression_n": 705000.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 27092.595171459943,
+      "measured_nm": 30847.45,
+      "bilinear": {
+        "peak_nm": 62462.50072727868,
+        "peak_bias": 1.0248837659929322,
+        "relative_l2": 0.924506220085435
+      },
+      "compressed": {
+        "peak_nm": 31646.13978998938,
+        "peak_bias": 0.025891598494831136,
+        "relative_l2": 0.08868660356140087
+      },
+      "deteriorating": {
+        "peak_nm": 57957.458705862184,
+        "peak_bias": 0.878841158859555,
+        "relative_l2": 0.8400375851099404
+      },
+      "combined": {
+        "peak_nm": 28080.021253656487,
+        "peak_bias": -0.08971337165125526,
+        "relative_l2": 0.11033038261899912
+      },
+      "replay_max_abs_nm": 5.4569682106375694e-11
+    },
+    {
+      "id": "Nakashima_et_al_M126102",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "2b62674039e00bf847003b90112c42f37077d716cfbe358fad13c50027d16a54",
+      "samples": 10,
+      "compression_n": 235000.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 53152.3683773609,
+      "measured_nm": 64145.15,
+      "bilinear": {
+        "peak_nm": 75191.9651898623,
+        "peak_bias": 0.17221590704616485,
+        "relative_l2": 0.15278100715008247
+      },
+      "compressed": {
+        "peak_nm": 69914.18199435598,
+        "peak_bias": 0.08993715026554594,
+        "relative_l2": 0.1031823177679271
+      },
+      "deteriorating": {
+        "peak_nm": 58391.95470728246,
+        "peak_bias": -0.08969026173791073,
+        "relative_l2": 0.22396803696787512
+      },
+      "combined": {
+        "peak_nm": 52969.7366949083,
+        "peak_bias": -0.17422070577575544,
+        "relative_l2": 0.2740798575140922
+      },
+      "replay_max_abs_nm": 7.275957614183426e-11
+    },
+    {
+      "id": "Nakashima_et_al_M126104",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "ba841310e534bea68fbdb2855900740322663d8f488421026cb525adb9cb0bd6",
+      "samples": 7,
+      "compression_n": 470000.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 40490.44848286573,
+      "measured_nm": 49128.6,
+      "bilinear": {
+        "peak_nm": 65232.05727571067,
+        "peak_bias": 0.3277817254249189,
+        "relative_l2": 0.33015005710094897
+      },
+      "compressed": {
+        "peak_nm": 47545.592583599086,
+        "peak_bias": -0.03222170825956594,
+        "relative_l2": 0.05911743991851037
+      },
+      "deteriorating": {
+        "peak_nm": 58058.81989161614,
+        "peak_bias": 0.1817723259286066,
+        "relative_l2": 0.2261594275159507
+      },
+      "combined": {
+        "peak_nm": 40243.31777414959,
+        "peak_bias": -0.18085763131557608,
+        "relative_l2": 0.16873605418010373
+      },
+      "replay_max_abs_nm": 3.637978807091713e-11
+    },
+    {
+      "id": "Nakashima_et_al_M126106",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "9b4d1a1f8a66dd458071d8c2cc6ca15e693f4c7a659e8925b3f390c493eaafd2",
+      "samples": 6,
+      "compression_n": 705000.0,
+      "pure_nm": 58537.861434,
+      "loaded_nm": 27092.595171459943,
+      "measured_nm": 32488.26,
+      "bilinear": {
+        "peak_nm": 60834.44956168409,
+        "peak_bias": 0.8725056239295084,
+        "relative_l2": 0.7333207334722129
+      },
+      "compressed": {
+        "peak_nm": 30018.08862439478,
+        "peak_bias": -0.07603273846014591,
+        "relative_l2": 0.08966922162837278
+      },
+      "deteriorating": {
+        "peak_nm": 58461.964745315294,
+        "peak_bias": 0.7994797119117889,
+        "relative_l2": 0.6818400379962753
+      },
+      "combined": {
+        "peak_nm": 27357.94321049034,
+        "peak_bias": -0.15791294422999758,
+        "relative_l2": 0.1286892566372339
+      },
+      "replay_max_abs_nm": 4.729372449219227e-11
+    },
+    {
+      "id": "Nakashima_et_al_S103200",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "1b8425388a71dea0787623e6cab451975790e3f6d6835296f39cb1aef0917d4d",
+      "samples": 9,
+      "compression_n": 0.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 25784.801175000008,
+      "measured_nm": 36894.44,
+      "bilinear": {
+        "peak_nm": 49256.848262241816,
+        "peak_bias": 0.3350751024339118,
+        "relative_l2": 0.25735304239346185
+      },
+      "compressed": {
+        "peak_nm": 49256.848262241816,
+        "peak_bias": 0.3350751024339118,
+        "relative_l2": 0.25735304239346185
+      },
+      "deteriorating": {
+        "peak_nm": 25786.86585582603,
+        "peak_bias": -0.3010636330074118,
+        "relative_l2": 0.4610241006181771
+      },
+      "combined": {
+        "peak_nm": 25786.86585582603,
+        "peak_bias": -0.3010636330074118,
+        "relative_l2": 0.4610241006181771
+      },
+      "replay_max_abs_nm": 4.729372449219227e-11
+    },
+    {
+      "id": "Nakashima_et_al_S103203",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "c0132cf1f8bba35f428e2e4ebeb5d0daa1c08363f04c24ad7f3815e23db82a99",
+      "samples": 9,
+      "compression_n": 205500.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 20386.767133074223,
+      "measured_nm": 34206.68,
+      "bilinear": {
+        "peak_nm": 41653.351058752596,
+        "peak_bias": 0.2176963990294467,
+        "relative_l2": 0.25221072500136316
+      },
+      "compressed": {
+        "peak_nm": 36363.27769766534,
+        "peak_bias": 0.06304609794535287,
+        "relative_l2": 0.17890607999195296
+      },
+      "deteriorating": {
+        "peak_nm": 25786.68242859441,
+        "peak_bias": -0.2461506808437881,
+        "relative_l2": 0.346466334727174
+      },
+      "combined": {
+        "peak_nm": 20716.84503422419,
+        "peak_bias": -0.3943625913352542,
+        "relative_l2": 0.40023194059209527
+      },
+      "replay_max_abs_nm": 4.3655745685100555e-11
+    },
+    {
+      "id": "Nakashima_et_al_S103206",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "9e9161e564a0252c67bb0243f70dae87380326392a177fe3bd2333e1a85c6135",
+      "samples": 6,
+      "compression_n": 411000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 11331.01903879137,
+      "measured_nm": 23698.68,
+      "bilinear": {
+        "peak_nm": 32880.77284646156,
+        "peak_bias": 0.3874516574957574,
+        "relative_l2": 0.6490525949676166
+      },
+      "compressed": {
+        "peak_nm": 18716.066352977105,
+        "peak_bias": -0.21024857279067422,
+        "relative_l2": 0.24460943722682874
+      },
+      "deteriorating": {
+        "peak_nm": 25786.8633774101,
+        "peak_bias": 0.08811391087647502,
+        "relative_l2": 0.5600863609031461
+      },
+      "combined": {
+        "peak_nm": 13456.051628057896,
+        "peak_bias": -0.4322024843553356,
+        "relative_l2": 0.36618649545137755
+      },
+      "replay_max_abs_nm": 4.3655745685100555e-11
+    },
+    {
+      "id": "Nakashima_et_al_S104402",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "e4d53745766a32f339d5fd9cf601dd18a16771c7be91fac5f68ee406451477a0",
+      "samples": 11,
+      "compression_n": 137000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 23220.73013674864,
+      "measured_nm": 33172.94,
+      "bilinear": {
+        "peak_nm": 40782.89244985503,
+        "peak_bias": 0.22940241202181744,
+        "relative_l2": 0.2045322152370469
+      },
+      "compressed": {
+        "peak_nm": 38270.1028323687,
+        "peak_bias": 0.15365423843556503,
+        "relative_l2": 0.17530906018812326
+      },
+      "deteriorating": {
+        "peak_nm": 25719.886223541962,
+        "peak_bias": -0.22467269335964912,
+        "relative_l2": 0.3774993857229353
+      },
+      "combined": {
+        "peak_nm": 23179.557333590525,
+        "peak_bias": -0.30125103974533085,
+        "relative_l2": 0.4128612555364223
+      },
+      "replay_max_abs_nm": 5.820766091346741e-11
+    },
+    {
+      "id": "Nakashima_et_al_S104404",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "16b7b4b0b622a6affff819d946c6dc2c9729b571277486bed64c2cb8fe48dca3",
+      "samples": 8,
+      "compression_n": 274000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 17446.623920101993,
+      "measured_nm": 31117.61,
+      "bilinear": {
+        "peak_nm": 33559.97131928657,
+        "peak_bias": 0.07848807537875069,
+        "relative_l2": 0.16377614365668922
+      },
+      "compressed": {
+        "peak_nm": 25388.557609486503,
+        "peak_bias": -0.1841096533607015,
+        "relative_l2": 0.18452753615256262
+      },
+      "deteriorating": {
+        "peak_nm": 25769.58602570112,
+        "peak_bias": -0.1718648692588821,
+        "relative_l2": 0.24896459959951536
+      },
+      "combined": {
+        "peak_nm": 17538.259761357847,
+        "peak_bias": -0.4363879564864446,
+        "relative_l2": 0.37497566174825625
+      },
+      "replay_max_abs_nm": 4.3655745685100555e-11
+    },
+    {
+      "id": "Nakashima_et_al_S104406",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "fd2da5d74cfcf4ba5e5e2fdf82346eb2628348e8d4b49fd5f45d24cd213302c7",
+      "samples": 6,
+      "compression_n": 411000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 11331.01903879137,
+      "measured_nm": 17296.23,
+      "bilinear": {
+        "peak_nm": 28430.638544147594,
+        "peak_bias": 0.6437477152042725,
+        "relative_l2": 0.6205538591784732
+      },
+      "compressed": {
+        "peak_nm": 14265.932050663141,
+        "peak_bias": -0.17519991057801954,
+        "relative_l2": 0.18987236863822965
+      },
+      "deteriorating": {
+        "peak_nm": 25709.262971396714,
+        "peak_bias": 0.4864084815822127,
+        "relative_l2": 0.5419702830082421
+      },
+      "combined": {
+        "peak_nm": 12245.335246155462,
+        "peak_bias": -0.2920228716803914,
+        "relative_l2": 0.24190179972806394
+      },
+      "replay_max_abs_nm": 1.6370904631912708e-11
+    },
+    {
+      "id": "Nakashima_et_al_S105602",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "39b22589fe54889e67daeb78b105c6cfcd0565107d6288ffffb5e321b2e49d02",
+      "samples": 9,
+      "compression_n": 137000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 23220.73013674864,
+      "measured_nm": 30719.86,
+      "bilinear": {
+        "peak_nm": 34663.83959204436,
+        "peak_bias": 0.12838533743462244,
+        "relative_l2": 0.1349678649905781
+      },
+      "compressed": {
+        "peak_nm": 32151.049974558024,
+        "peak_bias": 0.04658842763469706,
+        "relative_l2": 0.11534281569331703
+      },
+      "deteriorating": {
+        "peak_nm": 25758.557274178274,
+        "peak_bias": -0.16150147578217233,
+        "relative_l2": 0.24690086972546943
+      },
+      "combined": {
+        "peak_nm": 23182.238803201875,
+        "peak_bias": -0.2453663915394837,
+        "relative_l2": 0.29272586223286434
+      },
+      "replay_max_abs_nm": 2.9103830456733704e-11
+    },
+    {
+      "id": "Nakashima_et_al_S105604",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "f8884f2805265f6a84356ee023c87753b1fa3d45083db26cf3af30ae5035b17e",
+      "samples": 5,
+      "compression_n": 274000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 17446.623920101993,
+      "measured_nm": 24320.7,
+      "bilinear": {
+        "peak_nm": 29576.02808951525,
+        "peak_bias": 0.21608457361487332,
+        "relative_l2": 0.21424643517691302
+      },
+      "compressed": {
+        "peak_nm": 21404.614379715185,
+        "peak_bias": -0.11990138525144489,
+        "relative_l2": 0.12895535813753647
+      },
+      "deteriorating": {
+        "peak_nm": 25690.235399381425,
+        "peak_bias": 0.05631151238991583,
+        "relative_l2": 0.1442336520683921
+      },
+      "combined": {
+        "peak_nm": 17445.798417843613,
+        "peak_bias": -0.2826769616892766,
+        "relative_l2": 0.24080093051441614
+      },
+      "replay_max_abs_nm": 1.8189894035458565e-11
+    },
+    {
+      "id": "Nakashima_et_al_S105606",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "5cb107c7fdc75e5587107ffccd8d3ad356fb79340168b683fb9021f95572c41c",
+      "samples": 6,
+      "compression_n": 205500.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 20386.767133074223,
+      "measured_nm": 12197.84,
+      "bilinear": {
+        "peak_nm": 26554.545363267862,
+        "peak_bias": 1.1769875128111091,
+        "relative_l2": 0.9675175589741731
+      },
+      "compressed": {
+        "peak_nm": 21264.4720021806,
+        "peak_bias": 0.7432981578853797,
+        "relative_l2": 0.6801444613083315
+      },
+      "deteriorating": {
+        "peak_nm": 25617.836910915965,
+        "peak_bias": 1.100194535337073,
+        "relative_l2": 0.919204161183994
+      },
+      "combined": {
+        "peak_nm": 20290.470178149,
+        "peak_bias": 0.663447805361359,
+        "relative_l2": 0.6377086818620566
+      },
+      "replay_max_abs_nm": 7.275957614183426e-12
+    },
+    {
+      "id": "Nakashima_et_al_S106802",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "f6c56184dfaa48a6a5e62341e5ecf9332f6ba815df80cb562fd06da7e6cab0fe",
+      "samples": 15,
+      "compression_n": 137000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 23220.73013674864,
+      "measured_nm": 26506.6109,
+      "bilinear": {
+        "peak_nm": 31146.732313905537,
+        "peak_bias": 0.17505525060940696,
+        "relative_l2": 0.15883026217438057
+      },
+      "compressed": {
+        "peak_nm": 28633.942696419203,
+        "peak_bias": 0.08025665010305794,
+        "relative_l2": 0.08139659650302589
+      },
+      "deteriorating": {
+        "peak_nm": 25762.050248505933,
+        "peak_bias": -0.028089620898840262,
+        "relative_l2": 0.1534644954644135
+      },
+      "combined": {
+        "peak_nm": 23169.737065330715,
+        "peak_bias": -0.12588836223756106,
+        "relative_l2": 0.19997185463067718
+      },
+      "replay_max_abs_nm": 2.546585164964199e-11
+    },
+    {
+      "id": "Nakashima_et_al_S106804",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "11cad9b9b92bd4797ff7cc4e094f3b0b23ab27c95c9ac7b1d6f22ab61d0d4c98",
+      "samples": 12,
+      "compression_n": 274000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 17446.623920101993,
+      "measured_nm": 24640.6165,
+      "bilinear": {
+        "peak_nm": 28118.122450508446,
+        "peak_bias": 0.14112901560350344,
+        "relative_l2": 0.2228693550804433
+      },
+      "compressed": {
+        "peak_nm": 19946.70874070838,
+        "peak_bias": -0.19049473698402064,
+        "relative_l2": 0.16192398063732238
+      },
+      "deteriorating": {
+        "peak_nm": 25714.32812873225,
+        "peak_bias": 0.043574868702341396,
+        "relative_l2": 0.18236662944133258
+      },
+      "combined": {
+        "peak_nm": 17442.259398952643,
+        "peak_bias": -0.292133806840724,
+        "relative_l2": 0.2437571311654343
+      },
+      "replay_max_abs_nm": 2.1827872842550278e-11
+    },
+    {
+      "id": "Nakashima_et_al_S106806",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "d081e72aee57dfdd2b30de36329a6fd9eaa46999bed041e1a3378a28266eafae",
+      "samples": 12,
+      "compression_n": 411000.0,
+      "pure_nm": 25784.801175000008,
+      "loaded_nm": 11331.01903879137,
+      "measured_nm": 16278.309000000001,
+      "bilinear": {
+        "peak_nm": 26560.920553964108,
+        "peak_bias": 0.631675658323239,
+        "relative_l2": 0.5496092790492128
+      },
+      "compressed": {
+        "peak_nm": 12396.214060479657,
+        "peak_bias": -0.238482691262363,
+        "relative_l2": 0.22519439641766834
+      },
+      "deteriorating": {
+        "peak_nm": 25714.808182897123,
+        "peak_bias": 0.5796977550246234,
+        "relative_l2": 0.5082581375605115
+      },
+      "combined": {
+        "peak_nm": 11463.200410474035,
+        "peak_bias": -0.2957990654634929,
+        "relative_l2": 0.25586493283125605
+      },
+      "replay_max_abs_nm": 1.4551915228366852e-11
+    },
+    {
+      "id": "Nakashima_et_al_S123200",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "0093c91f2e46a0c9d3907752de70a7d1eba8990418688f266c67a108e7a48c1b",
+      "samples": 11,
+      "compression_n": 0.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 45519.284257999985,
+      "measured_nm": 58451.13,
+      "bilinear": {
+        "peak_nm": 86611.63540216757,
+        "peak_bias": 0.4817786311773198,
+        "relative_l2": 0.2804169805601498
+      },
+      "compressed": {
+        "peak_nm": 86611.63540216757,
+        "peak_bias": 0.4817786311773198,
+        "relative_l2": 0.2804169805601498
+      },
+      "deteriorating": {
+        "peak_nm": 45520.340317658105,
+        "peak_bias": -0.22122394695092962,
+        "relative_l2": 0.3820303645558609
+      },
+      "combined": {
+        "peak_nm": 45520.340317658105,
+        "peak_bias": -0.22122394695092962,
+        "relative_l2": 0.3820303645558609
+      },
+      "replay_max_abs_nm": 9.458744898438454e-11
+    },
+    {
+      "id": "Nakashima_et_al_S123203",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "ff66417734fccb18db95a9a278a353f6478597cc1d0b1d2a9cd34ba3335507f6",
+      "samples": 11,
+      "compression_n": 279000.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 36433.01558752093,
+      "measured_nm": 54494.97,
+      "bilinear": {
+        "peak_nm": 71424.4598590004,
+        "peak_bias": 0.31066151351217197,
+        "relative_l2": 0.31254570105806295
+      },
+      "compressed": {
+        "peak_nm": 62519.916561930935,
+        "peak_bias": 0.14726031708854848,
+        "relative_l2": 0.20743597337460742
+      },
+      "deteriorating": {
+        "peak_nm": 45521.03980118349,
+        "peak_bias": -0.16467446809891828,
+        "relative_l2": 0.23163800967783432
+      },
+      "combined": {
+        "peak_nm": 36853.29820388924,
+        "peak_bias": -0.32373027815430977,
+        "relative_l2": 0.29210466617417546
+      },
+      "replay_max_abs_nm": 1.673470251262188e-10
+    },
+    {
+      "id": "Nakashima_et_al_S123206",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "cfbcf718bfa944f9b260903aa38e669d91a39130496655af73f9cd00d66ecf63",
+      "samples": 9,
+      "compression_n": 558000.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 20793.251586989387,
+      "measured_nm": 35637.02,
+      "bilinear": {
+        "peak_nm": 56325.566955100556,
+        "peak_bias": 0.5805352679629374,
+        "relative_l2": 0.6704718476631121
+      },
+      "compressed": {
+        "peak_nm": 32094.054937510155,
+        "peak_bias": -0.09941810685881824,
+        "relative_l2": 0.1741122749766595
+      },
+      "deteriorating": {
+        "peak_nm": 45521.025013209364,
+        "peak_bias": 0.2773521751596897,
+        "relative_l2": 0.5439679744379529
+      },
+      "combined": {
+        "peak_nm": 24225.574402606926,
+        "peak_bias": -0.3202132388564777,
+        "relative_l2": 0.2772396420431703
+      },
+      "replay_max_abs_nm": 6.548361852765083e-11
+    },
+    {
+      "id": "Nakashima_et_al_S124402",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "269c8813639ac7cff2ec18756cd798505959817aef334a93287c3d6b2f2405a1",
+      "samples": 11,
+      "compression_n": 186000.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 41293.663777249545,
+      "measured_nm": 56664.4,
+      "bilinear": {
+        "peak_nm": 69351.64261527345,
+        "peak_bias": 0.2239014727990316,
+        "relative_l2": 0.21556620023818832
+      },
+      "compressed": {
+        "peak_nm": 65210.53454413802,
+        "peak_bias": 0.1508201718210731,
+        "relative_l2": 0.1847857304578227
+      },
+      "deteriorating": {
+        "peak_nm": 45491.46666440701,
+        "peak_bias": -0.19717729889653812,
+        "relative_l2": 0.2786951376268193
+      },
+      "combined": {
+        "peak_nm": 41266.57378471065,
+        "peak_bias": -0.271737214464273,
+        "relative_l2": 0.3175575904114496
+      },
+      "replay_max_abs_nm": 1.5279510989785194e-10
+    },
+    {
+      "id": "Nakashima_et_al_S124404",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "f32b7db1618c9c6bc8d7eed8728aa3b32b54a22bb3c07c1144451bb1b6871630",
+      "samples": 9,
+      "compression_n": 372000.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 31334.69779775351,
+      "measured_nm": 42661.53,
+      "bilinear": {
+        "peak_nm": 56338.169989274305,
+        "peak_bias": 0.3205848451584907,
+        "relative_l2": 0.3352105000824875
+      },
+      "compressed": {
+        "peak_nm": 42437.27525823274,
+        "peak_bias": -0.005256603355933587,
+        "relative_l2": 0.07465331894445006
+      },
+      "deteriorating": {
+        "peak_nm": 45492.59226046405,
+        "peak_bias": 0.0663610109732129,
+        "relative_l2": 0.21159211701465075
+      },
+      "combined": {
+        "peak_nm": 31494.10164837343,
+        "peak_bias": -0.2617681164183884,
+        "relative_l2": 0.23121057722993243
+      },
+      "replay_max_abs_nm": 4.3655745685100555e-11
+    },
+    {
+      "id": "Nakashima_et_al_S124406",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "21c58e895435b0bf9791d39715fcfd22e2243d82a59ced62c9d7a5a85e0dc9bd",
+      "samples": 7,
+      "compression_n": 558000.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 20793.251586989387,
+      "measured_nm": 22829.64,
+      "bilinear": {
+        "peak_nm": 48927.31221039475,
+        "peak_bias": 1.1431486528212775,
+        "relative_l2": 1.0015621794001137
+      },
+      "compressed": {
+        "peak_nm": 24695.800192804352,
+        "peak_bias": 0.08174286553814913,
+        "relative_l2": 0.10427632691365356
+      },
+      "deteriorating": {
+        "peak_nm": 45123.31647006006,
+        "peak_bias": 0.9765233472827457,
+        "relative_l2": 0.9059708206842075
+      },
+      "combined": {
+        "peak_nm": 22049.172148057878,
+        "peak_bias": -0.03418660355319314,
+        "relative_l2": 0.09316375706002966
+      },
+      "replay_max_abs_nm": 2.1827872842550278e-11
+    },
+    {
+      "id": "Nakashima_et_al_S125602",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "2bfc75c86b94df475090d0666d93b8d4466a7e4883eec24e6ab6de03151de7ef",
+      "samples": 9,
+      "compression_n": 186000.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 41293.663777249545,
+      "measured_nm": 53552.28,
+      "bilinear": {
+        "peak_nm": 62293.66019356466,
+        "peak_bias": 0.16323077548826426,
+        "relative_l2": 0.12322871032521644
+      },
+      "compressed": {
+        "peak_nm": 58152.55212242923,
+        "peak_bias": 0.08590245125752327,
+        "relative_l2": 0.08971014878466331
+      },
+      "deteriorating": {
+        "peak_nm": 45374.07190927438,
+        "peak_bias": -0.15271447062059018,
+        "relative_l2": 0.26621082498760434
+      },
+      "combined": {
+        "peak_nm": 41151.96258920233,
+        "peak_bias": -0.23155535881567824,
+        "relative_l2": 0.30782433235514356
+      },
+      "replay_max_abs_nm": 9.458744898438454e-11
+    },
+    {
+      "id": "Nakashima_et_al_S125604",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "c6beedd8ce9aa0febdf018d581df6d9ae87a030056a9cd4e2d1ffa9fe08d659e",
+      "samples": 6,
+      "compression_n": 372000.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 31334.69779775351,
+      "measured_nm": 39499.64,
+      "bilinear": {
+        "peak_nm": 51801.485189125,
+        "peak_bias": 0.31144195717036927,
+        "relative_l2": 0.3129198734226403
+      },
+      "compressed": {
+        "peak_nm": 37900.59045808343,
+        "peak_bias": -0.040482635839632186,
+        "relative_l2": 0.04872140776315561
+      },
+      "deteriorating": {
+        "peak_nm": 45426.0789016169,
+        "peak_bias": 0.15003779532210682,
+        "relative_l2": 0.1953175820579364
+      },
+      "combined": {
+        "peak_nm": 31302.835066879255,
+        "peak_bias": -0.2075159402242842,
+        "relative_l2": 0.18487720164279794
+      },
+      "replay_max_abs_nm": 1.4551915228366852e-11
+    },
+    {
+      "id": "Nakashima_et_al_S125606",
+      "program": "Nakashima et. al",
+      "protocol": "Monotonic",
+      "sha256": "ccd8ec203e09435da91724c881a9c289db950792399b69f79c986f8dfbbf833c",
+      "samples": 7,
+      "compression_n": 558000.0,
+      "pure_nm": 45519.284257999985,
+      "loaded_nm": 20793.251586989387,
+      "measured_nm": 23200.81,
+      "bilinear": {
+        "peak_nm": 47425.36055002657,
+        "peak_bias": 1.0441252072676157,
+        "relative_l2": 0.9613031741765675
+      },
+      "compressed": {
+        "peak_nm": 23193.848532436168,
+        "peak_bias": -0.0003000527810810283,
+        "relative_l2": 0.04804516190149899
+      },
+      "deteriorating": {
+        "peak_nm": 45480.78111144228,
+        "peak_bias": 0.9603100543232015,
+        "relative_l2": 0.9013113949205876
+      },
+      "combined": {
+        "peak_nm": 21320.407664700666,
+        "peak_bias": -0.08104899506954,
+        "relative_l2": 0.06629166909186596
+      },
+      "replay_max_abs_nm": 2.1827872842550278e-11
+    },
+    {
+      "id": "Newell_Uang_W14x132-35",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "4af24c747b3d47db1138d1fe6d9c63abb91236864accace4573d714323ccaa62",
+      "samples": 7072,
+      "compression_n": 3020000.0,
+      "pure_nm": 1768696.3725800007,
+      "loaded_nm": 1445433.519054491,
+      "measured_nm": 2295923.0,
+      "bilinear": {
+        "peak_nm": 1874431.6856900004,
+        "peak_bias": -0.1835825131374178,
+        "relative_l2": 0.23679697954251122
+      },
+      "compressed": {
+        "peak_nm": 1557634.0892350012,
+        "peak_bias": -0.3215651878416649,
+        "relative_l2": 0.28233517931189683
+      },
+      "deteriorating": {
+        "peak_nm": 1768695.9243714863,
+        "peak_bias": -0.2296362184744496,
+        "relative_l2": 0.5329652139415081
+      },
+      "combined": {
+        "peak_nm": 1445364.1309930647,
+        "peak_bias": -0.3704648932071918,
+        "relative_l2": 0.6233274088893914
+      },
+      "replay_max_abs_nm": 1.979060471057892e-09
+    },
+    {
+      "id": "Newell_Uang_W14x132-55",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "87edfe2d888e5862d15335528b4ad79e689540a129c152d1a2ec433bce5e9dd0",
+      "samples": 14227,
+      "compression_n": 4746000.0,
+      "pure_nm": 1768696.3725800007,
+      "loaded_nm": 1159682.9406311708,
+      "measured_nm": 2445143.0,
+      "bilinear": {
+        "peak_nm": 1898106.8622168219,
+        "peak_bias": -0.22372357681459865,
+        "relative_l2": 0.45209246630804467
+      },
+      "compressed": {
+        "peak_nm": 1301273.6989069679,
+        "peak_bias": -0.46781284411301594,
+        "relative_l2": 0.441136894191668
+      },
+      "deteriorating": {
+        "peak_nm": 1768490.9918706962,
+        "peak_bias": -0.27673310237041504,
+        "relative_l2": 0.595416687768393
+      },
+      "combined": {
+        "peak_nm": 1159682.732825252,
+        "peak_bias": -0.5257198728969013,
+        "relative_l2": 0.7011186544872682
+      },
+      "replay_max_abs_nm": 2.0954757928848267e-09
+    },
+    {
+      "id": "Newell_Uang_W14x132-75",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "50737d011210537b82d3029178e5c8906beed7bd05c9f2b1c106bf4b5b92cf3f",
+      "samples": 20371,
+      "compression_n": 6472000.0,
+      "pure_nm": 1768696.3725800007,
+      "loaded_nm": 865507.4688242913,
+      "measured_nm": 2284667.0,
+      "bilinear": {
+        "peak_nm": 1968777.0949604139,
+        "peak_bias": -0.13826518483419514,
+        "relative_l2": 0.47438492124988707
+      },
+      "compressed": {
+        "peak_nm": 1083651.9692798175,
+        "peak_bias": -0.5256849382077049,
+        "relative_l2": 0.5326238827537538
+      },
+      "deteriorating": {
+        "peak_nm": 1768629.5302733923,
+        "peak_bias": -0.2258698837627574,
+        "relative_l2": 0.6720767411725816
+      },
+      "combined": {
+        "peak_nm": 865631.5178074739,
+        "peak_bias": -0.6211126094929922,
+        "relative_l2": 0.8172320475527522
+      },
+      "replay_max_abs_nm": 3.259629011154175e-09
+    },
+    {
+      "id": "Newell_Uang_W14x176-35",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "4b2b732c269cab3e5518af01156afcfa23e760b2d9a9b2abbbbf26ef8913fcb2",
+      "samples": 11806,
+      "compression_n": 4034000.0,
+      "pure_nm": 2137680.6190980007,
+      "loaded_nm": 1707099.5155931967,
+      "measured_nm": 3061713.0,
+      "bilinear": {
+        "peak_nm": 2419422.146769081,
+        "peak_bias": -0.20978153511805953,
+        "relative_l2": 0.2546071908226229
+      },
+      "compressed": {
+        "peak_nm": 1997452.6653343718,
+        "peak_bias": -0.3476029055191091,
+        "relative_l2": 0.3579969858012245
+      },
+      "deteriorating": {
+        "peak_nm": 2137665.4497438297,
+        "peak_bias": -0.30180737066347185,
+        "relative_l2": 0.7037820239152065
+      },
+      "combined": {
+        "peak_nm": 1707043.055988256,
+        "peak_bias": -0.4424549080896034,
+        "relative_l2": 0.7651570509866141
+      },
+      "replay_max_abs_nm": 3.958120942115784e-09
+    },
+    {
+      "id": "Newell_Uang_W14x176-55",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "94cf1fffc39c934d666fa5e0e75e84cb58a385a51878990e1b72954bb1222fc2",
+      "samples": 18969,
+      "compression_n": 6338000.0,
+      "pure_nm": 2137680.6190980007,
+      "loaded_nm": 1321709.2051791125,
+      "measured_nm": 2905448.0,
+      "bilinear": {
+        "peak_nm": 2419492.1414067107,
+        "peak_bias": -0.16725677368629188,
+        "relative_l2": 0.26610919507719094
+      },
+      "compressed": {
+        "peak_nm": 1619840.1557661996,
+        "peak_bias": -0.44248179428225887,
+        "relative_l2": 0.4487025182092443
+      },
+      "deteriorating": {
+        "peak_nm": 2137406.1125023733,
+        "peak_bias": -0.26434542538624917,
+        "relative_l2": 0.6808703917957036
+      },
+      "combined": {
+        "peak_nm": 1322274.7368090847,
+        "peak_bias": -0.5448981579401577,
+        "relative_l2": 0.796947993389762
+      },
+      "replay_max_abs_nm": 4.889443516731262e-09
+    },
+    {
+      "id": "Newell_Uang_W14x176-75",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "e05acb989108ece6d8cec82104884f427dbd0a8947747ea0c32cf1d0282740b5",
+      "samples": 23338,
+      "compression_n": 8642000.0,
+      "pure_nm": 2137680.6190980007,
+      "loaded_nm": 920094.1377505412,
+      "measured_nm": 2849144.0,
+      "bilinear": {
+        "peak_nm": 2419744.8998203753,
+        "peak_bias": -0.15071161730668048,
+        "relative_l2": 0.40178510256733113
+      },
+      "compressed": {
+        "peak_nm": 1226510.1480998634,
+        "peak_bias": -0.56951626590307,
+        "relative_l2": 0.5939347234242536
+      },
+      "deteriorating": {
+        "peak_nm": 2137645.51578188,
+        "peak_bias": -0.249723595654737,
+        "relative_l2": 0.6974136054326812
+      },
+      "combined": {
+        "peak_nm": 922529.887284705,
+        "peak_bias": -0.6762080515113644,
+        "relative_l2": 0.8518828993584369
+      },
+      "replay_max_abs_nm": 3.6088749766349792e-09
+    },
+    {
+      "id": "Newell_Uang_W14x233-35",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "127ef09496761c2d2d82b9a55dd8721ac5340816df88aaba0fb540e40fe26e19",
+      "samples": 14054,
+      "compression_n": 5333000.0,
+      "pure_nm": 2986456.380296001,
+      "loaded_nm": 2415901.223585415,
+      "measured_nm": 4016113.0,
+      "bilinear": {
+        "peak_nm": 3286797.2915804395,
+        "peak_bias": -0.18159740734873753,
+        "relative_l2": 0.2780443425807744
+      },
+      "compressed": {
+        "peak_nm": 2727653.2380040647,
+        "peak_bias": -0.3208225869132505,
+        "relative_l2": 0.33177024573982367
+      },
+      "deteriorating": {
+        "peak_nm": 2986306.705393702,
+        "peak_bias": -0.25641865520375007,
+        "relative_l2": 0.6484759169037773
+      },
+      "combined": {
+        "peak_nm": 2415893.1110596354,
+        "peak_bias": -0.3984499163595159,
+        "relative_l2": 0.7132357980659794
+      },
+      "replay_max_abs_nm": 4.423782229423523e-09
+    },
+    {
+      "id": "Newell_Uang_W14x233-55",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "79f5cde8c7643ceec191fc45590307c44f60d9eac3c8525bc8434fd1b236499c",
+      "samples": 23058,
+      "compression_n": 8380000.0,
+      "pure_nm": 2986456.380296001,
+      "loaded_nm": 1899655.925423564,
+      "measured_nm": 4176589.0,
+      "bilinear": {
+        "peak_nm": 3331700.396826526,
+        "peak_bias": -0.20229153578996495,
+        "relative_l2": 0.2904697898143676
+      },
+      "compressed": {
+        "peak_nm": 2266635.951051539,
+        "peak_bias": -0.45729973644724464,
+        "relative_l2": 0.4362334798757661
+      },
+      "deteriorating": {
+        "peak_nm": 2986433.1952278763,
+        "peak_bias": -0.2849588036486529,
+        "relative_l2": 0.6809331026815658
+      },
+      "combined": {
+        "peak_nm": 1900081.5487587706,
+        "peak_bias": -0.5450637951786086,
+        "relative_l2": 0.7879344434794591
+      },
+      "replay_max_abs_nm": 4.423782229423523e-09
+    },
+    {
+      "id": "Newell_Uang_W14x370-35",
+      "program": "Newell and Uang",
+      "protocol": "Symmetric",
+      "sha256": "6c2669cbce2300004e311f3e1204be60c101915c70b53debdfe5056b0b5a009f",
+      "samples": 15364,
+      "compression_n": 8487000.0,
+      "pure_nm": 4951698.878177999,
+      "loaded_nm": 3987168.390223181,
+      "measured_nm": 4705875.0,
+      "bilinear": {
+        "peak_nm": 5091140.759909244,
+        "peak_bias": 0.08186910190118613,
+        "relative_l2": 0.5602593120895633
+      },
+      "compressed": {
+        "peak_nm": 4145900.88171352,
+        "peak_bias": -0.11899468606507402,
+        "relative_l2": 0.5653026924637382
+      },
+      "deteriorating": {
+        "peak_nm": 4951416.37181783,
+        "peak_bias": 0.052177623038824894,
+        "relative_l2": 0.4789850270671402
+      },
+      "combined": {
+        "peak_nm": 3987156.820328358,
+        "peak_bias": -0.15272785181749238,
+        "relative_l2": 0.4725418450323198
+      },
+      "replay_max_abs_nm": 4.6566128730773926e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_1H",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "0037e49a6fd14573d2259eaf16aec8e10370b415ddf43b51baae9625c1028f69",
+      "samples": 145,
+      "compression_n": 6209408.0,
+      "pure_nm": 3076044.894799998,
+      "loaded_nm": 1922890.9441593736,
+      "measured_nm": 2720202.42,
+      "bilinear": {
+        "peak_nm": 3181653.1080131396,
+        "peak_bias": 0.1696383639027641,
+        "relative_l2": 0.3356579814977267
+      },
+      "compressed": {
+        "peak_nm": 2051562.2363853243,
+        "peak_bias": -0.24580530430330094,
+        "relative_l2": 0.30051422935556993
+      },
+      "deteriorating": {
+        "peak_nm": 3076132.934999427,
+        "peak_bias": 0.13084706946162727,
+        "relative_l2": 0.20761074161143256
+      },
+      "combined": {
+        "peak_nm": 1925762.883245424,
+        "peak_bias": -0.2920516248767163,
+        "relative_l2": 0.5491039466660496
+      },
+      "replay_max_abs_nm": 5.122274160385132e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_1L",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "3d6cec51281c6da63309deb9e6f6358ecdf8a7ea0a331297344054de80002a11",
+      "samples": 294,
+      "compression_n": 2068320.0,
+      "pure_nm": 3076044.894799998,
+      "loaded_nm": 2937101.771159241,
+      "measured_nm": 4282886.39,
+      "bilinear": {
+        "peak_nm": 3600816.435867449,
+        "peak_bias": -0.15925473898282672,
+        "relative_l2": 0.45323231400632175
+      },
+      "compressed": {
+        "peak_nm": 3464652.174699507,
+        "peak_bias": -0.1910473780511588,
+        "relative_l2": 0.44934301436435664
+      },
+      "deteriorating": {
+        "peak_nm": 3076296.8720150557,
+        "peak_bias": -0.28172344725327725,
+        "relative_l2": 0.6934735654899488
+      },
+      "combined": {
+        "peak_nm": 2937155.627543031,
+        "peak_bias": -0.31421117440777335,
+        "relative_l2": 0.708970762404671
+      },
+      "replay_max_abs_nm": 5.587935447692871e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_1M",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "601614352c3eec671f95c7a50b068c7573f820cf66673fbfab1e29acb260a907",
+      "samples": 200,
+      "compression_n": 4141088.0,
+      "pure_nm": 3076044.894799998,
+      "loaded_nm": 2519076.5479854005,
+      "measured_nm": 3497613.0,
+      "bilinear": {
+        "peak_nm": 3350420.7068142826,
+        "peak_bias": -0.04208364195401759,
+        "relative_l2": 0.41545291695055914
+      },
+      "compressed": {
+        "peak_nm": 2804591.726935977,
+        "peak_bias": -0.198141210323733,
+        "relative_l2": 0.39827889909330033
+      },
+      "deteriorating": {
+        "peak_nm": 3076071.5182455173,
+        "peak_bias": -0.12052261978511714,
+        "relative_l2": 0.4767261649493601
+      },
+      "combined": {
+        "peak_nm": 2521490.376117326,
+        "peak_bias": -0.2790825125257351,
+        "relative_l2": 0.6063793625953016
+      },
+      "replay_max_abs_nm": 5.587935447692871e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_2H",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "0967b532a2a161e6e63bda27cb4efb7cdf5e2eff3ee50128cc3a6f16b0629dae",
+      "samples": 86,
+      "compression_n": 4626149.0,
+      "pure_nm": 2157159.915567997,
+      "loaded_nm": 1311091.0477466383,
+      "measured_nm": 1506421.0,
+      "bilinear": {
+        "peak_nm": 2207803.749796439,
+        "peak_bias": 0.4655954409799379,
+        "relative_l2": 0.869878962112754
+      },
+      "compressed": {
+        "peak_nm": 1378656.259331506,
+        "peak_bias": -0.08481343573177358,
+        "relative_l2": 0.4021671118413304
+      },
+      "deteriorating": {
+        "peak_nm": 2157318.173767012,
+        "peak_bias": 0.43208185080200834,
+        "relative_l2": 0.782676743957783
+      },
+      "combined": {
+        "peak_nm": 1313095.8497023638,
+        "peak_bias": -0.128334078121346,
+        "relative_l2": 0.18858509529398756
+      },
+      "replay_max_abs_nm": 5.3551048040390015e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_2HR",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "a1466f287455dfef0fcf34a92d003ea15e75f48ef18ba19aca48a3cab77bca40",
+      "samples": 86,
+      "compression_n": 4626149.0,
+      "pure_nm": 2157159.915567997,
+      "loaded_nm": 1311091.0477466383,
+      "measured_nm": 1506421.0,
+      "bilinear": {
+        "peak_nm": 2207803.749796439,
+        "peak_bias": 0.4655954409799379,
+        "relative_l2": 0.869925486666255
+      },
+      "compressed": {
+        "peak_nm": 1378656.259331506,
+        "peak_bias": -0.08481343573177358,
+        "relative_l2": 0.4022862402621988
+      },
+      "deteriorating": {
+        "peak_nm": 2157318.173767012,
+        "peak_bias": 0.43208185080200834,
+        "relative_l2": 0.7827307555356151
+      },
+      "combined": {
+        "peak_nm": 1313095.8497023638,
+        "peak_bias": -0.128334078121346,
+        "relative_l2": 0.1888473699540232
+      },
+      "replay_max_abs_nm": 5.3551048040390015e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_2L",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "6a9ea42252fe36f158783501299a7f6055a25115ae8965fbd6b1112bc6ee1d28",
+      "samples": 168,
+      "compression_n": 1543532.0,
+      "pure_nm": 2157159.915567997,
+      "loaded_nm": 2055911.7414407106,
+      "measured_nm": 2434118.0,
+      "bilinear": {
+        "peak_nm": 2361994.0352112902,
+        "peak_bias": -0.02963043073043692,
+        "relative_l2": 0.5056524229782283
+      },
+      "compressed": {
+        "peak_nm": 2262770.8245665496,
+        "peak_bias": -0.07039394780099006,
+        "relative_l2": 0.4878195341273367
+      },
+      "deteriorating": {
+        "peak_nm": 2157398.2725671367,
+        "peak_bias": -0.1136837768065736,
+        "relative_l2": 0.5462839739972267
+      },
+      "combined": {
+        "peak_nm": 2056534.407909773,
+        "peak_bias": -0.15512131790251205,
+        "relative_l2": 0.5652195089556799
+      },
+      "replay_max_abs_nm": 6.28642737865448e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_2LP",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "29534f7e44fa5bd9a4c2a7e5e92f8ca2bcb0b639085520a32e8605cad8e410d1",
+      "samples": 134,
+      "compression_n": 1543532.0,
+      "pure_nm": 2157159.915567997,
+      "loaded_nm": 2055911.7414407106,
+      "measured_nm": 2507181.0,
+      "bilinear": {
+        "peak_nm": 2356628.2861967687,
+        "peak_bias": -0.06004860191714567,
+        "relative_l2": 0.6446470482669281
+      },
+      "compressed": {
+        "peak_nm": 2257405.075552028,
+        "peak_bias": -0.09962420920068071,
+        "relative_l2": 0.6128120675362945
+      },
+      "deteriorating": {
+        "peak_nm": 2159112.7332622595,
+        "peak_bias": -0.13882853560941177,
+        "relative_l2": 0.4481715612750348
+      },
+      "combined": {
+        "peak_nm": 2061799.7076026844,
+        "peak_bias": -0.1776422573389459,
+        "relative_l2": 0.4681994394998807
+      },
+      "replay_max_abs_nm": 5.3551048040390015e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_2M",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "d1fd4b67096882f4b658ed11d64b1ee2a2f8ff221350dd792391585c43dcd723",
+      "samples": 148,
+      "compression_n": 3082616.0,
+      "pure_nm": 2157159.915567997,
+      "loaded_nm": 1753333.4467327488,
+      "measured_nm": 1966490.2,
+      "bilinear": {
+        "peak_nm": 2293992.640220109,
+        "peak_bias": 0.1665416080996025,
+        "relative_l2": 0.5136154364228525
+      },
+      "compressed": {
+        "peak_nm": 1898242.7007615652,
+        "peak_bias": -0.03470523231615119,
+        "relative_l2": 0.3610102688212758
+      },
+      "deteriorating": {
+        "peak_nm": 2157305.1891509793,
+        "peak_bias": 0.09703327743559531,
+        "relative_l2": 0.22682003285817476
+      },
+      "combined": {
+        "peak_nm": 1755774.2109019512,
+        "peak_bias": -0.10715333801208304,
+        "relative_l2": 0.3847961575707731
+      },
+      "replay_max_abs_nm": 6.752088665962219e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_2MR",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "5262a38a8a21c628333a037b956c5a0f0842c91a8da54a5b64d7131007922377",
+      "samples": 140,
+      "compression_n": 3082616.0,
+      "pure_nm": 2157159.915567997,
+      "loaded_nm": 1753333.4467327488,
+      "measured_nm": 1963799.7953,
+      "bilinear": {
+        "peak_nm": 2297756.4739339,
+        "peak_bias": 0.17005637714860988,
+        "relative_l2": 0.5556753877064627
+      },
+      "compressed": {
+        "peak_nm": 1902006.534475356,
+        "peak_bias": -0.031466171334030624,
+        "relative_l2": 0.40260525283323784
+      },
+      "deteriorating": {
+        "peak_nm": 2157362.957420756,
+        "peak_bias": 0.09856562903408705,
+        "relative_l2": 0.24763094956417211
+      },
+      "combined": {
+        "peak_nm": 1756006.348365429,
+        "peak_bias": -0.10581193023437885,
+        "relative_l2": 0.3641120529113363
+      },
+      "replay_max_abs_nm": 6.51925802230835e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_2Z",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "4a1b2531e21b8f6457b6f903f1b70e4faffb623c66225ac08e4e90ac2a94e6c1",
+      "samples": 226,
+      "compression_n": 0.0,
+      "pure_nm": 2157159.915567997,
+      "loaded_nm": 2157159.915567997,
+      "measured_nm": 3100440.21104,
+      "bilinear": {
+        "peak_nm": 2507942.310628311,
+        "peak_bias": -0.1911012179180014,
+        "relative_l2": 0.41201039567912473
+      },
+      "compressed": {
+        "peak_nm": 2507942.310628311,
+        "peak_bias": -0.1911012179180014,
+        "relative_l2": 0.41201039567912473
+      },
+      "deteriorating": {
+        "peak_nm": 2157357.756540718,
+        "peak_bias": -0.304176952402168,
+        "relative_l2": 0.639085705295239
+      },
+      "combined": {
+        "peak_nm": 2157357.756540718,
+        "peak_bias": -0.304176952402168,
+        "relative_l2": 0.639085705295239
+      },
+      "replay_max_abs_nm": 6.05359673500061e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_3H",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "11e7ad21919766a7ad23c5c9c7327e211aae272e02918ca488613fc45b0f99c1",
+      "samples": 74,
+      "compression_n": 3674230.0,
+      "pure_nm": 1725739.8324969988,
+      "loaded_nm": 1089566.0947094145,
+      "measured_nm": 1049791.0,
+      "bilinear": {
+        "peak_nm": 1739472.8015827488,
+        "peak_bias": 0.6569705794608154,
+        "relative_l2": 1.2147495915068338
+      },
+      "compressed": {
+        "peak_nm": 1116022.5385509161,
+        "peak_bias": 0.06309021371960344,
+        "relative_l2": 0.6389805815226227
+      },
+      "deteriorating": {
+        "peak_nm": 1725808.782022593,
+        "peak_bias": 0.6439546367063473,
+        "relative_l2": 1.1901937513159604
+      },
+      "combined": {
+        "peak_nm": 1094874.6291029472,
+        "peak_bias": 0.04294533778909049,
+        "relative_l2": 0.49873315993231526
+      },
+      "replay_max_abs_nm": 2.0954757928848267e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_3L",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "681e94e4210e884b85063519b4dcdab17fdf29baf62013efa42a438d3eadfcf7",
+      "samples": 225,
+      "compression_n": 1227709.0,
+      "pure_nm": 1725739.8324969988,
+      "loaded_nm": 1651748.1685132084,
+      "measured_nm": 1744442.44,
+      "bilinear": {
+        "peak_nm": 1885254.05131605,
+        "peak_bias": 0.08072012471563705,
+        "relative_l2": 0.6242541129712577
+      },
+      "compressed": {
+        "peak_nm": 1812742.2206119355,
+        "peak_bias": 0.039152785466475715,
+        "relative_l2": 0.5881417181103279
+      },
+      "deteriorating": {
+        "peak_nm": 1725887.7917666316,
+        "peak_bias": -0.01063643477589793,
+        "relative_l2": 0.3937540565932429
+      },
+      "combined": {
+        "peak_nm": 1652186.5618927327,
+        "peak_bias": -0.05288559598863418,
+        "relative_l2": 0.4269423008454212
+      },
+      "replay_max_abs_nm": 3.026798367500305e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_3M",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "6aadf1a519a95a8082de8aafffbe4f536a075dbda9bdb6d41b506862465c30df",
+      "samples": 170,
+      "compression_n": 2450969.0,
+      "pure_nm": 1725739.8324969988,
+      "loaded_nm": 1430844.7356445924,
+      "measured_nm": 1574760.5552,
+      "bilinear": {
+        "peak_nm": 1763277.3455671538,
+        "peak_bias": 0.11971139977100287,
+        "relative_l2": 0.7173298197820147
+      },
+      "compressed": {
+        "peak_nm": 1474280.1506517956,
+        "peak_bias": -0.06380678269874696,
+        "relative_l2": 0.5333007246227983
+      },
+      "deteriorating": {
+        "peak_nm": 1726101.2365973855,
+        "peak_bias": 0.09610393205344447,
+        "relative_l2": 0.5922232714980475
+      },
+      "combined": {
+        "peak_nm": 1432144.2605606674,
+        "peak_bias": -0.09056379661555591,
+        "relative_l2": 0.3380164020117157
+      },
+      "replay_max_abs_nm": 2.3283064365386963e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_4L",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "2348fffaf54a396108c4fd67f509f9cb1ae4a57f3831b1b7491589f7828993bb",
+      "samples": 228,
+      "compression_n": 987505.0,
+      "pure_nm": 1336579.8633599991,
+      "loaded_nm": 1285995.4601529755,
+      "measured_nm": 1461000.558,
+      "bilinear": {
+        "peak_nm": 1421180.35333298,
+        "peak_bias": -0.027255434263167455,
+        "relative_l2": 0.3602091360298503
+      },
+      "compressed": {
+        "peak_nm": 1371607.638190097,
+        "peak_bias": -0.06118609559757815,
+        "relative_l2": 0.3478330340756248
+      },
+      "deteriorating": {
+        "peak_nm": 1336649.3234529814,
+        "peak_bias": -0.08511374883884104,
+        "relative_l2": 0.3870270214861617
+      },
+      "combined": {
+        "peak_nm": 1286204.3297560206,
+        "peak_bias": -0.11964145207669341,
+        "relative_l2": 0.4223895752581157
+      },
+      "replay_max_abs_nm": 1.862645149230957e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_4LR",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "8b6057d7c443ae86f50f86e03138130c14276595814bda3c30ec0f7b4a60c3cf",
+      "samples": 188,
+      "compression_n": 987505.0,
+      "pure_nm": 1336579.8633599991,
+      "loaded_nm": 1285995.4601529755,
+      "measured_nm": 1454592.6375,
+      "bilinear": {
+        "peak_nm": 1422105.5354444694,
+        "peak_bias": -0.022334158181472663,
+        "relative_l2": 0.3114299777109166
+      },
+      "compressed": {
+        "peak_nm": 1372532.8203015863,
+        "peak_bias": -0.056414294341163074,
+        "relative_l2": 0.2955311708970409
+      },
+      "deteriorating": {
+        "peak_nm": 1336642.8710808188,
+        "peak_bias": -0.08108783406321973,
+        "relative_l2": 0.3652421688109689
+      },
+      "combined": {
+        "peak_nm": 1286191.806763388,
+        "peak_bias": -0.11577181569270245,
+        "relative_l2": 0.3985125577273262
+      },
+      "replay_max_abs_nm": 1.862645149230957e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_4M",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "56b24fe8cd887805d916090d8cb58a1f3c16f32202912e8b0f146ad0dcb74b5c",
+      "samples": 179,
+      "compression_n": 1979458.0,
+      "pure_nm": 1336579.8633599991,
+      "loaded_nm": 1133329.8387846283,
+      "measured_nm": 1118774.271,
+      "bilinear": {
+        "peak_nm": 1382660.3955978595,
+        "peak_bias": 0.23587074840574296,
+        "relative_l2": 0.7135596443156844
+      },
+      "compressed": {
+        "peak_nm": 1183475.371513996,
+        "peak_bias": 0.05783213128074882,
+        "relative_l2": 0.5541340401185688
+      },
+      "deteriorating": {
+        "peak_nm": 1336600.022522873,
+        "peak_bias": 0.1947003583914857,
+        "relative_l2": 0.4188930947026958
+      },
+      "combined": {
+        "peak_nm": 1134164.7760638294,
+        "peak_bias": 0.013756577589215446,
+        "relative_l2": 0.18547359143940592
+      },
+      "replay_max_abs_nm": 1.862645149230957e-09
+    },
+    {
+      "id": "Ozkula_Harris_Uang_5L",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "1cbe941d0d9a3e84d5c7e27f533610541e63d72992a8c6e7d6677b79ed81376b",
+      "samples": 136,
+      "compression_n": 649440.0,
+      "pure_nm": 834847.7183999997,
+      "loaded_nm": 809254.738205825,
+      "measured_nm": 800588.2144930001,
+      "bilinear": {
+        "peak_nm": 862291.26833721,
+        "peak_bias": 0.07707214861173717,
+        "relative_l2": 0.5153127473514653
+      },
+      "compressed": {
+        "peak_nm": 837210.1477469187,
+        "peak_bias": 0.045743782622519324,
+        "relative_l2": 0.4899235387377839
+      },
+      "deteriorating": {
+        "peak_nm": 834836.9341385509,
+        "peak_bias": 0.04277944519485599,
+        "relative_l2": 0.2832111540617197
+      },
+      "combined": {
+        "peak_nm": 809270.5626337994,
+        "peak_bias": 0.010844961221790905,
+        "relative_l2": 0.24908355142987204
+      },
+      "replay_max_abs_nm": 9.313225746154785e-10
+    },
+    {
+      "id": "Ozkula_Harris_Uang_5LM",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "60f4e055f2fabc39495a64bdc406dbc41aafce9e7dcf6cc24f1b762f4b77e0ca",
+      "samples": 110,
+      "compression_n": 974160.0,
+      "pure_nm": 834847.7183999997,
+      "loaded_nm": 777263.5129631064,
+      "measured_nm": 791792.546,
+      "bilinear": {
+        "peak_nm": 840737.9156660831,
+        "peak_bias": 0.061815901037900245,
+        "relative_l2": 0.3937679373647648
+      },
+      "compressed": {
+        "peak_nm": 784305.3943379278,
+        "peak_bias": -0.009455951183041544,
+        "relative_l2": 0.33986077456669483
+      },
+      "deteriorating": {
+        "peak_nm": 834846.1261107347,
+        "peak_bias": 0.05437482371895763,
+        "relative_l2": 0.3614453979962527
+      },
+      "combined": {
+        "peak_nm": 777329.1968824753,
+        "peak_bias": -0.01826658913447854,
+        "relative_l2": 0.2830883182060105
+      },
+      "replay_max_abs_nm": 9.313225746154785e-10
+    },
+    {
+      "id": "Ozkula_Harris_Uang_5M",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "1f41ecf2567241dab021d88fe4490ce10e4f760f63722a30a588ac8602eea42c",
+      "samples": 81,
+      "compression_n": 1298880.0,
+      "pure_nm": 834847.7183999997,
+      "loaded_nm": 732475.7976233006,
+      "measured_nm": 724848.6,
+      "bilinear": {
+        "peak_nm": 821680.1505120042,
+        "peak_bias": 0.13358865632354688,
+        "relative_l2": 0.32823973545584295
+      },
+      "compressed": {
+        "peak_nm": 734259.884681075,
+        "peak_bias": 0.012983793693020829,
+        "relative_l2": 0.27372997759365286
+      },
+      "deteriorating": {
+        "peak_nm": 821680.1505120042,
+        "peak_bias": 0.13358865632354688,
+        "relative_l2": 0.32823973545584295
+      },
+      "combined": {
+        "peak_nm": 732640.7191733455,
+        "peak_bias": 0.010749995479532481,
+        "relative_l2": 0.25629553571185193
+      },
+      "replay_max_abs_nm": 8.149072527885437e-10
+    },
+    {
+      "id": "Ozkula_Harris_Uang_8M",
+      "program": "Ozkula, Uang & Harris",
+      "protocol": "Symmetric",
+      "sha256": "38f7043189b1d88d81d4b64d54fdea6053bb2df83b97a6e05c4bf6363ca09f00",
+      "samples": 48,
+      "compression_n": 3082616.0,
+      "pure_nm": 2157159.915567997,
+      "loaded_nm": 1753333.4467327488,
+      "measured_nm": 2187554.74203,
+      "bilinear": {
+        "peak_nm": 2475064.6541408845,
+        "peak_bias": 0.13142981365763773,
+        "relative_l2": 0.7236634882183672
+      },
+      "compressed": {
+        "peak_nm": 2079314.7146823413,
+        "peak_bias": -0.04947991712756605,
+        "relative_l2": 0.5387677942457195
+      },
+      "deteriorating": {
+        "peak_nm": 2159122.658348017,
+        "peak_bias": -0.012997198714944425,
+        "relative_l2": 0.25016809739340007
+      },
+      "combined": {
+        "peak_nm": 1770042.8251607502,
+        "peak_bias": -0.19085781436573712,
+        "relative_l2": 0.298938175914018
+      },
+      "replay_max_abs_nm": 6.05359673500061e-09
+    },
+    {
+      "id": "Suzuki_and_Lignos_W-6-25-C1-C",
+      "program": "Suzuki & Lignos",
+      "protocol": "Collapse-Consistent",
+      "sha256": "31edbdfbca81bb34e9d7fe56aad5fd95a412a807e487f349a1cc01758e69da36",
+      "samples": 17473,
+      "compression_n": 1741000.0,
+      "pure_nm": 818059.648239,
+      "loaded_nm": 676331.2936814904,
+      "measured_nm": 979330.0,
+      "bilinear": {
+        "peak_nm": 1089722.085144822,
+        "peak_bias": 0.11272204991659818,
+        "relative_l2": 0.46865919067042167
+      },
+      "compressed": {
+        "peak_nm": 950828.297678462,
+        "peak_bias": -0.029103266847271048,
+        "relative_l2": 0.4452918017480149
+      },
+      "deteriorating": {
+        "peak_nm": 818050.612580113,
+        "peak_bias": -0.16468339315643044,
+        "relative_l2": 0.5642205915022653
+      },
+      "combined": {
+        "peak_nm": 677540.4285968022,
+        "peak_bias": -0.308159222532954,
+        "relative_l2": 0.6427112694126825
+      },
+      "replay_max_abs_nm": 2.2118911147117615e-09
+    },
+    {
+      "id": "Suzuki_and_Lignos_W-6-25-S-C",
+      "program": "Suzuki & Lignos",
+      "protocol": "Symmetric",
+      "sha256": "b13f6521e91b49020e1959be6c6d27fabf2524e024ab47eccbd0c8e62157bb66",
+      "samples": 14799,
+      "compression_n": 1741000.0,
+      "pure_nm": 839700.2049455002,
+      "loaded_nm": 716280.8346077043,
+      "measured_nm": 910900.0,
+      "bilinear": {
+        "peak_nm": 940678.2887668296,
+        "peak_bias": 0.03269106242927844,
+        "relative_l2": 0.6874290426566192
+      },
+      "compressed": {
+        "peak_nm": 819727.3058357895,
+        "peak_bias": -0.10009078292261553,
+        "relative_l2": 0.5601835727079212
+      },
+      "deteriorating": {
+        "peak_nm": 839686.586023672,
+        "peak_bias": -0.07817917880813263,
+        "relative_l2": 0.4537585690052843
+      },
+      "combined": {
+        "peak_nm": 716388.8009590333,
+        "peak_bias": -0.2135373795597395,
+        "relative_l2": 0.5320116070822674
+      },
+      "replay_max_abs_nm": 9.604264050722122e-10
+    },
+    {
+      "id": "Suzuki_and_Lignos_W-6-34-C1-C",
+      "program": "Suzuki & Lignos",
+      "protocol": "Collapse-Consistent",
+      "sha256": "e6b7a42dffb03c99abd7b38e0ff6c3aa84f8e43ed088c7a36f1bfec2186f74ee",
+      "samples": 14649,
+      "compression_n": 1134000.0,
+      "pure_nm": 523329.0752950001,
+      "loaded_nm": 442745.2928661243,
+      "measured_nm": 518830.0,
+      "bilinear": {
+        "peak_nm": 670671.7360116732,
+        "peak_bias": 0.2926618275960782,
+        "relative_l2": 0.7994004174920362
+      },
+      "compressed": {
+        "peak_nm": 591699.629231375,
+        "peak_bias": 0.14044991467604984,
+        "relative_l2": 0.6558832467681657
+      },
+      "deteriorating": {
+        "peak_nm": 523322.41981959314,
+        "peak_bias": 0.008658751073748805,
+        "relative_l2": 0.3354873633693333
+      },
+      "combined": {
+        "peak_nm": 442881.20429662144,
+        "peak_bias": -0.1463847420222011,
+        "relative_l2": 0.41646255106659436
+      },
+      "replay_max_abs_nm": 1.5133991837501526e-09
+    },
+    {
+      "id": "Suzuki_and_Lignos_W-6-34-C2-C",
+      "program": "Suzuki & Lignos",
+      "protocol": "Collapse-Consistent",
+      "sha256": "d870aecd8356066bda612bf397924058ad6b48ec4604479c4dc0cec004ece77d",
+      "samples": 19565,
+      "compression_n": 1134000.0,
+      "pure_nm": 526670.8338562504,
+      "loaded_nm": 444459.09622679127,
+      "measured_nm": 526850.0,
+      "bilinear": {
+        "peak_nm": 595162.5296422152,
+        "peak_bias": 0.12966219918803312,
+        "relative_l2": 0.9227565427519707
+      },
+      "compressed": {
+        "peak_nm": 514595.0267653453,
+        "peak_bias": -0.023260839393859145,
+        "relative_l2": 0.7915032158551192
+      },
+      "deteriorating": {
+        "peak_nm": 526666.9716340672,
+        "peak_bias": -0.00034740128297006123,
+        "relative_l2": 0.36252758494435217
+      },
+      "combined": {
+        "peak_nm": 444607.73136130563,
+        "peak_bias": -0.1561018670184955,
+        "relative_l2": 0.47686907410434276
+      },
+      "replay_max_abs_nm": 1.1932570487260818e-09
+    },
+    {
+      "id": "Suzuki_and_Lignos_W-6-34-M-C",
+      "program": "Suzuki & Lignos",
+      "protocol": "Monotonic",
+      "sha256": "e1fe4eea4f17eb51857c3f370e6032489a17c03c920585f6e94118a81cc90d0b",
+      "samples": 2058,
+      "compression_n": 1134000.0,
+      "pure_nm": 526652.0378379996,
+      "loaded_nm": 443601.4049266073,
+      "measured_nm": 575570.0,
+      "bilinear": {
+        "peak_nm": 762064.3749080864,
+        "peak_bias": 0.3240168440121729,
+        "relative_l2": 0.7921539065179721
+      },
+      "compressed": {
+        "peak_nm": 680674.7546549218,
+        "peak_bias": 0.18260985571680566,
+        "relative_l2": 0.651942483101747
+      },
+      "deteriorating": {
+        "peak_nm": 526646.7041701763,
+        "peak_bias": -0.08499973214348155,
+        "relative_l2": 0.3516401296401123
+      },
+      "combined": {
+        "peak_nm": 443748.7188031107,
+        "peak_bias": -0.22902736625760423,
+        "relative_l2": 0.2906297825431138
+      },
+      "replay_max_abs_nm": 1.3969838619232178e-09
+    },
+    {
+      "id": "Suzuki_and_Lignos_W-6-34-S-C",
+      "program": "Suzuki & Lignos",
+      "protocol": "Symmetric",
+      "sha256": "c941e0fe848fc63db7f11b282b474af42ab6ed5e413cd7a074d827fc22394f17",
+      "samples": 14719,
+      "compression_n": 1134000.0,
+      "pure_nm": 519369.9205387498,
+      "loaded_nm": 435463.0955354874,
+      "measured_nm": 550820.0,
+      "bilinear": {
+        "peak_nm": 580522.3200512098,
+        "peak_bias": 0.053923822757361295,
+        "relative_l2": 0.9857380901641555
+      },
+      "compressed": {
+        "peak_nm": 498293.63154801255,
+        "peak_bias": -0.09536031453467098,
+        "relative_l2": 0.8125518282088346
+      },
+      "deteriorating": {
+        "peak_nm": 519367.24042388983,
+        "peak_bias": -0.05710170214609156,
+        "relative_l2": 0.2977572143129908
+      },
+      "combined": {
+        "peak_nm": 435536.07508295006,
+        "peak_bias": -0.20929509625113452,
+        "relative_l2": 0.40816553075915424
+      },
+      "replay_max_abs_nm": 9.89530235528946e-10
+    },
+    {
+      "id": "Suzuki_and_Lignos_W-8-34-C1-C",
+      "program": "Suzuki & Lignos",
+      "protocol": "Collapse-Consistent",
+      "sha256": "d3254e7a236950f8d9a43134ba414971a70ead71c08a4583ebd3a6a67bf43e4f",
+      "samples": 14136,
+      "compression_n": 1317000.0,
+      "pure_nm": 597779.5392000002,
+      "loaded_nm": 483573.7085497881,
+      "measured_nm": 628450.0,
+      "bilinear": {
+        "peak_nm": 750820.2730492564,
+        "peak_bias": 0.1947175957502687,
+        "relative_l2": 1.0856649826394869
+      },
+      "compressed": {
+        "peak_nm": 638898.559012048,
+        "peak_bias": 0.016625919344495088,
+        "relative_l2": 0.852737962505261
+      },
+      "deteriorating": {
+        "peak_nm": 597767.5054913315,
+        "peak_bias": -0.0488224910632008,
+        "relative_l2": 0.40718701314070105
+      },
+      "combined": {
+        "peak_nm": 484222.9698937675,
+        "peak_bias": -0.22949642788803004,
+        "relative_l2": 0.4831886521562914
+      },
+      "replay_max_abs_nm": 2.5029294192790985e-09
+    },
+    {
+      "id": "Suzuki_and_Lignos_W-8-34-S-C",
+      "program": "Suzuki & Lignos",
+      "protocol": "Symmetric",
+      "sha256": "9c418f82605132b16ca9b029cef33455f4847afe204798eaebf552823d932f30",
+      "samples": 10185,
+      "compression_n": 1317000.0,
+      "pure_nm": 601721.5534680004,
+      "loaded_nm": 487524.70200860593,
+      "measured_nm": 598130.0,
+      "bilinear": {
+        "peak_nm": 651024.8222813328,
+        "peak_bias": 0.08843365536143111,
+        "relative_l2": 0.7026690952571978
+      },
+      "compressed": {
+        "peak_nm": 539111.9078511266,
+        "peak_bias": -0.09867101156750768,
+        "relative_l2": 0.5567527440297247
+      },
+      "deteriorating": {
+        "peak_nm": 601716.5805500332,
+        "peak_bias": 0.005996322789415753,
+        "relative_l2": 0.2335794245273368
+      },
+      "combined": {
+        "peak_nm": 487562.6674510477,
+        "peak_bias": -0.18485501905765023,
+        "relative_l2": 0.36705832056433824
+      },
+      "replay_max_abs_nm": 1.2223608791828156e-09
+    }
+  ],
+  "summary": {
+    "bilinear": {
+      "median_abs_peak_error": 0.20603653545401224,
+      "median_relative_l2": 0.45571817661283953
+    },
+    "compressed": {
+      "median_abs_peak_error": 0.14385511588229916,
+      "median_relative_l2": 0.3254135104070236,
+      "improved": 56,
+      "worse": 31,
+      "tied": 5
+    },
+    "deteriorating": {
+      "median_abs_peak_error": 0.17768739445569692,
+      "median_relative_l2": 0.402883512502455
+    },
+    "combined": {
+      "median_abs_peak_error": 0.287349916684834,
+      "median_relative_l2": 0.3993722491597107,
+      "improved": 25,
+      "worse": 62,
+      "tied": 5
+    }
+  }
+}

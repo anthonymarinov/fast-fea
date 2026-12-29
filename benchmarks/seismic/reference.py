@@ -39,7 +39,14 @@ def build(model, *, system="UmfPack", numberer="RCM"):
         )
     for tag, spring in enumerate(model.get("springs", []), len(model["members"]) + 1):
         a, b = [tags[n] for n in spring["nodes"]]
-        ops.uniaxialMaterial("Steel01", tag, spring["yield_moment"], spring["k"], spring["b"])
+        strength = spring.get("yield_moment")
+        if spring.get("axial_interaction") is not None:
+            from axial import plastic_moment
+
+            if strength is not None:
+                raise ValueError("ambiguous hinge strength")
+            strength = plastic_moment(spring["axial_interaction"])
+        ops.uniaxialMaterial("Steel01", tag, strength, spring["k"], spring["b"])
         ops.element(
             "zeroLength",
             tag,

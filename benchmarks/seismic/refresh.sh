@@ -22,6 +22,12 @@ if cmp -s "$bin" "$old"; then
     echo "Use a baseline from a different build." >&2
     exit 2
 fi
+# Cargo can replace the release executable when tests build other feature sets.
+# Keep both binaries fixed across every timed launch and the final audit.
+cp "$bin" "$out/current-binary"
+cp "$old" "$out/baseline-binary"
+bin="$out/current-binary"
+old="$out/baseline-binary"
 unset CUBLAS_WORKSPACE_CONFIG
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 common=(--binary "$bin" --baseline-binary "$old" --repeat 5)

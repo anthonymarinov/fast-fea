@@ -1,6 +1,6 @@
 # A 35-story steel tower and eleven recorded earthquakes
 
-This page documents the first tower run at `6c718ca`. See [updated GPU timings and profiles](EQUILIBRIUM.md) for the same inputs and [experimental validation](SHAKE_TABLE.md) for the limits of the physical models.
+This page documents the first tower run at `6c718ca`. See [updated GPU timings and profiles](PAIRS.md) for the same inputs and [experimental validation](SHAKE_TABLE.md) for the limits of the physical models.
 
 **What changed.** The sparse solvers can now run a 101,150-equation frame with 560 yielding connections. The [measurements](results/tower.json) include a complete Northridge history, a shorter independent test on the same tower, eleven full two-component histories on a flexible frame and a queued GPU replay. The histories use SI units.
 
